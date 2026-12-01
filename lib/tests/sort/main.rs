@@ -1,3 +1,5 @@
+#![cfg(feature = "sort")]
+
 mod allocations;
 mod bitonic;
 mod bubble;

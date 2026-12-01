@@ -8,6 +8,7 @@
 use super::fixed::{Fixed, Pt, RECT_N, RECT_W};
 use super::flat::{Approx, Flat};
 use super::yun;
+#[cfg(feature = "float")]
 use crate::math::float::{BigFloat, Round};
 use crate::math::numbers::Number;
 use crate::math::poly::Polynomial;
@@ -968,6 +969,7 @@ pub(crate) fn count(p: &Polynomial<Number>, method: Method) -> usize {
 
 /// The neighbours of a float halfway to the floats of its precision next to it: `(lo, hi)`,
 /// the ends of the interval of the reals that round to it, as exact floats.
+#[cfg(feature = "float")]
 fn cell(x: &BigFloat) -> (BigFloat, BigFloat) {
     let p = x.prec();
     let (m, e) = x.mantissa_exponent().expect("a finite float not zero");
@@ -992,16 +994,19 @@ fn cell(x: &BigFloat) -> (BigFloat, BigFloat) {
 /// The limbs of the evaluation in fixed point that give `p + kappa` bits of a value relative to
 /// the bound of its magnitude, for a factor of the degree `n` (see `fixed`: `64W − 68 −
 /// log2(2n)` bits at least).
+#[cfg(feature = "float")]
 fn width(n: usize, p: u64, kappa: u64) -> usize {
     (p + kappa + 72 + u64::from(n.max(1).ilog2())).div_ceil(64) as usize
 }
 
 /// The limbs of the fraction of a point of about `2^ex` in magnitude held to `p` bits.
+#[cfg(feature = "float")]
 fn frac_limbs(ex: i64, p: u64) -> usize {
     (p as i64 - ex).max(0).div_euclid(64) as usize + 1
 }
 
 /// The outcome of a Newton step.
+#[cfg(feature = "float")]
 enum Step {
     /// The evaluation is not precise enough for a step to `p` bits: so many more bits.
     Noise(u64),
@@ -1016,6 +1021,7 @@ enum Step {
 
 /// One Newton step at `x` towards `p` correct bits, the value evaluated to `p + kappa` bits
 /// relative to its bound and the derivative to about half that.
+#[cfg(feature = "float")]
 fn newton(fac: &Factor, x: &Pt, p: u64, kappa: u64) -> Step {
     let fx = fac.fx();
     let n = fx.degree();
@@ -1079,6 +1085,7 @@ fn newton(fac: &Factor, x: &Pt, p: u64, kappa: u64) -> Step {
 /// Whether the root of `root` lies within `2|c|` of `y` (`c` in units of `y`'s fraction), by
 /// the signs of the factor at the ends of that bracket (those inside the interval): if so, the
 /// interval becomes the bracket.
+#[cfg(feature = "float")]
 fn bracket(root: &mut Root, fs: &[Factor], y: &Pt, c: &Number) -> bool {
     let Iso::Open(lo, hi) = root.iso.clone() else {
         return true;
@@ -1115,6 +1122,7 @@ fn bracket(root: &mut Root, fs: &[Factor], y: &Pt, c: &Number) -> bool {
 }
 
 /// The root of `r` rounded to nearest at `prec` bits, correctly.
+#[cfg(feature = "float")]
 fn refine(root: &mut Root, fs: &[Factor], prec: u64, kappa: &mut u64) -> BigFloat {
     let f = &fs[root.factor];
     if let Iso::Point(x) = &root.iso {
@@ -1340,6 +1348,7 @@ fn refine(root: &mut Root, fs: &[Factor], prec: u64, kappa: &mut u64) -> BigFloa
 
 /// The real roots of `p` (not zero) rounded to nearest at `prec` bits, with their
 /// multiplicities, in increasing order.
+#[cfg(feature = "float")]
 pub(crate) fn real_roots(p: &Polynomial<Number>, prec: u64) -> Vec<(BigFloat, u32)> {
     let (mut roots, fs) = isolate(p, DEFAULT);
     let mut kappa = vec![0u64; fs.len()];

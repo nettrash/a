@@ -92,9 +92,9 @@
 use super::SparseMatrix;
 use super::operator::LinearOperator;
 use super::precond::Preconditioner;
+use crate::math::complex::ordered;
 use crate::math::complex::{Complex, Float};
 use crate::math::matrix::{Matrix, Scalar};
-use crate::math::numerics::ordered;
 
 /// When an iterative method stops, and where it starts.
 ///

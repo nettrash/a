@@ -11,25 +11,25 @@
 //! their errors. The sums of numbers of both signs, whose relative errors cancellation could
 //! enlarge, are only ever made of exact numbers (Chudnovsky's series is not cut).
 
-use super::super::limbs;
+use super::limbs;
 use crate::math::numbers::{ByteOrder, Number, nat};
 
 /// `±m·2^e`, within `err` units of `2^-W` relative (see the [module](self)).
 #[derive(Clone, Debug, Default)]
-pub(super) struct Num {
+pub(crate) struct Num {
     /// The sign; never set for zero.
-    pub(super) neg: bool,
+    pub(crate) neg: bool,
     /// The magnitude, without zero limbs at the top; empty for zero.
-    pub(super) m: Vec<u64>,
+    pub(crate) m: Vec<u64>,
     /// The exponent of the magnitude's lowest bit.
-    pub(super) e: u64,
+    pub(crate) e: u64,
     /// The bound of the relative error, in units of `2^-W`.
-    pub(super) err: u64,
+    pub(crate) err: u64,
 }
 
 impl Num {
     /// The exact number of the limbs `m` and the sign `neg`.
-    pub(super) fn exact(neg: bool, mut m: Vec<u64>) -> Num {
+    pub(crate) fn exact(neg: bool, mut m: Vec<u64>) -> Num {
         limbs::trim(&mut m);
         Num {
             neg: neg && !m.is_empty(),
@@ -40,40 +40,40 @@ impl Num {
     }
 
     /// The exact number `v`.
-    pub(super) fn of_i128(v: i128) -> Num {
+    pub(crate) fn of_i128(v: i128) -> Num {
         let a = v.unsigned_abs();
         Num::exact(v < 0, vec![a as u64, (a >> 64) as u64])
     }
 
     /// Whether the number is zero.
     #[inline]
-    pub(super) fn is_zero(&self) -> bool {
+    pub(crate) fn is_zero(&self) -> bool {
         self.m.is_empty()
     }
 
     /// The position of the bit above the top one, `bits(m) + e`.
     #[inline]
-    pub(super) fn top(&self) -> u64 {
+    pub(crate) fn top(&self) -> u64 {
         limbs::bit_len(&self.m) + self.e
     }
 
     /// The magnitude `m·2^e` as limbs, shifted out.
-    pub(super) fn to_limbs(&self) -> Vec<u64> {
+    pub(crate) fn to_limbs(&self) -> Vec<u64> {
         limbs::shl(&self.m, self.e)
     }
 }
 
 /// The working number of bits `W` of a splitting, and the scratch of its products.
-pub(super) struct Cut {
+pub(crate) struct Cut {
     /// The bits kept of a number cut, at least 64; `u64::MAX` for an exact splitting.
-    pub(super) w: u64,
+    pub(crate) w: u64,
     /// The working memory of the products.
-    pub(super) scratch: Vec<u64>,
+    pub(crate) scratch: Vec<u64>,
 }
 
 impl Cut {
     /// A splitting that keeps `w` bits, or `None` for an exact one.
-    pub(super) fn new(w: Option<u64>) -> Cut {
+    pub(crate) fn new(w: Option<u64>) -> Cut {
         Cut {
             w: w.map_or(u64::MAX, |w| w.max(64)),
             scratch: Vec::new(),
@@ -82,7 +82,7 @@ impl Cut {
 
     /// Cuts `x` to the top `W` bits when it is longer: 2 units more of error.
     #[inline]
-    pub(super) fn cut(&self, x: &mut Num) {
+    pub(crate) fn cut(&self, x: &mut Num) {
         let bits = limbs::bit_len(&x.m);
         if bits > self.w {
             let s = bits - self.w;
@@ -93,7 +93,7 @@ impl Cut {
     }
 
     /// `a·b`, cut.
-    pub(super) fn mul(&mut self, a: &Num, b: &Num) -> Num {
+    pub(crate) fn mul(&mut self, a: &Num, b: &Num) -> Num {
         if a.is_zero() || b.is_zero() {
             return Num::default();
         }
@@ -115,20 +115,20 @@ impl Cut {
     }
 
     /// `a²`, cut.
-    pub(super) fn sqr(&mut self, a: &Num) -> Num {
+    pub(crate) fn sqr(&mut self, a: &Num) -> Num {
         self.mul(a, a)
     }
 
     /// `a·2^s`.
     #[inline]
-    pub(super) fn shl(a: &mut Num, s: u64) {
+    pub(crate) fn shl(a: &mut Num, s: u64) {
         if !a.is_zero() {
             a.e += s;
         }
     }
 
     /// `a + b`, cut; numbers of both signs must both be exact.
-    pub(super) fn add(&mut self, a: Num, b: Num) -> Num {
+    pub(crate) fn add(&mut self, a: Num, b: Num) -> Num {
         if a.is_zero() {
             return b;
         }
@@ -186,7 +186,7 @@ fn product_err(a: u64, b: u64) -> u64 {
 }
 
 /// The number of the magnitude `m`.
-pub(super) fn number(m: &[u64]) -> Number {
+pub(crate) fn number(m: &[u64]) -> Number {
     limbs::to_number(m, false, ByteOrder::LittleEndian)
 }
 
@@ -197,7 +197,7 @@ pub(super) fn number(m: &[u64]) -> Number {
 /// `qb + 4` bits, `b = 2^c (b' + β)`, and `a 2^(s - c) = a' + α`, `α, β ∈ [0, 1)`. Then
 /// `|q - a'/b'| = |α b' - a' β| / (b' (b' + β)) ≤ (1 + a'/b') / b' ≤ (1 + 2^qb) / 2^(qb + 3)`,
 /// at most `1/4` for `qb ≥ 0`, and the floor of `a'/b'` is below it by less than 1.
-pub(super) fn quotient(a: &[u64], s: i128, b: &[u64]) -> Vec<u64> {
+pub(crate) fn quotient(a: &[u64], s: i128, b: &[u64]) -> Vec<u64> {
     let (ba, bb) = (limbs::bit_len(a) as i128, limbs::bit_len(b) as i128);
     let qb = ba + s - bb + 1;
     if qb <= 0 {
@@ -220,7 +220,7 @@ pub(super) fn quotient(a: &[u64], s: i128, b: &[u64]) -> Vec<u64> {
 }
 
 /// `floor(sqrt(n·4^g))`, within less than 1 below `sqrt(n)·2^g`.
-pub(super) fn sqrt_fixed(n: u64, g: u64) -> Vec<u64> {
+pub(crate) fn sqrt_fixed(n: u64, g: u64) -> Vec<u64> {
     let x = limbs::shl(&[n], 2 * g);
     limbs::of_number(&number(&x).isqrt())
 }

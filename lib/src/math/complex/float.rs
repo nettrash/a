@@ -198,3 +198,11 @@ macro_rules! float {
 
 float!(f32);
 float!(f64);
+
+/// Whether `a` is truly below `b`, with the answer every method wants when it decides whether it
+/// was given something it can work with: a NaN on either side is not below anything, and so is
+/// refused rather than believed.
+#[inline]
+pub(crate) fn ordered<T: PartialOrd>(a: T, b: T) -> bool {
+    matches!(a.partial_cmp(&b), Some(core::cmp::Ordering::Less))
+}

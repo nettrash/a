@@ -8,6 +8,7 @@
 
 mod battery;
 mod clenshaw;
+#[cfg(feature = "special")]
 mod cubature;
 mod kronrod;
 mod monte_carlo;

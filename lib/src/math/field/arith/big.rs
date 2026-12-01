@@ -19,7 +19,7 @@ pub(crate) struct Big {
 
 impl Big {
     /// The field modulo the prime `p`.
-    pub(in super::super) fn new(p: &Number) -> Big {
+    pub(crate) fn new(p: &Number) -> Big {
         Big {
             p: p.clone(),
             d: Divisor::new(p),

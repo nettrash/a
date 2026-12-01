@@ -273,6 +273,7 @@ pub fn laguerre_scaled<T: Real>(n: usize) -> NodesWeights<T> {
 /// assert!((rule.integrate(|_: f64| 1.0) - want).abs() < 1e-14);
 /// ```
 #[track_caller]
+#[cfg(feature = "special")]
 pub fn jacobi<T: Real>(n: usize, alpha: T, beta: T) -> NodesWeights<T> {
     assert!(n > 0, "the number of nodes is zero");
     assert!(
@@ -393,6 +394,7 @@ fn kept(rec: &Recurrence, eig: &[f64]) -> Vec<Zero> {
 /// The total weight of the Jacobi weight function, `2^(α+β+1) B(α+1, β+1)`, as a double-double
 /// and a power of two: directly where both factors are in range, from their logarithms
 /// elsewhere.
+#[cfg(feature = "special")]
 fn jacobi_total(alpha: f64, beta: f64) -> (Dd, i64) {
     use crate::math::special::{beta as beta_fn, lbeta};
     let s = alpha + beta + 1.0;

@@ -14,6 +14,7 @@
 
 use super::super::dd::Dd;
 use super::eft::{fast_two_sum, fma, mla, two_prod, two_sum};
+use super::wide::{Limbs, Wide};
 use super::{k_dd, k_dd_at, k_log, ln_split};
 
 const PI_DD: Dd = Dd {
@@ -251,12 +252,11 @@ fn reduce_dd(w: Dd, k: Dd) -> (Dd, bool) {
 }
 
 /// The reduction `w − 2Kj` of `|w| > 2^36 K` and whether `j` is odd: `w` and `K` of the transformed
-/// parameter again from the caller's `(u, m)`, in `BigFloat` to the bits of `w/K` and 192 more,
-/// `K = π/(2 AGM(1, √μ₁))` (A&S 17.6.1); `u` up to `f64::MAX` takes about 1,220 bits, and with a
-/// transformed parameter `|m|` up to `f64::MAX` (whose `√|m|` scales `w`) about 1,730.
+/// parameter again from the caller's `(u, m)`, in floats of the bits of `w/K` and at least 256
+/// more ([`Wide`]), `K = π/(2 AGM(1, √μ₁))` (A&S 17.6.1); `u` up to `f64::MAX` takes about 1,220
+/// bits, and with a transformed parameter `|m|` up to `f64::MAX` (whose `√|m|` scales `w`) about
+/// 1,730.
 fn reduce_big(u: f64, m: f64, form: Form) -> (Dd, bool) {
-    use crate::math::float::{BigFloat, Round};
-    let n = Round::Nearest;
     let e2 = |x: f64| (x.abs().log2().max(0.0)) as u64;
     let bits = e2(u)
         + if let Form::Direct = form {
@@ -265,45 +265,36 @@ fn reduce_big(u: f64, m: f64, form: Form) -> (Dd, bool) {
             e2(m) / 2 + 1
         };
     let p = bits + 192;
-    let f = |x: f64| BigFloat::from_f64_round(x, p, n).0;
-    let (bu, bm, one) = (f(u), f(m), f(1.0));
+    let l = Limbs((p / 64) as usize + 2);
+    let f = Wide::from_f64;
+    let (bu, bm, one) = (f(u), f(m), l.one());
     let (w, mu1) = match form {
-        Form::Direct => (bu, one.sub_round(&bm, p, n).0),
+        Form::Direct => (bu, l.sub(&one, &bm)),
         Form::Imaginary => {
-            let d = one.sub_round(&bm, p, n).0;
-            let s = d.sqrt_round(p, n).0;
-            (bu.mul_round(&s, p, n).0, one.div_round(&d, p, n).0)
+            let d = l.sub(&one, &bm);
+            (l.mul(&bu, &l.sqrt(&d)), l.recip(&d))
         }
-        Form::Reciprocal => {
-            let s = bm.sqrt_round(p, n).0;
-            let d = bm.sub_round(&one, p, n).0;
-            (bu.mul_round(&s, p, n).0, d.div_round(&bm, p, n).0)
-        }
+        Form::Reciprocal => (l.mul(&bu, &l.sqrt(&bm)), l.div(&l.sub(&bm, &one), &bm)),
     };
     // The AGM converges quadratically: stop when a and b agree to half the bits, then one mean.
-    let half = f(0.5);
-    let (mut a, mut b) = (one, mu1.sqrt_round(p, n).0);
+    let (mut a, mut b) = (one, l.sqrt(&mu1));
     for _ in 0..64 {
-        let d = a.sub_round(&b, p, n).0;
-        let close = match (d.exponent(), a.exponent()) {
-            (Some(ed), Some(ea)) => ed < ea - (p as i64) / 2 - 4,
-            _ => true,
-        };
-        let an = a.add_round(&b, p, n).0.mul_round(&half, p, n).0;
+        let d = l.sub(&a, &b);
+        let close = d.is_zero() || d.exponent() < a.exponent() - (p as i64) / 2 - 4;
+        let an = l.add(&a, &b).half();
         if close {
             a = an;
             break;
         }
-        b = a.mul_round(&b, p, n).0.sqrt_round(p, n).0;
+        b = l.sqrt(&l.mul(&a, &b));
         a = an;
     }
     // 2K = π / AGM.
-    let k2 = BigFloat::pi_round(p, n).0.div_round(&a, p, n).0;
-    let j = w.div_round(&k2, p, n).0.round();
-    let r = w.sub_round(&j.mul_round(&k2, p, n).0, p, n).0;
+    let k2 = l.div(&l.pi(), &a);
+    let (j, odd) = l.round(&l.div(&w, &k2));
+    let r = l.sub(&w, &l.mul(&j, &k2));
     let hi = r.to_f64();
-    let lo = r.sub_round(&f(hi), p, n).0.to_f64();
-    let odd = !j.mul_round(&half, p, n).0.is_integer();
+    let lo = l.sub(&r, &f(hi)).to_f64();
     (Dd { hi, lo }, odd)
 }
 

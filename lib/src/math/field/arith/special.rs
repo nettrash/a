@@ -13,7 +13,7 @@ pub(crate) struct Nist<const N: usize> {
 
 impl<const N: usize> Nist<N> {
     /// The field modulo `mont`'s prime.
-    pub(in super::super) fn new(mont: Mont<N>) -> Self {
+    pub(crate) fn new(mont: Mont<N>) -> Self {
         Nist { mont }
     }
 

@@ -2,7 +2,9 @@
 
 use super::blas::{Op, gemm};
 use crate::math::complex::{Complex, Float};
+#[cfg(feature = "numbers")]
 use crate::math::numbers::Number;
+#[cfg(feature = "rational")]
 use crate::math::rational::Rational;
 use core::fmt;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -162,11 +164,14 @@ pub trait Scalar: Element + sealed::Scalar<R = <Self as Scalar>::Real> {
     type Real: Float;
 }
 
+#[cfg(feature = "numbers")]
 impl Element for Number {}
+#[cfg(feature = "rational")]
 impl Element for Rational {}
 
 /// [`sealed::Element`] by the operators of a type of exact numbers, on references, with the
 /// elements `$zero` and `$one`, and the matrix product `$product`.
+#[cfg(feature = "rational")]
 macro_rules! exact_element {
     ($t:ty, $zero:expr, $one:expr, $product:path) => {
         impl sealed::Element for $t {
@@ -227,6 +232,7 @@ macro_rules! exact_element {
     };
 }
 
+#[cfg(feature = "rational")]
 exact_element!(
     Rational,
     Rational::default(),
@@ -234,6 +240,7 @@ exact_element!(
     super::rational::product
 );
 
+#[cfg(feature = "numbers")]
 impl sealed::Element for Number {
     #[inline]
     fn zero() -> Self {

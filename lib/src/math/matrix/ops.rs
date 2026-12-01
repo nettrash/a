@@ -3,7 +3,9 @@
 use super::element::sealed::Element as Ring;
 use super::{Element, Matrix, Scalar};
 use crate::math::complex::Complex;
+#[cfg(feature = "numbers")]
 use crate::math::numbers::Number;
+#[cfg(feature = "rational")]
 use crate::math::rational::Rational;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
@@ -240,6 +242,7 @@ impl<T: Scalar> DivAssign<T> for Matrix<T> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl Div<&Rational> for &Matrix<Rational> {
     type Output = Matrix<Rational>;
     /// The quotient of every element by `rhs`.
@@ -253,6 +256,7 @@ impl Div<&Rational> for &Matrix<Rational> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl Div<Rational> for &Matrix<Rational> {
     type Output = Matrix<Rational>;
     #[track_caller]
@@ -261,6 +265,7 @@ impl Div<Rational> for &Matrix<Rational> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl Div<&Rational> for Matrix<Rational> {
     type Output = Matrix<Rational>;
     #[track_caller]
@@ -270,6 +275,7 @@ impl Div<&Rational> for Matrix<Rational> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl Div<Rational> for Matrix<Rational> {
     type Output = Matrix<Rational>;
     #[track_caller]
@@ -279,6 +285,7 @@ impl Div<Rational> for Matrix<Rational> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl DivAssign<&Rational> for Matrix<Rational> {
     /// Divides every element by `rhs`.
     ///
@@ -293,6 +300,7 @@ impl DivAssign<&Rational> for Matrix<Rational> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl DivAssign<Rational> for Matrix<Rational> {
     #[track_caller]
     fn div_assign(&mut self, rhs: Rational) {
@@ -338,5 +346,7 @@ left!(f32);
 left!(f64);
 left!(Complex<f32>);
 left!(Complex<f64>);
+#[cfg(feature = "numbers")]
 left!(Number);
+#[cfg(feature = "rational")]
 left!(Rational);

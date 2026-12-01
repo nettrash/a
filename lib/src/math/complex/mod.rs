@@ -17,6 +17,7 @@ mod float;
 mod ops;
 
 pub use float::Float;
+pub(crate) use float::ordered;
 
 use core::fmt;
 

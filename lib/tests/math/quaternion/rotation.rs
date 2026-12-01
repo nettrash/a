@@ -2,7 +2,9 @@
 //! `q·v·q⁻¹` in 160-bit arithmetic, and their invariants.
 
 use super::common::{Rng, angle_dist, lines, pow2, quat, rot_dist, to32, to64, vec_dist};
+#[cfg(feature = "float")]
 use super::reference;
+#[cfg(feature = "matrix")]
 use a::math::matrix::Matrix;
 use a::math::quaternion::Quaternion;
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -123,6 +125,7 @@ fn from_rotation_matrix_agrees_with_scipy_near_its_switches_and_for_matrices_not
 }
 
 #[test]
+#[cfg(feature = "matrix")]
 fn the_matrix_conversions_take_3_by_3_matrices() {
     let x = Q::from_axis_angle([1.0, 2.0, 3.0], 0.4);
     let m = x.to_matrix();
@@ -141,12 +144,14 @@ fn the_matrix_conversions_take_3_by_3_matrices() {
 
 #[test]
 #[should_panic(expected = "a rotation matrix is 3 × 3")]
+#[cfg(feature = "matrix")]
 fn from_matrix_panics_on_a_matrix_that_is_not_3_by_3() {
     let _ = Q::from_matrix(&Matrix::<f64>::identity(4));
 }
 
 #[test]
 #[should_panic(expected = "a rotation matrix is 3 × 3")]
+#[cfg(feature = "matrix")]
 fn from_matrix_panics_on_a_3_by_2_matrix() {
     let _ = Q::from_matrix(&Matrix::from_rows(&[[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]));
 }
@@ -213,6 +218,7 @@ fn rotation_vectors_agree_with_scipy() {
 
 /// The largest errors of `rotate` and of the round trip `rotate_inverse(rotate(v))` against
 /// `q·v·q⁻¹` in 160 bits, in units of `ε·|v|`, over `count` quaternions of norms `2^±500` (seeded).
+#[cfg(feature = "float")]
 fn rotate_errors(seed: u64, count: usize) -> [f64; 2] {
     let mut rng = Rng::new(seed);
     let mut worst = [0.0f64; 2];
@@ -230,6 +236,7 @@ fn rotate_errors(seed: u64, count: usize) -> [f64; 2] {
 
 #[test]
 #[ignore = "a heavier sweep: run it in release"]
+#[cfg(feature = "float")]
 fn a_heavier_sweep_of_rotate_against_160_bits() {
     // 200,000 quaternions more than the test below: the largest errors seen, which the page
     // quotes as observed maxima, not as bounds.
@@ -241,6 +248,7 @@ fn a_heavier_sweep_of_rotate_against_160_bits() {
 }
 
 #[test]
+#[cfg(feature = "float")]
 fn rotating_vectors_agrees_with_scipy_and_with_q_v_q_inverse_in_160_bits() {
     let mut rng = Rng::new(7);
     let mut worst = [0.0f64; 3];

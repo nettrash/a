@@ -36,7 +36,7 @@ Add the crate with `cargo add nettrash-a`, or to `Cargo.toml`:
 
 ```toml
 [dependencies]
-nettrash-a = "0.2"
+nettrash-a = "0.3"
 ```
 
 Its library is named `a`:
@@ -60,6 +60,56 @@ fn main() {
     assert!((solution[(0, 0)] - 0.5).abs() < 1e-15 && solution[(1, 0)].abs() < 1e-15);
 }
 ```
+
+## Sections
+
+Each section of the library is a Cargo feature, so that a crate that needs only part of `a` compiles only that part. `full`, the default, enables them all: `nettrash-a = "0.3"` is the whole library. To build one section, turn the default off and name it:
+
+```toml
+[dependencies]
+nettrash-a = { version = "0.3", default-features = false, features = ["sort"] }
+```
+
+A feature enables the sections that its own needs, and the features are additive: enabling one adds items and never changes what another computes. `a::math::complex` is always built. What sections save is compile time; they change neither the size of a program, from which the linker already drops what is unused, nor the download.
+
+| Feature | Builds | Enables | Lines | Clean build, debug | release |
+| --- | --- | --- | ---: | ---: | ---: |
+| `sort` | `a::sort` | — | 17,057 | 0.6 s | 0.7 s |
+| `hash` | `a::hash` | — | 1,540 | 0.3 s | 0.3 s |
+| `numbers` | `a::math::numbers` | — | 117,639 | 10.9 s | 16.8 s |
+| `uint` | `a::math::uint` | `numbers` | 126,390 | 10.9 s | 16.2 s |
+| `rational` | `a::math::rational` | `numbers` | 128,357 | 11.4 s | 17.0 s |
+| `float` | `a::math::float` | `numbers`, `rational` | 161,414 | 15.4 s | 22.1 s |
+| `poly` | `a::math::poly` | `fft`, `numbers`, `rational` | 164,776 | 12.9 s | 23.2 s |
+| `fft` | `a::math::fft` | — | 10,152 | 1.6 s | 8.6 s |
+| `special` | `a::math::special` | — | 34,909 | 0.7 s | 1.1 s |
+| `field` | `a::math::field` | `numbers`, `poly` | 184,892 | 15.0 s | 52.4 s |
+| `ec` | `a::math::ec` | `field`, `hash`, `numbers`, `poly` | 195,445 | 17.3 s | 70.7 s |
+| `pairing` | `a::math::pairing` | `ec`, `field`, `hash`, `numbers` | 205,182 | 17.6 s | 73.3 s |
+| `matrix` | `a::math::matrix` | — | 31,471 | 1.0 s | 1.6 s |
+| `quaternion` | `a::math::quaternion` | — | 2,424 | 0.2 s | 0.2 s |
+| `dual` | `a::math::dual` | `matrix`, `numerics` | 73,424 | 3.4 s | 10.9 s |
+| `lattice` | `a::math::lattice` | `float`, `matrix`, `numbers`, `rational` | 200,659 | 17.4 s | 28.3 s |
+| `sparse` | `a::math::sparse` | `matrix` | 55,589 | 1.9 s | 2.5 s |
+| `numerics` | `a::math::numerics` | `fft`, `matrix` | 70,819 | 3.3 s | 10.5 s |
+| `full` | the whole library | every feature | 397,683 | 27.5 s | 86.6 s |
+
+The lines are those of the section and of the sections it enables, and the builds are clean ones of that feature alone on an Apple M4 Max (16 cores) with Rust 1.100, the shortest of three.
+
+Some items need two sections, and are built when both features are on:
+
+| Items | Features |
+| --- | --- |
+| `Matrix<Number>` and its products, `ModMatrix`, `BitMatrix` | `matrix`, `numbers` |
+| `Matrix<Rational>`, the exact determinants, ranks, solutions and inverses, the Hermite and Smith normal forms | `matrix`, `rational` |
+| `Matrix<BigFloat>` and `Matrix<BigComplex>` | `matrix`, `float` |
+| `Quaternion::to_matrix` and `from_matrix` | `quaternion`, `matrix` |
+| `Polynomial::companion` | `poly`, `matrix` |
+| `Polynomial::complex_roots` and `real_roots`, `ComplexRoot` | `poly`, `float` |
+| `NormalBasis`, `NormalElement`, `BasisConversion` | `field`, `matrix` |
+| `numerics::jacobi` (the Gauss–Jacobi rule) | `numerics`, `special` |
+
+On [docs.rs](https://docs.rs/nettrash-a) each item shows the features that build it.
 
 ## Sorting
 

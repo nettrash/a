@@ -15,6 +15,7 @@
 //! within the bound `err` units. When `W` holds every bit of the exact value (all units at most
 //! `−(n−i)·f`) nothing nonzero is dropped and the value is exact.
 
+#[cfg(feature = "float")]
 use crate::math::float::{BigComplex, BigFloat, Round};
 use crate::math::numbers::nat;
 use crate::math::numbers::{ByteOrder, Number, from_limbs, limbs_of};
@@ -129,6 +130,7 @@ impl Pt {
     }
 
     /// The float `x` (finite), exactly.
+    #[cfg(feature = "float")]
     pub(crate) fn of_float(x: &BigFloat) -> Pt {
         match x.mantissa_exponent() {
             Some((m, e)) => Pt::dyadic(&m, e),
@@ -163,6 +165,7 @@ impl Pt {
     }
 
     /// The point rounded to nearest at `prec` bits.
+    #[cfg(feature = "float")]
     pub(crate) fn float(&self, prec: u64, round: Round) -> BigFloat {
         BigFloat::from_parts(&self.number(), -64 * self.f as i64, prec, round).0
     }
@@ -955,6 +958,7 @@ pub(crate) struct CVal {
 
 impl CVal {
     /// The parts as exact floats.
+    #[cfg(feature = "float")]
     pub(crate) fn float(&self) -> BigComplex {
         let part = |v: &[u64]| {
             let val = Val {
@@ -974,6 +978,7 @@ impl CVal {
     }
 
     /// An upper bound of the error of the complex value, `√2·err` units, at `prec` bits.
+    #[cfg(feature = "float")]
     pub(crate) fn error(&self, prec: u64) -> BigFloat {
         if !self.err.is_finite() {
             return BigFloat::infinity(prec);

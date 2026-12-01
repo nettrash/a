@@ -18,7 +18,7 @@
 use super::prime::{Fp, PrimeField};
 use super::prime_chains::{BLS12_381_P, BLS12_381_SQRT};
 use super::prime_sqrt::Chain;
-use crate::math::ec::field::{Mont, limbs_of, number_of};
+use crate::math::field::arith::{Mont, limbs_of, number_of};
 use crate::math::numbers::{ByteOrder, Number};
 use core::cmp::Ordering;
 use core::fmt;

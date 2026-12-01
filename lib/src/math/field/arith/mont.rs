@@ -72,7 +72,7 @@ pub(crate) struct Mont<const N: usize> {
 
 impl<const N: usize> Mont<N> {
     /// The field modulo the prime `p`, with the limbs `m`.
-    pub(in super::super) fn new(p: &Number, m: [u64; N]) -> Self {
+    pub(crate) fn new(p: &Number, m: [u64; N]) -> Self {
         let r = Number::new_from_u8(1, p.byte_order) << (64 * N);
         let one = r.rem_euclid(p);
         let r2 = (&one * &one).rem_euclid(p);

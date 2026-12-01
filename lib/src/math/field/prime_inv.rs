@@ -11,7 +11,7 @@
 //! a time (see [`Number::gcd_ext`](crate::math::numbers::Number::gcd_ext)).
 
 use super::prime_form::{Arith, Canon, canonical, read_limbs};
-use crate::math::ec::field::number_of;
+use crate::math::field::arith::number_of;
 use crate::math::numbers::ByteOrder;
 
 /// `1 / e`, or `None` for 0.

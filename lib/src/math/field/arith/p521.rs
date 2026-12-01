@@ -37,7 +37,7 @@ pub(crate) struct P521 {
 
 impl P521 {
     /// The field modulo `p`, which is `2^521 - 1`.
-    pub(in super::super) fn new(p: &Number) -> Self {
+    pub(crate) fn new(p: &Number) -> Self {
         P521 { p: p.clone() }
     }
 

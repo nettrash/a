@@ -15,7 +15,7 @@ use super::tower::Tower;
 use super::tower_fp2::Fp2;
 use super::tower_fp6::Fp6;
 use super::tower_fp12::Fp12;
-use crate::math::ec::field::{Field, Mont};
+use crate::math::field::arith::{Field, Mont};
 
 /// An element of `F_p²`: `c₀ + c₁u`.
 pub(super) type E2<const N: usize> = [[u64; N]; 2];
@@ -43,16 +43,16 @@ macro_rules! fast {
     ($t:expr, $k:ident => $body:expr) => {{
         let t = $t;
         match t.base.form_ref() {
-            $crate::math::field::prime_form::Form::Odd($crate::math::ec::field::Prime::Mont4(
-                f,
-            )) => {
+            $crate::math::field::prime_form::Form::Odd(
+                $crate::math::field::arith::Prime::Mont4(f),
+            ) => {
                 let $k = $crate::math::field::tower_fast::K::<4>::new(f, t);
                 #[allow(unreachable_code)]
                 return $body;
             }
-            $crate::math::field::prime_form::Form::Odd($crate::math::ec::field::Prime::Mont6(
-                f,
-            )) => {
+            $crate::math::field::prime_form::Form::Odd(
+                $crate::math::field::arith::Prime::Mont6(f),
+            ) => {
                 let $k = $crate::math::field::tower_fast::K::<6>::new(f, t);
                 #[allow(unreachable_code)]
                 return $body;

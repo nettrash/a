@@ -10,6 +10,7 @@
 use super::Quaternion;
 use super::scale::{direction, exponent, length};
 use crate::math::complex::Float;
+#[cfg(feature = "matrix")]
 use crate::math::matrix::Matrix;
 
 #[inline]
@@ -393,6 +394,7 @@ impl<T: Float> Quaternion<T> {
     /// let e = &(&m * &m.transpose()) - &Matrix::identity(3);
     /// assert!(e.as_slice().iter().all(|t| t.abs() < 1e-15));
     /// ```
+    #[cfg(feature = "matrix")]
     pub fn to_matrix(self) -> Matrix<T> {
         Matrix::from_rows(&self.to_rotation_matrix())
     }
@@ -415,6 +417,7 @@ impl<T: Float> Quaternion<T> {
     /// let h = 0.5f64.sqrt();
     /// assert!((q - Quaternion::new(h, 0.0, 0.0, h)).norm() < 1e-15);
     /// ```
+    #[cfg(feature = "matrix")]
     #[track_caller]
     pub fn from_matrix(m: &Matrix<T>) -> Self {
         assert_eq!(m.shape(), (3, 3), "a rotation matrix is 3 × 3");

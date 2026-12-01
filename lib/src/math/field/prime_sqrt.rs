@@ -22,7 +22,7 @@
 
 use super::prime_chains::{BLS12_381_P, BLS12_381_SQRT};
 use super::prime_form::{Arith, Value, legendre};
-use crate::math::ec::field::limbs_of;
+use crate::math::field::arith::limbs_of;
 use crate::math::numbers::Number;
 
 /// The plan of a fixed power `x^e` (`prime_chains`, made by `chains.py`): `x^first` from the table
