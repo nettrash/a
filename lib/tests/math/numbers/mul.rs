@@ -1396,6 +1396,7 @@ fn word_poly_product(a: &[u64], b: &[u64], n: u64) -> Vec<u64> {
 }
 
 #[test]
+#[cfg(feature = "poly")]
 fn word_polynomial_products_past_a_power_of_two_match_the_schoolbook() {
     // Products of `2^j + d` coefficients take the transforms of `2^j` points and the product of
     // the low `d` coefficients (from the multiplication's transforms of polynomials modulo a

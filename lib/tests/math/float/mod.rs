@@ -10,6 +10,7 @@ mod hyper;
 mod integer;
 mod kernels;
 mod log;
+#[cfg(feature = "matrix")]
 mod matrix;
 mod pow;
 mod power;

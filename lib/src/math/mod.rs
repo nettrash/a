@@ -67,19 +67,35 @@
 //!   multiplication, and `pow_mod` modulo any number; not constant-time.
 
 pub mod complex;
+#[cfg(feature = "dual")]
 pub mod dual;
+#[cfg(feature = "ec")]
 pub mod ec;
+#[cfg(feature = "fft")]
 pub mod fft;
+#[cfg(feature = "field")]
 pub mod field;
+#[cfg(feature = "float")]
 pub mod float;
+#[cfg(feature = "lattice")]
 pub mod lattice;
+#[cfg(feature = "matrix")]
 pub mod matrix;
+#[cfg(feature = "numbers")]
 pub mod numbers;
+#[cfg(feature = "numerics")]
 pub mod numerics;
+#[cfg(feature = "pairing")]
 pub mod pairing;
+#[cfg(feature = "poly")]
 pub mod poly;
+#[cfg(feature = "quaternion")]
 pub mod quaternion;
+#[cfg(feature = "rational")]
 pub mod rational;
+#[cfg(feature = "sparse")]
 pub mod sparse;
+#[cfg(feature = "special")]
 pub mod special;
+#[cfg(feature = "uint")]
 pub mod uint;

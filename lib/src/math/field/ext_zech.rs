@@ -29,7 +29,7 @@
 use super::ext::{ExtensionField, Fpk, Repr};
 use super::prime::Fp;
 use super::prime_form::{Form, held, inline};
-use crate::math::ec::field::{Prime, limbs_of};
+use crate::math::field::arith::{Prime, limbs_of};
 use crate::math::numbers::Number;
 use std::sync::OnceLock;
 

@@ -44,6 +44,35 @@ jobs:
     - name: Run tests
       run: cargo test --verbose
 
+  sections:
+    # Each section of the library is a Cargo feature (see lib/Cargo.toml). Building each one alone,
+    # and none at all, fails on an item that lacks the `#[cfg]` of a section it uses.
+    name: build (each section alone)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: lib
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: stable
+
+    - name: Build with no features
+      run: cargo build --no-default-features
+    - name: Build each feature alone
+      run: |
+        features=$(sed -n '/^\[features\]/,/^\[/p' Cargo.toml | sed -n 's/^\([a-z0-9_]*\) *=.*/\1/p' | grep -v -x -e default -e full)
+        for feature in $features; do
+          echo "::group::$feature"
+          cargo build --no-default-features --features "$feature"
+          echo "::endgroup::"
+        done
+
   baseline:
     # `--cfg a_baseline` makes every run-time CPU feature check report "absent" (see lib/Cargo.toml),
     # so this run tests the portable fallbacks that the runners' own instructions would skip.

@@ -20,6 +20,7 @@ mod text;
 
 pub use coeff::{Coefficient, Field};
 pub use modular::ModPolynomial;
+#[cfg(feature = "float")]
 pub use roots::ComplexRoot;
 
 /// A polynomial in one variable with coefficients of the type `T`, held densely: the

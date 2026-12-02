@@ -1,6 +1,6 @@
 [package]
 name = "nettrash-a"
-version = "0.2.46"
+version = "0.3.0"
 edition = "2024"
 description = "Pure-Rust algorithms, no dependencies: 23 sorts; big integers: fast products and division, roots, GCDs, primes, factorisation, modular arithmetic; fixed-width integers with Montgomery pow_mod; rationals; correctly rounded real and complex floats of any precision; quaternions; dual numbers (automatic differentiation); polynomials with fast products, GCDs, certified roots, factorisation; FFTs of any length; prime, extension, binary, AES and GCM finite fields; elliptic curves (secp256k1, P-256, P-384, P-521, Curve25519, Ed25519, SEC 2's binary curves); BN254 and BLS12-381 pairings; hashing to curves (RFC 9380); SHA-2; matrices: LAPACK's decompositions, exact determinants and solutions, Hermite and Smith forms, GF(p) and GF(2); lattices: LLL, L², BKZ, shortest and closest vectors, PSLQ; sparse matrices: direct and Krylov solvers, eigenvalues; numerics: roots, quadrature, ODEs, optimisation, linear programming, interpolation; special functions with stated ulp bounds. Not constant-time."
 license = "MIT"
@@ -17,6 +17,38 @@ exclude = ["tests/**/data/"]
 name = "a"
 
 [dependencies]
+
+# One feature for each section of the library; a feature enables the sections its own needs.
+# `full`, the default, is the whole library. `a::math::complex` is always built.
+[features]
+default = ["full"]
+full = [
+    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "numbers", "numerics",
+    "pairing", "poly", "quaternion", "rational", "sort", "sparse", "special", "uint",
+]
+dual = ["matrix", "numerics"]
+ec = ["field", "hash", "numbers", "poly"]
+fft = []
+field = ["numbers", "poly"]
+float = ["numbers", "rational"]
+hash = []
+lattice = ["float", "matrix", "numbers", "rational"]
+matrix = []
+numbers = []
+numerics = ["fft", "matrix"]
+pairing = ["ec", "field", "hash", "numbers"]
+poly = ["fft", "numbers", "rational"]
+quaternion = []
+rational = ["numbers"]
+sort = []
+sparse = ["matrix"]
+special = []
+uint = ["numbers"]
+
+# docs.rs documents the whole library and marks each item with the feature it needs.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 # `--cfg a_baseline` (in RUSTFLAGS) makes every run-time CPU feature check report "absent", so a
 # test run exercises the portable fallbacks of the SIMD and instruction-set paths.

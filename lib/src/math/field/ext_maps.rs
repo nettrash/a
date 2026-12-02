@@ -6,7 +6,7 @@
 use super::ext::Repr;
 use super::prime_form::{Arith, inline, with_form};
 use super::{ExtensionField, Fp, Fpk, ext_arith};
-use crate::math::ec::field::Field;
+use crate::math::field::arith::Field;
 use crate::math::numbers::Number;
 
 /// The matrix of `a ↦ aᵖ`, column `j` the `k` coefficients of `x^(p·j) mod g`, at

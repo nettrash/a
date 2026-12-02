@@ -18,7 +18,7 @@
 
 use super::prime_inv::inverse;
 use super::prime_wide::Wide;
-use crate::math::ec::field::{
+use crate::math::field::arith::{
     Big, Field, Mont, Nist, P521, Prime, Pseudo, limbs_of, number_of, pow,
 };
 use crate::math::numbers::{ByteOrder, Number};
@@ -231,7 +231,7 @@ impl Form {
 /// Runs `$body` with `$f` bound to the arithmetic of the form `$form`, compiled for each form.
 macro_rules! with_form {
     ($form:expr, $f:ident => $body:expr) => {{
-        use $crate::math::ec::field::Prime;
+        use $crate::math::field::arith::Prime;
         use $crate::math::field::prime_form::Form;
         match $form {
             Form::Two($f) => $body,

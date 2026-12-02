@@ -5,6 +5,7 @@
 use super::common::*;
 use a::math::complex::Complex;
 use a::math::float::{BigComplex, BigFloat, Round};
+#[cfg(feature = "matrix")]
 use a::math::matrix::Matrix;
 use a::math::poly::Polynomial;
 use a::math::rational::Rational;
@@ -233,6 +234,7 @@ fn random_complex_polynomials_have_small_backward_errors() {
 }
 
 #[test]
+#[cfg(feature = "matrix")]
 fn roots_agree_with_the_eigenvalues_of_the_companion_matrix() {
     let mut s = 0xC0FF_EE00;
     for _ in 0..size(40, 2) {
@@ -256,6 +258,7 @@ fn roots_agree_with_the_eigenvalues_of_the_companion_matrix() {
 }
 
 #[test]
+#[cfg(feature = "matrix")]
 fn companion_matrices() {
     let p = Polynomial::new(vec![2.0, -3.0, 1.0]);
     assert_eq!(p.companion(), Matrix::from_rows(&[[0.0, -2.0], [1.0, 3.0]]));
@@ -296,6 +299,7 @@ fn complex_roots_of_infinity_panic() {
 
 #[test]
 #[should_panic(expected = "the zero polynomial has no companion matrix")]
+#[cfg(feature = "matrix")]
 fn companion_of_zero_panics() {
     Polynomial::<Rational>::zero().companion();
 }

@@ -3,7 +3,7 @@
 use super::tower::{Tower, tower_ops};
 use super::tower_fast::fast;
 use super::tower_fp2::Fp2;
-use crate::math::ec::field::limbs_of;
+use crate::math::field::arith::limbs_of;
 use crate::math::numbers::Number;
 use core::fmt;
 use core::hash::{Hash, Hasher};

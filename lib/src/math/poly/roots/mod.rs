@@ -2,6 +2,7 @@
 //! to any precision for integer and rational ones, and the isolation and refinement of real roots.
 
 mod aberth;
+#[cfg(feature = "float")]
 mod certified;
 mod dd;
 mod fixed;
@@ -11,7 +12,9 @@ mod yun;
 
 use super::Polynomial;
 use crate::math::complex::Complex;
+#[cfg(feature = "float")]
 use crate::math::float::{BigComplex, BigFloat};
+#[cfg(feature = "matrix")]
 use crate::math::matrix::Matrix;
 use crate::math::numbers::Number;
 use crate::math::rational::Rational;
@@ -34,6 +37,7 @@ use crate::math::rational::Rational;
 /// assert!(r[0].value().re().abs() <= *r[0].radius());
 /// assert_eq!(r[0].multiplicity(), 1);
 /// ```
+#[cfg(feature = "float")]
 #[derive(Clone, Debug)]
 pub struct ComplexRoot {
     pub(crate) value: BigComplex,
@@ -41,6 +45,7 @@ pub struct ComplexRoot {
     pub(crate) multiplicity: u32,
 }
 
+#[cfg(feature = "float")]
 impl ComplexRoot {
     /// The centre of the disc: an approximation of the root of at least the precision asked for
     /// in each part, the imaginary part an exact zero for a root proven real, and the parts of a
@@ -62,6 +67,7 @@ impl ComplexRoot {
 
 /// The companion matrix of `p` (not zero): ones under the diagonal and `−aᵢ/aₙ` in the last
 /// column, so that its characteristic polynomial is `p/aₙ`.
+#[cfg(feature = "matrix")]
 fn companion<T: Clone>(c: &[T], zero: T, one: T, entry: impl Fn(&T, &T) -> T) -> Matrix<T> {
     let n = c
         .len()
@@ -152,6 +158,7 @@ impl Polynomial<f64> {
     /// assert_eq!(c, Matrix::from_rows(&[[0.0, -2.0], [1.0, 3.0]]));
     /// ```
     #[track_caller]
+    #[cfg(feature = "matrix")]
     pub fn companion(&self) -> Matrix<f64> {
         companion(&self.c, 0.0, 1.0, |a, l| -a / l)
     }
@@ -203,6 +210,7 @@ impl Polynomial<Complex<f64>> {
     /// assert_eq!(p.companion()[(0, 0)], Complex::I);
     /// ```
     #[track_caller]
+    #[cfg(feature = "matrix")]
     pub fn companion(&self) -> Matrix<Complex<f64>> {
         companion(&self.c, Complex::ZERO, Complex::ONE, |a, l| -*a / *l)
     }
@@ -229,6 +237,7 @@ impl Polynomial<Rational> {
     /// assert_eq!(c[(1, 0)], Rational::from(1));
     /// ```
     #[track_caller]
+    #[cfg(feature = "matrix")]
     pub fn companion(&self) -> Matrix<Rational> {
         companion(&self.c, Rational::default(), Rational::from(1), |a, l| {
             -(a / l)
@@ -254,6 +263,7 @@ impl Polynomial<Rational> {
     /// assert_eq!(r[1].value().re().to_f64(), 0.5);
     /// ```
     #[track_caller]
+    #[cfg(feature = "float")]
     pub fn complex_roots(&self, prec: u64) -> Vec<ComplexRoot> {
         self.to_primitive().1.complex_roots(prec)
     }
@@ -343,6 +353,7 @@ impl Polynomial<Rational> {
     /// assert_eq!(r[1].0.to_f64(), 2f64.sqrt());
     /// ```
     #[track_caller]
+    #[cfg(feature = "float")]
     pub fn real_roots(&self, prec: u64) -> Vec<(BigFloat, u32)> {
         self.to_primitive().1.real_roots(prec)
     }
@@ -416,6 +427,7 @@ impl Polynomial<Number> {
     /// assert!(err <= *r[1].radius());
     /// ```
     #[track_caller]
+    #[cfg(feature = "float")]
     pub fn complex_roots(&self, prec: u64) -> Vec<ComplexRoot> {
         self.not_zero();
         BigFloat::check_prec(prec);
@@ -532,6 +544,7 @@ impl Polynomial<Number> {
     /// assert_eq!(r[0].0, -r[1].0.clone());
     /// ```
     #[track_caller]
+    #[cfg(feature = "float")]
     pub fn real_roots(&self, prec: u64) -> Vec<(BigFloat, u32)> {
         self.not_zero();
         BigFloat::check_prec(prec);

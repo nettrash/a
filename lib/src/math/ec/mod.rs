@@ -27,7 +27,7 @@ pub mod binary;
 mod curve;
 mod domain;
 mod edwards;
-pub(crate) mod field;
+use crate::math::field::arith as field;
 mod group;
 pub mod hash;
 mod montgomery;

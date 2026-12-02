@@ -298,6 +298,7 @@ fn off_samples(r: &Aaa<f64>, f: impl Fn(f64) -> f64, a: f64, b: f64, n: usize) -
 }
 
 #[test]
+#[cfg(feature = "special")]
 fn the_approximations_follow_the_functions_between_the_samples() {
     if cfg!(miri) {
         // Singular value decompositions of matrices with hundreds of rows, step after step.
@@ -392,6 +393,7 @@ fn runges_function_is_found_exactly() {
 }
 
 #[test]
+#[cfg(feature = "special")]
 fn gamma_has_its_poles_at_zero_and_minus_one() {
     // The residues of Γ at 0 and −1 are 1 and −1.
     let x = grid(100, -1.5, 1.5);

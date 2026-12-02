@@ -8,11 +8,11 @@
 //! ([`Value::WideValue`]) until an operation needs the residue, which it makes once: decoding and
 //! encoding again, the value and the hash then take no conversion.
 //!
-//! This replaces, for prime fields, the `Number` form of the curves (`ec::field::Big`), whose
+//! This replaces, for prime fields, the `Number` form of the curves (`arith::Big`), whose
 //! products are a multiplication of numbers and a division by a prepared divisor.
 
 use super::prime_form::{Arith, Value, WideValue};
-use crate::math::ec::field::{Field, limbs_of, number_of};
+use crate::math::field::arith::{Field, limbs_of, number_of};
 use crate::math::numbers::{ByteOrder, Number, basecase, redc_inverse, redc_limbs};
 use std::sync::OnceLock;
 

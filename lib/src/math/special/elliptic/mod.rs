@@ -14,6 +14,7 @@ mod carlson;
 pub(in crate::math::special) mod eft;
 mod jacobi;
 mod tables;
+mod wide;
 
 use super::Real;
 use super::dd::Dd;

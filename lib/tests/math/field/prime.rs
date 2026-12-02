@@ -3,6 +3,7 @@
 //! (`data/prime_reference.txt`, written by `data/prime_reference.gp`).
 
 use crate::allocations::count;
+#[cfg(feature = "ec")]
 use a::math::ec::{Curve, named};
 use a::math::field::{Fp, PrimeField};
 use a::math::numbers::{ByteOrder, Number};
@@ -1027,6 +1028,7 @@ fn batch_inversion_in_every_form() {
 }
 
 #[test]
+#[cfg(feature = "ec")]
 fn the_named_fields_are_those_of_the_curves() {
     let checks: [(&PrimeField, &PrimeField, &Number, &Number); 4] = [
         (

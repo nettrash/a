@@ -19,6 +19,9 @@ mod fast_paths;
 mod gcd_int;
 mod gcd_mod;
 mod modular;
+#[cfg(feature = "float")]
 mod roots;
+#[cfg(feature = "float")]
 mod roots_certified;
+#[cfg(feature = "float")]
 mod roots_real;

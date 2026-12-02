@@ -3,6 +3,8 @@
 //! under `RUSTFLAGS="--cfg a_baseline"`, for the portable functions; `expand_message_xmd` against
 //! RFC 9380's appendix K and an independent implementation on Python's hashlib.
 
+#![cfg(feature = "hash")]
+
 mod common;
 mod sha2;
 mod xmd;

@@ -1,5 +1,6 @@
 mod aaa;
 mod diff;
+#[cfg(feature = "special")]
 mod gauss;
 mod interp;
 mod lbfgsb;

@@ -6,6 +6,8 @@
 //! which of the two answers a given call there depends on the order of the tests. This binary holds
 //! one test only: its first calls are the method's and the later ones the tables', in every run.
 
+#![cfg(feature = "numbers")]
+
 use a::math::numbers::{nth_prime, prime_pi};
 
 /// Whether each number below `n` is prime, by a sieve of Eratosthenes.

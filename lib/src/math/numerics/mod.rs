@@ -259,8 +259,10 @@ pub use aaa::{Aaa, AaaOptions, aaa, aaa_complex, aaa_complex_with, aaa_with};
 pub use diff::{
     DiffOptions, derivative, derivative_with, second_derivative, second_derivative_with,
 };
+#[cfg(feature = "special")]
+pub use gauss::jacobi;
 pub use gauss::{
-    GOLUB_WELSCH_LARGEST, NodesWeights, hermite, hermite_scaled, jacobi, laguerre, laguerre_scaled,
+    GOLUB_WELSCH_LARGEST, NodesWeights, hermite, hermite_scaled, laguerre, laguerre_scaled,
     legendre,
 };
 pub use interp::{
@@ -299,10 +301,4 @@ pub use system::{
 /// otherwise.
 pub(crate) const DEFAULT_MAX_ITER: usize = 100;
 
-/// Whether `a` is truly below `b`, with the answer every method wants when it decides whether it
-/// was given something it can work with: a NaN on either side is not below anything, and so is
-/// refused rather than believed.
-#[inline]
-pub(crate) fn ordered<T: PartialOrd>(a: T, b: T) -> bool {
-    matches!(a.partial_cmp(&b), Some(core::cmp::Ordering::Less))
-}
+pub(crate) use crate::math::complex::ordered;

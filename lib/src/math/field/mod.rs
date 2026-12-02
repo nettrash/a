@@ -47,9 +47,11 @@
 //! assert_eq!(&r * &r, f.from_u64(5));
 //! ```
 
+pub(crate) mod arith;
 mod binary;
 mod binary_clmul;
 mod binary_inv;
+#[cfg(feature = "matrix")]
 mod binary_normal;
 mod binary_poly;
 mod ext;
@@ -77,6 +79,7 @@ mod tower_fp6;
 mod typed;
 
 pub use binary::{BinaryField, Clmul, F2m};
+#[cfg(feature = "matrix")]
 pub use binary_normal::{BasisConversion, NormalBasis, NormalElement};
 pub use ext::{ExtensionField, Fpk};
 pub use gf2_8::Gf2_8;

@@ -24,6 +24,7 @@ pub(crate) mod h2c;
 mod inv;
 pub(crate) mod ops;
 pub(crate) mod pairing;
+mod reduce;
 
 pub(crate) use fp::Fp;
 pub(crate) use fp2::Fp2;

@@ -34,7 +34,7 @@ pub(crate) struct Pseudo<const N: usize> {
 
 impl<const N: usize> Pseudo<N> {
     /// The field modulo the prime `p` with the limbs `m`, when `p` has this shape.
-    pub(in super::super) fn new(p: &Number) -> Option<Self> {
+    pub(crate) fn new(p: &Number) -> Option<Self> {
         let k = p.bits() as usize;
         let s = (64 * N - k) as u32;
         let c = (Number::new_from_u8(1, p.byte_order) << k) - p;

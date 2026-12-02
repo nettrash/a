@@ -17,25 +17,32 @@
 //! products of the method of the Four Russians (M4RM) and Bard's elimination (M4RI).
 
 mod basic;
+#[cfg(feature = "float")]
 mod bigfloat;
 pub(crate) mod blas;
 mod cholesky;
 mod eigen;
 mod element;
+#[cfg(feature = "rational")]
 mod exact;
 mod functions;
 mod gemm;
+#[cfg(feature = "numbers")]
 mod gf2;
 mod hermitian;
 pub(crate) mod householder;
 mod lu;
+#[cfg(feature = "numbers")]
 mod modp;
+#[cfg(feature = "rational")]
 mod normal;
 mod ops;
 mod properties;
 mod qr;
+#[cfg(feature = "rational")]
 mod rational;
 mod schur;
+#[cfg(feature = "numbers")]
 mod strassen;
 mod svd;
 mod tridiagonal;
@@ -47,8 +54,10 @@ pub use cholesky::Cholesky;
 pub(crate) use cholesky::cholesky_in_place;
 pub use eigen::{Eigen, HermitianEigen};
 pub use element::{Element, Scalar};
+#[cfg(feature = "numbers")]
 pub use gf2::BitMatrix;
 pub use lu::Lu;
+#[cfg(feature = "numbers")]
 pub use modp::{ModMatrix, ModPle};
 pub use properties::Norm;
 pub use qr::Qr;

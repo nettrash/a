@@ -21,8 +21,7 @@
 //! by Zuniga's series ([`log_ratio`]), or of `ln 2` alone when `m` is a power of two.
 
 use super::super::limbs;
-use super::num::{Cut, Num, quotient};
-use super::series::{Poly, Series};
+use crate::math::numbers::consts::{Cut, Num, Poly, Series, fixed_quotient, fixed_ratio};
 
 /// The terms of a leaf.
 const LEAF: u64 = 16;
@@ -265,53 +264,6 @@ fn gcd(mut a: i128, mut b: i128) -> i128 {
         (a, b) = (b, a % b);
     }
     a.abs()
-}
-
-/// `(c_Q Q + c_P T)/(c_D Q)` of a positive series summed over `n` terms, to `w` bits after the
-/// point, the value below `2^int_bits`: within `1.25 + 1/4` units of `2^-w` of the sum's value,
-/// to which the caller adds its tail.
-///
-/// The tree's numbers are cut to `W = w + int_bits + 40` bits; the quotient's relative error is
-/// then below `(e_N + e_D + 1) 2^-W` for the error counts of the numerator and the denominator,
-/// at most `1/4` unit of a result below `2^(w + int_bits)` while the counts stay below `2^37`, and
-/// otherwise the sum is made again with 64 bits more (it never was, in the tests).
-pub(super) fn fixed_ratio(
-    series: &Series,
-    n: u64,
-    w: u64,
-    cp: u128,
-    cd: u128,
-    cq: u128,
-    int_bits: u64,
-) -> Vec<u64> {
-    let mut extra = 40;
-    loop {
-        let cw = w + int_bits + extra;
-        let (t, q) = series.sum(n, Some(cw));
-        let mut cut = Cut::new(Some(cw));
-        let c = |x: u128| Num::of_i128(x as i128);
-        let num = {
-            let a = cut.mul(&c(cp), &t);
-            let b = cut.mul(&c(cq), &q);
-            cut.add(a, b)
-        };
-        let den = cut.mul(&c(cd), &q);
-        if let Some(x) = fixed_quotient(&num, &den, w, cw) {
-            return x;
-        }
-        extra += 64;
-    }
-}
-
-/// `num/den·2^w` within `1.25 + 1/4` units for positive numbers cut to `cw` bits, or `None` when
-/// their errors would allow more than `1/4` unit (see [`fixed_ratio`]).
-pub(super) fn fixed_quotient(num: &Num, den: &Num, w: u64, cw: u64) -> Option<Vec<u64>> {
-    let s = i128::from(w) + i128::from(num.e) - i128::from(den.e);
-    let x = quotient(&num.m, s, &den.m);
-    let units = num.err + den.err + 1;
-    // `X (e_N + e_D + 1) 2^-W ≤ 2^(bits(X) + bits(units) - W) ≤ 1/4`.
-    let bound = limbs::bit_len(&x) + u64::from(64 - units.leading_zeros());
-    (bound + 2 <= cw).then_some(x)
 }
 
 /// `γ` to `w` bits after the point, within less than 2 units of `2^-w`, with `ln2(w)` giving

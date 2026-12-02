@@ -36,7 +36,7 @@ use super::prime_form::{
     Arith, Canon, Form, Value, canonical, canonical_value, legendre, with_form, with_limbs,
 };
 use super::prime_sqrt::{Plan, sqrt};
-use crate::math::ec::field::{Field, Prime, limbs_of, number_of};
+use crate::math::field::arith::{Field, Prime, limbs_of, number_of};
 use crate::math::numbers::{ByteOrder, Number};
 use core::cmp::Ordering;
 use core::fmt;
@@ -484,7 +484,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::named;
     /// use a::math::field::PrimeField;
     ///
@@ -502,7 +503,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::{Curve, named};
     /// use a::math::field::PrimeField;
     ///
@@ -522,7 +524,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::named;
     /// use a::math::field::PrimeField;
     ///
@@ -540,7 +543,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::{Curve, named};
     /// use a::math::field::PrimeField;
     ///
@@ -562,7 +566,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::named;
     /// use a::math::field::PrimeField;
     ///
@@ -601,7 +606,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::named;
     /// use a::math::field::PrimeField;
     ///
@@ -642,7 +648,8 @@ impl PrimeField {
     ///
     /// # Examples
     ///
-    /// ```
+    #[cfg_attr(feature = "ec", doc = "```")]
+    #[cfg_attr(not(feature = "ec"), doc = "```ignore")]
     /// use a::math::ec::named;
     /// use a::math::field::PrimeField;
     ///

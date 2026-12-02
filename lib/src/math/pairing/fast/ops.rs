@@ -20,9 +20,8 @@
 //! in its subgroup is multiplied by the whole scalar.
 
 use super::group::{Coord, Jac, straus, wnaf_limbs};
+use super::reduce;
 use super::{Engine, Fp, Fp2, Fp12};
-use crate::math::lattice::{LllOptions, lll};
-use crate::math::matrix::Matrix;
 use crate::math::numbers::{ByteOrder, Number};
 use crate::math::pairing::curve::Family;
 
@@ -97,8 +96,9 @@ enum Glv {
 /// The scalars' decomposition `k ≡ k₀ + k₁λ + k₂λ² + k₃λ³ (mod r)` for an eigenvalue `λ` of an
 /// endomorphism of order 12 (BN's `ψ` on `G2` and Frobenius on `GT`, `λ = p mod r = 6x²`),
 /// with digits of about a quarter of `r`'s length (Galbraith and Scott, "Exponentiation in
-/// pairing-friendly groups using homomorphisms", Pairing 2008): an LLL-reduced basis `B` of the
-/// lattice `{v : Σ vᵢλⁱ ≡ 0 (mod r)}`, and Babai's rounding of `(k, 0, 0, 0)·B⁻¹`.
+/// pairing-friendly groups using homomorphisms", Pairing 2008): an LLL-reduced basis `B` (by
+/// [`reduce`]) of the lattice `{v : Σ vᵢλⁱ ≡ 0 (mod r)}`, and Babai's rounding of
+/// `(k, 0, 0, 0)·B⁻¹`.
 struct Gls4 {
     /// The rows of `B`.
     basis: [[Number; 4]; 4],
@@ -115,29 +115,26 @@ impl Gls4 {
         for i in 1..4 {
             powers.push((&powers[i - 1] * lambda).rem_euclid(r));
         }
-        let m = Matrix::from_fn(4, 4, |i, j| match (i, j) {
-            (0, 0) => r.clone(),
-            (i, 0) => -&powers[i],
-            (i, j) if i == j => Number::from(1u8),
-            _ => Number::from(0u8),
+        let start: reduce::Rows = core::array::from_fn(|i| {
+            core::array::from_fn(|j| match (i, j) {
+                (0, 0) => r.clone(),
+                (i, 0) => -&powers[i],
+                (i, j) if i == j => Number::from(1u8),
+                _ => Number::from(0u8),
+            })
         });
-        let red = lll(&m, &LllOptions::new());
-        let b = red.basis();
-        let basis: [[Number; 4]; 4] =
-            core::array::from_fn(|i| core::array::from_fn(|j| b[(i, j)].clone()));
+        let basis = reduce::reduced(start);
         for row in &basis {
             let s = (0..4).fold(Number::from(0u8), |s, i| s + &row[i] * &powers[i]);
             if !s.rem_euclid(r).is_zero() {
                 return None;
             }
         }
-        let minor = |skip: usize| {
-            let rows: Vec<usize> = (0..4).filter(|&i| i != skip).collect();
-            Matrix::from_fn(3, 3, |i, j| basis[rows[i]][j + 1].clone()).det()
-        };
-        let mut ell: [Number; 4] =
-            core::array::from_fn(|j| if j % 2 == 0 { minor(j) } else { -minor(j) });
-        let mut det = Matrix::from_fn(4, 4, |i, j| basis[i][j].clone()).det();
+        let mut ell: [Number; 4] = core::array::from_fn(|j| {
+            let m = reduce::minor_without(&basis, j);
+            if j % 2 == 0 { m } else { -m }
+        });
+        let mut det = reduce::det(&basis);
         if det.is_negative() {
             det = -det;
             for l in &mut ell {

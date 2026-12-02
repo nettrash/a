@@ -1,4 +1,4 @@
-//! The prime fields curves are defined over.
+//! The arithmetic of the prime fields in limbs, which the fields and the curves over them share.
 //!
 //! A curve spends nearly all its time in the products of its field, so the field is chosen by the
 //! shape of the prime when the curve is built, and everything above it is compiled for that field:
@@ -245,7 +245,7 @@ pub struct SqrtPlan {
 
 /// A square root of `a`, or `None` when it has none, by Tonelli and Shanks (see
 /// [`Number::sqrt_mod`]): a single power for primes 3 modulo 4.
-pub(super) fn sqrt<F: Field>(f: &F, plan: &SqrtPlan, a: &F::E) -> Option<F::E> {
+pub(crate) fn sqrt<F: Field>(f: &F, plan: &SqrtPlan, a: &F::E) -> Option<F::E> {
     if f.is_zero(a) {
         return Some(f.zero());
     }
@@ -284,7 +284,7 @@ pub(super) fn sqrt<F: Field>(f: &F, plan: &SqrtPlan, a: &F::E) -> Option<F::E> {
 /// and 5 modulo 8 it takes one power and no inversion: `u v (u v^3)^((p - 3) / 4)`, and
 /// `u v^3 (u v^7)^((p - 5) / 8)`, whose square is `u / v` or `-u / v`, the second fixed by a square
 /// root of -1; other primes take an inversion and [`sqrt`].
-pub(super) fn sqrt_ratio<F: Field>(f: &F, plan: &SqrtPlan, u: &F::E, v: &F::E) -> Option<F::E> {
+pub(crate) fn sqrt_ratio<F: Field>(f: &F, plan: &SqrtPlan, u: &F::E, v: &F::E) -> Option<F::E> {
     if plan.s > 2 {
         return sqrt(f, plan, &f.mul(u, &f.invert(v)?));
     }
@@ -333,26 +333,26 @@ pub(crate) enum Prime {
 macro_rules! with_prime {
     ($prime:expr, $f:ident => $body:expr) => {
         match $prime {
-            $crate::math::ec::field::Prime::Mont1($f) => $body,
-            $crate::math::ec::field::Prime::Mont2($f) => $body,
-            $crate::math::ec::field::Prime::Mont3($f) => $body,
-            $crate::math::ec::field::Prime::Mont4($f) => $body,
-            $crate::math::ec::field::Prime::Mont5($f) => $body,
-            $crate::math::ec::field::Prime::Mont6($f) => $body,
-            $crate::math::ec::field::Prime::Mont7($f) => $body,
-            $crate::math::ec::field::Prime::Mont8($f) => $body,
-            $crate::math::ec::field::Prime::Mont9($f) => $body,
-            $crate::math::ec::field::Prime::Pseudo4($f) => $body,
-            $crate::math::ec::field::Prime::Pseudo6($f) => $body,
-            $crate::math::ec::field::Prime::Pseudo9($f) => $body,
-            $crate::math::ec::field::Prime::P256($f) => $body,
-            $crate::math::ec::field::Prime::P384($f) => $body,
-            $crate::math::ec::field::Prime::P521($f) => $body,
-            $crate::math::ec::field::Prime::Big($f) => $body,
+            $crate::math::field::arith::Prime::Mont1($f) => $body,
+            $crate::math::field::arith::Prime::Mont2($f) => $body,
+            $crate::math::field::arith::Prime::Mont3($f) => $body,
+            $crate::math::field::arith::Prime::Mont4($f) => $body,
+            $crate::math::field::arith::Prime::Mont5($f) => $body,
+            $crate::math::field::arith::Prime::Mont6($f) => $body,
+            $crate::math::field::arith::Prime::Mont7($f) => $body,
+            $crate::math::field::arith::Prime::Mont8($f) => $body,
+            $crate::math::field::arith::Prime::Mont9($f) => $body,
+            $crate::math::field::arith::Prime::Pseudo4($f) => $body,
+            $crate::math::field::arith::Prime::Pseudo6($f) => $body,
+            $crate::math::field::arith::Prime::Pseudo9($f) => $body,
+            $crate::math::field::arith::Prime::P256($f) => $body,
+            $crate::math::field::arith::Prime::P384($f) => $body,
+            $crate::math::field::arith::Prime::P521($f) => $body,
+            $crate::math::field::arith::Prime::Big($f) => $body,
         }
     };
 }
-pub(super) use with_prime;
+pub(crate) use with_prime;
 
 /// P-256's prime, `2^256 - 2^224 + 2^192 + 2^96 - 1`.
 const P256_LIMBS: [u64; 4] = [u64::MAX, 0xffff_ffff, 0, 0xffff_ffff_0000_0001];
@@ -423,16 +423,16 @@ impl Prime {
 /// The field of a curve, with the prime and the plan for its square roots.
 pub struct Base {
     /// The arithmetic.
-    pub(super) prime: Prime,
+    pub(crate) prime: Prime,
     /// The prime, in the byte order the curve was given it.
-    pub(super) p: Number,
+    pub(crate) p: Number,
     /// What square roots need, once one is asked for.
     sqrt: OnceLock<SqrtPlan>,
 }
 
 impl Base {
     /// The field of the odd prime `p`.
-    pub(super) fn new(p: &Number) -> Base {
+    pub(crate) fn new(p: &Number) -> Base {
         Base {
             prime: Prime::new(p),
             p: p.clone(),
@@ -441,7 +441,7 @@ impl Base {
     }
 
     /// What square roots in this field need.
-    pub(super) fn sqrt_plan(&self) -> &SqrtPlan {
+    pub(crate) fn sqrt_plan(&self) -> &SqrtPlan {
         self.sqrt.get_or_init(|| {
             let p = &self.p;
             let one = Number::new_from_u8(1, p.byte_order);
@@ -467,7 +467,7 @@ impl Base {
     }
 
     /// The bytes an element takes.
-    pub(super) fn bytes(&self) -> usize {
+    pub(crate) fn bytes(&self) -> usize {
         self.p.bits().div_ceil(8) as usize
     }
 }
@@ -500,7 +500,7 @@ pub(crate) fn limbs_of(x: &Number) -> Vec<u64> {
 }
 
 /// `x` modulo `p`, in `p`'s byte order.
-pub(super) fn reduced(x: &Number, p: &Number) -> Number {
+pub(crate) fn reduced(x: &Number, p: &Number) -> Number {
     let mut r = x.rem_euclid(p);
     if r.byte_order != p.byte_order {
         r.value.reverse();

@@ -95,6 +95,7 @@ mod arith;
 mod bits;
 mod byte_order;
 mod cmp;
+pub(crate) mod consts;
 mod convert;
 mod div;
 mod divisor;

@@ -575,13 +575,13 @@ pub(super) fn shift(x: &Number, k: i64) -> Number {
 }
 
 /// `floor(π 2^f)` less at most 4: from the table up to 16,384 bits, beyond from the constants of
-/// the floats (`floor(π 2^f)` less at most 1, by the Chudnovskys' series, cached for the process:
-/// [`pi_below`](crate::math::float::consts::pi_below)).
+/// the numbers (`floor(π 2^f)` less at most 1, by the Chudnovskys' series, cached for the process:
+/// [`pi_below`](crate::math::numbers::consts::pi_below)).
 pub(crate) fn pi(f: u64) -> Number {
     if f <= PI_BITS {
         return of_limbs(&PI_LIMBS) >> shift_count(PI_BITS - f);
     }
-    crate::math::float::consts::pi_below(f)
+    crate::math::numbers::consts::pi_below(f)
 }
 
 /// A positive floating number `m 2^e`.
@@ -818,7 +818,7 @@ pub(super) fn exp(x: &Number, fx: u64, ex: f64, w: u64) -> (Float, f64) {
 /// `2^27` bits), `(X - 2) / 4` lies in `(ln 2 2^f - 1, ln 2 2^f)`, so its floor in
 /// `[ln 2 2^f - 2, ln 2 2^f)`.
 fn ln2_below(f: u64) -> Number {
-    use crate::math::float::consts::{Constant, fixed};
+    use crate::math::numbers::consts::{Constant, fixed};
     let (x, k) = fixed(Constant::Ln2, f + 2);
     debug_assert!(k <= 1);
     &(&of_limbs(&x) - &Number::new_from_u8(2, LE)) >> 2usize

@@ -13,13 +13,13 @@
 //! working number of bits once they outgrow it ([`Cut`]): only the top bits of the tree's large
 //! numbers count for the quotient `T/Q`.
 
-use super::super::limbs;
+use super::limbs;
 use super::num::{Cut, Num};
 use crate::math::numbers::nat;
 
 /// The value of a polynomial at an integer: a signed magnitude of up to four limbs.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Val {
+pub(crate) struct Val {
     /// The sign.
     neg: bool,
     /// The magnitude, the least significant limb first.
@@ -111,11 +111,11 @@ impl Val {
 
 /// An integer polynomial by its coefficients, the constant first.
 #[derive(Clone, Debug)]
-pub(super) struct Poly(pub(super) Vec<i128>);
+pub(crate) struct Poly(pub(crate) Vec<i128>);
 
 impl Poly {
     /// The value at `k`, by Horner's rule.
-    pub(super) fn at(&self, k: u64) -> Val {
+    pub(crate) fn at(&self, k: u64) -> Val {
         let c = &self.0;
         let mut v = Val::of(c[c.len() - 1]);
         for &ci in c[..c.len() - 1].iter().rev() {
@@ -150,16 +150,16 @@ impl Poly {
 
 /// A series in the form of the [module](self).
 #[derive(Clone, Debug)]
-pub(super) struct Series {
-    pub(super) p: Poly,
-    pub(super) q: Poly,
-    pub(super) r: Poly,
+pub(crate) struct Series {
+    pub(crate) p: Poly,
+    pub(crate) q: Poly,
+    pub(crate) r: Poly,
     /// A bound, below 1, of `|t_(k+1) / t_k|` for every `k ≥ 1`, proved for each series: the tail
     /// after `N` terms is at most `|t_(N+1)| / (1 - ratio)`.
-    pub(super) ratio: f64,
+    pub(crate) ratio: f64,
     /// Whether `P(k)`, `Q(k)` and `R(k)` are positive for every `k ≥ 1`: the tree's numbers may be
     /// cut.
-    pub(super) positive: bool,
+    pub(crate) positive: bool,
 }
 
 /// A node of the tree: `T`, `Q`, and `R` where it is needed.
@@ -286,7 +286,7 @@ impl Series {
     /// `3(ρ1 + ρ2)` in its logarithm in base 2, and the logarithm itself and the sums are rounded,
     /// by less than `2^-40` each for these magnitudes (below `2^12`): the bound adds all of these,
     /// and half a bit more.
-    pub(super) fn terms(&self, target: f64) -> u64 {
+    pub(crate) fn terms(&self, target: f64) -> u64 {
         let geometric = -(1.0 - self.ratio).log2();
         // `log2 Π_(j < k) |R(j)/Q(j)|`, and the slack of its rounding errors.
         let (mut s, mut slack) = (0.0f64, 0.5f64);
@@ -308,7 +308,7 @@ impl Series {
 
     /// `(T, Q)` of the first `n` terms, `k = 1..=n`, `Σ t_k = T/Q`, with the numbers cut to `w`
     /// bits (a positive series only) or exact.
-    pub(super) fn sum(&self, n: u64, w: Option<u64>) -> (Num, Num) {
+    pub(crate) fn sum(&self, n: u64, w: Option<u64>) -> (Num, Num) {
         debug_assert!(w.is_none() || self.positive);
         if n == 0 {
             return (Num::default(), Num::exact(false, vec![1]));
