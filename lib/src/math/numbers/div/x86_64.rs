@@ -40,6 +40,10 @@ pub(super) unsafe fn submul_1(r: *mut u64, x: *const u64, n: usize, y: u64) -> u
 /// # Safety
 ///
 /// As for [`submul_1`], and the CPU must have BMI2.
+// Never inlined: the assembly takes 13 of the 14 general registers, which a caller's frame may
+// not leave free (one built for a target CPU with BMI2 could inline it otherwise, and the build
+// then fails for want of registers).
+#[inline(never)]
 #[target_feature(enable = "bmi2")]
 unsafe fn submul_1_bmi2(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
     let borrow: u64;

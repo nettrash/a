@@ -32,6 +32,10 @@ mod portable;
 ///
 /// The CPU must have BMI2; `n >= 1`; the `n` limbs at `x` must be valid for reads and those at `r`
 /// for writes, and `r` must be `x` or apart from it.
+// Never inlined: the assembly takes 13 of the 14 general registers, which a caller's frame may
+// not leave free (one built for a target CPU with BMI2 could inline it otherwise, and the build
+// then fails for want of registers).
+#[inline(never)]
 #[target_feature(enable = "bmi2")]
 unsafe fn mul_1_bmi2(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
     let carry: u64;
@@ -97,6 +101,10 @@ unsafe fn mul_1_bmi2(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
 ///
 /// The CPU must have BMI2; `n >= 1`; the `n` limbs at `x` must be valid for reads and those at `r`
 /// for reads and writes, and apart from them.
+// Never inlined: the assembly takes 13 of the 14 general registers, which a caller's frame may
+// not leave free (one built for a target CPU with BMI2 could inline it otherwise, and the build
+// then fails for want of registers).
+#[inline(never)]
 #[target_feature(enable = "bmi2")]
 unsafe fn addmul_1(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
     let carry: u64;

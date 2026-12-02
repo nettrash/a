@@ -23,7 +23,12 @@ operation (or per item where `params` says so), `ratio` = ours / reference (abov
 slower), and `notes` carries the same-work caveats (a reference that does less or more, the
 accuracy compared, evaluation counts of iterative methods, a wide spread). Every reference that
 does an operation has its own row. `bench/summarize.py [TSV ...]` prints, per group, the worst
-ratio against the fastest reference and the number of losses (ratio > 1.05).
+ratio against the fastest reference and the number of losses (ratio > 1.05). It judges a case
+against the fastest reference that does the same work: one whose notes say that it "does less" is
+left out, and the count over every reference is given beside it. With the `machine-<shard>.txt`
+files of a workflow run beside the scoreboards it names each shard's CPU, and
+`--against DIR` adds the work list against another run's scoreboards: the cases past 1.5 here
+that are within 1.05 there.
 
 ## How it measures
 
@@ -50,6 +55,13 @@ ratio against the fastest reference and the number of losses (ratio > 1.05).
 - **One timing process at a time.** Every timed command goes through `bench/slot.sh`, which lets
   one timed process run on the machine at a time (`BENCH_SLOTS=n` allows n); compiles need no slot.
   The workflow runs one shard per runner and times directly.
+- **x86_64 and the target CPU.** Built as a user gets it, the crate is baseline x86_64 code
+  (SSE2) but for the paths it chooses at run time, while Ubuntu's C libraries are built for
+  x86-64-v3. The workflow's `target_cpu` input (`x86-64-v3`, `x86-64-v4`) compiles the crate, and
+  the Rust references with it, for that CPU: a loss that such a run no longer has comes from the
+  baseline code, and one that stays from the algorithm. GitHub's runners are of several CPU
+  families, one to a shard at random; the summary names each shard's, and two runs compare shard
+  by shard on the same one.
 
 ## Running it
 
