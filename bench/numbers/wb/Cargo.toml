@@ -8,6 +8,33 @@ publish = false
 # ../../../lib/src), so there is no dependency on the crate itself. GMP is linked by build.rs.
 [dependencies]
 
+# The crate's source asks for its sections by feature (lib/Cargo.toml), and here it is compiled
+# whole: the same names, all on.
+[features]
+default = [
+    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "numbers", "numerics",
+    "pairing", "poly", "quaternion", "rational", "sort", "sparse", "special", "uint", "full",
+]
+dual = []
+ec = []
+fft = []
+field = []
+float = []
+full = []
+hash = []
+lattice = []
+matrix = []
+numbers = []
+numerics = []
+pairing = []
+poly = []
+quaternion = []
+rational = []
+sort = []
+sparse = []
+special = []
+uint = []
+
 [profile.release]
 debug = false
 

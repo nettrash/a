@@ -657,16 +657,24 @@ fn the_clean_up_removes_froissart_doublets() {
     // is no better (on aarch64, 1.1e-15 to 2.9e-13 over that family, against 1.4e-15 to
     // 1.2e-13). A clean-up that does not solve again is 4.5e-2 off, and one that takes the
     // largest singular vector 7.3.
+    //
+    // Whether there are doublets at all rests on those last bits too: on x86_64 built with FMA
+    // (a target CPU of x86-64-v3) the iteration stops at 37 terms with an error of 5.6e-15 and
+    // none, and the clean-up then has to leave the approximation as it is.
     let x = grid(300, -1.0, 1.0);
     let f: Vec<f64> = x.iter().map(|t| t.abs()).collect();
     let base = AaaOptions::new().with_rtol(0.0).with_max_terms(50);
     let raw = aaa_with(&x, &f, &base.with_clean_up(false)).unwrap();
     let before = spurious(&raw, &x, &f);
-    assert!(before > 0, "the uncleaned approximation has doublets");
     let clean = aaa_with(&x, &f, &base).unwrap();
-    assert!(clean.doublets() > 0);
-    assert!(clean.support_points().len() < raw.support_points().len());
-    assert!(spurious(&clean, &x, &f) < before);
+    assert_eq!(clean.doublets(), before);
+    if before > 0 {
+        assert!(clean.support_points().len() < raw.support_points().len());
+        assert!(spurious(&clean, &x, &f) < before);
+    } else {
+        assert_eq!(clean.support_points(), raw.support_points());
+        assert_eq!(clean.error(), raw.error());
+    }
     assert!(clean.error() < 1e-12, "{}", clean.error());
     // The paper's example: log(2 + z⁴)/(1 − 16z⁴) on 1000 points of the unit circle, no
     // tolerance, 50 terms. How many doublets the best step has depends on the last bits of the
