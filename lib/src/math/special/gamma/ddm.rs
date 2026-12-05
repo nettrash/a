@@ -139,7 +139,7 @@ pub(super) fn ln_of_dd(x: Dd) -> Dd {
 /// double-double. For the complex logarithm of a large argument, whose error Stirling's series
 /// multiplies by `|z|`.
 #[inline]
-pub(super) fn ln_acc_of_dd(x: Dd) -> Dd {
+pub(crate) fn ln_acc_of_dd(x: Dd) -> Dd {
     let ix = x.hi.to_bits();
     let tmp = ix.wrapping_sub(OFF);
     let i = ((tmp >> 46) & 63) as usize;

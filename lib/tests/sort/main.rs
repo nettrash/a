@@ -19,6 +19,7 @@ mod odd_even;
 mod pigeonhole;
 mod quick;
 mod radix;
+mod select;
 mod selection;
 mod shell;
 mod sleep;

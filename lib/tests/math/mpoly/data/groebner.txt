@@ -1,0 +1,3529 @@
+# Reference data of the tests of the Gröbner bases, made by groebner_data.py.
+# Singular 4.4.1 (std with option(redSB), dim, mult, vdim, eliminate, intersect,
+# quotient, sat_with_exp), msolve 0.11.0 (-g 2), SymPy 1.14.0 (groebner).
+case katsura-2 0 lex
+tool singular
+char 0
+vars a,b,c
+order lex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis 84*c^4-40*c^3+c^2+c;7*b+210*c^3-79*c^2+3*c;7*a-420*c^3+158*c^2+8*c-7
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 0 glex
+tool singular
+char 0
+vars a,b,c
+order glex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a+2*b+2*c-1;10*b*c+12*c^2-b-4*c;5*b^2-3*c^2-b+c;210*c^3-79*c^2+7*b+3*c
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 0 grevlex
+tool singular
+char 0
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a+2*b+2*c-1;10*b*c+12*c^2-b-4*c;5*b^2-3*c^2-b+c;210*c^3-79*c^2+7*b+3*c
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 0 weighted:3,2,1
+tool singular
+char 0
+vars a,b,c
+order weighted:3,2,1
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a+2*b+2*c-1;10*b*c+12*c^2-b-4*c;210*c^3-79*c^2+7*b+3*c;5*b^2-3*c^2-b+c
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 0 blocks:1,2
+tool singular
+char 0
+vars a,b,c
+order blocks:1,2
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis 10*b*c+12*c^2-b-4*c;5*b^2-3*c^2-b+c;210*c^3-79*c^2+7*b+3*c;a+2*b+2*c-1
+dim 0
+mult 4
+vdim 4
+end
+case katsura-3 0 lex
+tool singular
+char 0
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 128304*d^8-93312*d^7+15552*d^6+3144*d^5-1120*d^4+36*d^3+15*d^2-d;5913075*c+371438283744*d^7-237550027104*d^6+22645939824*d^5+11520686172*d^4-2024910556*d^3-132524276*d^2+30947828*d;1971025*b-97197721632*d^7+73975630752*d^6-12121915032*d^5-2760941496*d^4+814792828*d^3-1678512*d^2-9158924*d;5913075*a-159690237696*d^7+31246269696*d^6+27439610544*d^5-6475723368*d^4-838935856*d^3+275119624*d^2+4884038*d-5913075
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 0 glex
+tool singular
+char 0
+vars a,b,c,d
+order glex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+2*b+2*c+2*d-1;14*b*d+7*c^2+32*c*d+27*d^2-b-4*c-9*d;14*b*c+14*c^2+18*c*d+6*d^2-b-4*c-2*d;7*b^2-7*c^2-24*c*d-15*d^2-b+3*c+5*d;2268*c*d^2+2520*d^3+63*c^2-188*c*d-849*d^2+33*b+34*c+3*d;1134*c^2*d-630*d^3-189*c^2-466*c*d+57*d^2-6*b+32*c+51*d;196*c^3-168*d^3-21*c^2+60*c*d+83*d^2-b-18*c-9*d;224532*d^4-91224*d^3-4662*c^2+4462*c*d-678*d^2+393*b-59*c+2046*d
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 0 grevlex
+tool singular
+char 0
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+2*b+2*c+2*d-1;7*c^2+14*b*d+32*c*d+27*d^2-b-4*c-9*d;14*b*c-28*b*d-46*c*d-48*d^2+b+4*c+16*d;7*b^2+14*b*d+8*c*d+12*d^2-2*b-c-4*d;162*c*d^2+180*d^3-9*b*d-34*c*d-78*d^2+3*b+5*c+6*d;108*b*d^2-36*d^3-12*b*d+2*c*d+12*d^2-3*b-4*c;32076*d^4-13032*d^3+1332*b*d+3682*c*d+2472*d^2-39*b-389*c-564*d
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 0 weighted:4,3,2,1
+tool singular
+char 0
+vars a,b,c,d
+order weighted:4,3,2,1
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+2*b+2*c+2*d-1;7*c^2+14*b*d+32*c*d-b+27*d^2-4*c-9*d;162*c*d^2-9*b*d+180*d^3-34*c*d+3*b-78*d^2+5*c+6*d;32076*d^4+1332*b*d-13032*d^3+3682*c*d-39*b+2472*d^2-389*c-564*d;14*b*c-28*b*d-46*c*d+b-48*d^2+4*c+16*d;108*b*d^2-12*b*d-36*d^3+2*c*d-3*b+12*d^2-4*c;7*b^2+14*b*d+8*c*d-2*b+12*d^2-c-4*d
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 0 blocks:2,2
+tool singular
+char 0
+vars a,b,c,d
+order blocks:2,2
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 594*c^2*d+216*c*d^2-90*d^3-93*c^2-262*c*d-51*d^2+20*c+27*d;462*c^3+162*c*d^2-216*d^3-45*c^2+128*c*d+135*d^2-40*c-21*d;4356*d^4-524*c*d^2-2352*d^3-105*c^2+130*c*d+183*d^2-9*c+39*d;235224*c*d^3-7236*c*d^2+35388*d^3+5145*c^2-7822*c*d-10419*d^2+1046*c-459*d;33*b+2268*c*d^2+2520*d^3+63*c^2-188*c*d-849*d^2+34*c+3*d;33*a-4536*c*d^2-5040*d^3-126*c^2+376*c*d+1698*d^2-2*c+60*d-33
+dim 0
+mult 8
+vdim 8
+end
+case katsura-4 0 glex
+tool singular
+char 0
+vars a,b,c,d,e
+order glex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a+2*b+2*c+2*d+2*e-1;18*b*e+18*c*d+40*c*e+20*d^2+66*d*e+48*e^2-b-4*c-9*d-16*e;18*b*d+9*c^2+36*c*d+22*c*e+29*d^2+48*d*e+21*e^2-b-4*c-9*d-7*e;18*b*c+18*c^2+18*c*d+4*c*e+2*d^2-6*d*e-6*e^2-b-4*c+2*e;9*b^2-9*c^2-36*c*d-32*c*e-25*d^2-60*d*e-33*e^2-b+5*c+9*d+11*e;792*c*e^2+396*d^2*e+1728*d*e^2+1404*e^3+36*c*d-58*c*e+43*d^2-174*d*e-462*e^2+10*b+13*c+9*d-2*e;43560*c*d*e+21780*d^3+95040*d^2*e+131976*d*e^2+58968*e^3+990*c^2-1854*c*d-544*c*e-11900*d^2-35292*d*e-23430*e^2+442*b+1822*c+1467*d+1258*e;106480*c*d^2+38720*d^3+1980*d^2*e-214704*d*e^2-164052*e^3-4895*c^2-25604*c*d-17164*c*e-20630*d^2+8458*d*e+44055*e^2-423*b-2773*c+782*d+3543*e;95832*c^2*e-121968*d^3-414612*d^2*e-768528*d*e^2-429300*e^3-13167*c^2-26604*c*d-46216*c*e+29020*d^2+117366*d*e+134475*e^2-3287*b-7055*c+180*d+2875*e;239580*c^2*d-43560*d^3-451440*d^2*e-248508*d*e^2-101304*e^3-1980*c^2+26082*c*d+48652*c*e+92330*d^2+213276*d*e+97680*e^2-2776*b-7846*c-24021*d-21304*e;106480*c^3+38720*d^3+335940*d^2*e+522384*d*e^2+311412*e^3-9735*c^2+20244*c*d+33304*c*e-24700*d^2-101498*d*e-98725*e^2+3493*b+3673*c+5468*d-1693*e;7361640*d*e^3+7927920*e^4-141570*d^3-87780*d^2*e-1182564*d*e^2-3077412*e^3+38940*c^2-23754*c*d+221446*c*e-52285*d^2+178908*d*e+74250*e^2+1802*b-6673*c-10773*d+23558*e;194347296*d^2*e^2-104648544*e^4+12684672*d^3-5837436*d^2*e-35467488*d*e^2+34727004*e^3-2216709*c^2-3321684*c*d-7732744*c*e-3461336*d^2-9354270*d*e-3512487*e^2+150151*b+713095*c+1478952*d+1188145*e;9620191152*d^3*e-7220749536*e^4-2046932316*d^3-6034931892*d^2*e-4566507624*d*e^2-137416500*e^3-127871865*c^2+230055714*c*d-61005800*c*e+887222564*d^2+1227566874*d*e+1262762589*e^2-47128909*b-87520669*c-97019973*d-138217195*e;96201911520*d^4+172670097600*e^4-10373117040*d^3+61431331500*d^2*e+115569845712*d*e^2+7428211596*e^3+6730057125*c^2+7474898052*c*d+11567482492*c*e-10505421610*d^2-8100957894*d*e-21827712885*e^2+743227109*b+485642579*c+78737094*d+55358651*e;9550226125440*e^5-4112912026080*e^4+470864085120*d^3+878393615220*d^2*e+1967730329376*d*e^2+861409004508*e^3+15546635775*c^2-35714458764*c*d-12198236704*c*e-136854433340*d^2-506735264622*d*e-264271884195*e^2+6590777107*b+29936178367*c+21386961072*d+26804565253*e
+dim 0
+mult 16
+vdim 16
+end
+case katsura-4 0 grevlex
+tool singular
+char 0
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a+2*b+2*c+2*d+2*e-1;18*c*d+20*d^2+18*b*e+40*c*e+66*d*e+48*e^2-b-4*c-9*d-16*e;9*c^2+18*b*d-11*d^2-36*b*e-58*c*e-84*d*e-75*e^2+b+4*c+9*d+25*e;18*b*c-36*b*d+4*d^2+54*b*e+80*c*e+96*d*e+96*e^2-2*b-8*c-9*d-32*e;9*b^2+18*b*d+4*d^2-10*c*e-12*d*e-12*e^2-2*b+c+4*e;132*d^2*e+264*c*e^2+576*d*e^2+468*e^3+d^2-12*b*e-46*c*e-102*d*e-186*e^2+4*b+7*c+9*d+10*e;3960*b*d*e-2880*b*e^2-3060*c*e^2-2664*d*e^2-3672*e^3-315*b*d+115*d^2-126*b*e+356*c*e+366*d*e+1284*e^2+19*b-5*c-20*e;5940*d^3-11880*b*e^2-51840*c*e^2-63072*d*e^2-60696*e^3-540*b*d-2450*d^2+3402*b*e+9788*c*e+10518*d*e+25692*e^2-323*b-410*c-990*d-1820*e;5940*b*d^2+4320*b*e^2+8100*c*e^2+11448*d*e^2+12744*e^3-945*b*d-175*d^2-648*b*e-1052*c*e-1482*d*e-4668*e^2+2*b+125*c+315*d+140*e;267696*d*e^3+288288*e^4-10296*b*e^2-38544*c*e^2-83736*d*e^2-153192*e^3-3300*b*d-1310*d^2+9186*b*e+26468*c*e+29538*d*e+34572*e^2-323*b-1250*c-2880*d-5180*e;24092640*c*e^3-7413120*e^4-645840*b*e^2-4397220*c*e^2-992952*d*e^2+1314144*e^3+301725*b*d+83225*d^2-603558*b*e-2197832*c*e-2129262*d*e-1023288*e^2-6193*b+107645*c+277470*d+469640*e;12046320*b*e^3+4324320*e^4-1745640*b*e^2+704160*c*e^2+1054944*d*e^2-405288*e^3+217260*b*d-105710*d^2-380754*b*e-375076*c*e-695496*d*e-900084*e^2+44971*b+57430*c+48645*d+184900*e;13154581440*e^5-5665168080*e^4+1297146240*b*e^2+3240457380*c*e^2+4317438672*d*e^2+3524076036*e^3+16132995*b*d+150670610*d^2-126613962*b*e-416572598*c*e-531245148*d*e-1154748822*e^2+2569523*b+1390160*c+9049545*d+40771070*e
+dim 0
+mult 16
+vdim 16
+end
+case katsura-4 0 blocks:2,3
+tool singular
+char 0
+vars a,b,c,d,e
+order blocks:2,3
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis 4400*c^2*e+11200*c*d*e+6876*d^2*e+2952*c*e^2+5088*d*e^2+684*e^3-350*c^2-1564*c*d-1567*d^2-2478*c*e-4334*d*e-1572*e^2+193*c+419*d+448*e;1100*d^3+2200*c*d*e+3916*d^2*e-1768*c*e^2+2808*d*e^2-156*e^3+50*c^2-174*c*d-697*d^2+102*c*e-1394*d*e-152*e^2+63*c+54*d+68*e;8800*c*d^2-6400*c*d*e-9844*d^2*e+7912*c*e^2-19872*d*e^2-8196*e^3-550*c^2-1484*c*d+473*d^2-1918*c*e+4146*d*e+2468*e^2-367*c-61*d+88*e;1100*c^2*d+400*c*d*e-856*d^2*e+688*c*e^2+1572*d*e^2+1296*e^3+134*c*d+352*d^2+168*c*e+504*d*e-168*e^2-8*c-89*d-88*e;1760*c^3-1280*c*d*e+988*d^2*e-3544*c*e^2-2976*d*e^2-2868*e^3-190*c^2+228*c*d-251*d^2+826*c*e+138*d*e+1124*e^2-51*c+7*d-56*e;8112*d*e^3+8736*e^4+312*c*d*e+380*d^2*e-408*c*e^2-1248*d*e^2-3692*e^3+50*c^2-58*c*d-165*d^2+270*c*e+34*d*e+152*e^2-c-6*d+36*e;17846400*c*e^3-5491200*e^4+478400*c*d*e+1263564*d^2*e-730072*c*e^2+4212832*d*e^2+4844476*e^3-111750*c^2+93204*c*d+307337*d^2-1062142*c*e-997326*d*e-1034908*e^2+48177*c+97091*d+10072*e;8923200*d^2*e^2-4804800*e^4-1164800*c*d*e-2614364*d^2*e+390072*c*e^2-4306432*d*e^2+709124*e^3-128250*c^2-85204*c*d+180463*d^2-369058*c*e+428526*d*e+237708*e^2-9577*c+33109*d+19928*e;20077200*c*d*e^2-7207200*e^4-2909400*c*d*e+84508*d^2*e-770584*c*e^2+2563704*d*e^2+5286372*e^3+327300*c^2+691688*c*d+454989*d^2+647626*c*e+498528*d*e-334726*e^2-29881*c-117198*d-208866*e;87697209600*e^5-37767787200*e^4-8647641600*c*d*e-9723391196*d^2*e+2156266808*c*e^2-3426478848*d*e^2+26088036*e^3-53776650*c^2+138116444*c*d+1222790007*d^2-161925362*c*e+1879315614*d*e+966821612*e^2-51418753*c-70338699*d-9047208*e;10*b+396*d^2*e+792*c*e^2+1728*d*e^2+1404*e^3+36*c*d+43*d^2-58*c*e-174*d*e-462*e^2+13*c+9*d-2*e;5*a-396*d^2*e-792*c*e^2-1728*d*e^2-1404*e^3-36*c*d-43*d^2+58*c*e+174*d*e+462*e^2-3*c+d+12*e-5
+dim 0
+mult 16
+vdim 16
+end
+case cyclic-3 0 lex
+tool singular
+char 0
+vars a,b,c
+order lex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis c^3-1;b^2+b*c+c^2;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 0 glex
+tool singular
+char 0
+vars a,b,c
+order glex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3-1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 0 grevlex
+tool singular
+char 0
+vars a,b,c
+order grevlex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3-1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 0 weighted:3,2,1
+tool singular
+char 0
+vars a,b,c
+order weighted:3,2,1
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;c^3-1;b^2+b*c+c^2
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 0 blocks:1,2
+tool singular
+char 0
+vars a,b,c
+order blocks:1,2
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis b^2+b*c+c^2;c^3-1;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-4 0 lex
+tool singular
+char 0
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^2*d^6-c^2*d^2-d^4+1;c^3*d^2+c^2*d^3-c-d;b*d^4-b+d^5-d;b*c-b*d+c^2*d^4+c*d-2*d^2;b^2+2*b*d+d^2;a+b+c+d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 0 glex
+tool singular
+char 0
+vars a,b,c,d
+order glex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2-b*d^2+c^2*d-d^3;b*c*d^2-b*d^3+c^2*d^2+c*d^3-d^4-1;c^3*d^2+c^2*d^3-c-d;b*d^4+d^5-b-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 0 grevlex
+tool singular
+char 0
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2+c^2*d-b*d^2-d^3;b*c*d^2+c^2*d^2-b*d^3+c*d^3-d^4-1;b*d^4+d^5-b-d;c^3*d^2+c^2*d^3-c-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 0 weighted:4,3,2,1
+tool singular
+char 0
+vars a,b,c,d
+order weighted:4,3,2,1
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2+c^2*d-b*d^2-d^3;b*c*d^2+c^2*d^2-b*d^3+c*d^3-d^4-1;b*d^4+d^5-b-d;c^3*d^2+c^2*d^3-c-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 0 blocks:2,2
+tool singular
+char 0
+vars a,b,c,d
+order blocks:2,2
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^3*d^2+c^2*d^3-c-d;c^2*d^6-c^2*d^2-d^4+1;b*c-b*d+c^2*d^4+c*d-2*d^2;b*d^4-b+d^5-d;a+b+c+d;b^2+2*b*d+d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-5 0 grevlex
+tool singular
+char 0
+vars a,b,c,d,e
+order grevlex
+gens a+b+c+d+e;a*b+b*c+c*d+d*e+e*a;a*b*c+b*c*d+c*d*e+d*e*a+e*a*b;a*b*c*d+b*c*d*e+c*d*e*a+d*e*a*b+e*a*b*c;a*b*c*d*e-1
+basis a+b+c+d+e;b^2+b*d-c*d+2*b*e+c*e+e^2;c^3+b*c*d-2*b*d^2-c*d^2-d^3+3*c^2*e-2*b*d*e-2*c*d*e-3*d^2*e+3*b*e^2+3*c*e^2-2*d*e^2+2*e^3;b*c^2-b*c*d+c^2*d-c^2*e+b*d*e+c*d*e+d^2*e-b*e^2-2*c*e^2+d*e^2-e^3;d^4+14*b*c*d*e+6*c^2*d*e-27*b*d^2*e+2*c*d^2*e-15*d^3*e-b*c*e^2+7*c^2*e^2-10*b*d*e^2-9*c*d*e^2-33*d^2*e^2+24*b*e^3+33*c*e^3-14*d*e^3+22*e^4;c*d^3-2*b*c*d*e-c^2*d*e+5*b*d^2*e+4*d^3*e-b*c*e^2-2*c^2*e^2+2*b*d*e^2+7*d^2*e^2-4*b*e^3-7*c*e^3+2*d*e^3-4*e^4;b*d^3-5*b*c*d*e-2*c^2*d*e+10*b*d^2*e+c*d^2*e+6*d^3*e-3*c^2*e^2+2*b*d*e^2+2*c*d*e^2+13*d^2*e^2-8*b*e^3-13*c*e^3+4*d*e^3-8*e^4;c^2*d^2+b*c*d*e-2*b*d^2*e+2*c*d^2*e-d^3*e-2*b*d*e^2-2*c*d*e^2-2*d^2*e^2+3*b*e^3+2*c*e^3-2*d*e^3+2*e^4;b*c*d^2+b*c*d*e+c^2*d*e-b*d^2*e+c*d^2*e-d^3*e-b*c*e^2-b*d*e^2-2*d^2*e^2+b*e^3+c*e^3-d*e^3+e^4;2*b*c*d*e^2+c^2*d*e^2+2*c*d^2*e^2-b*c*e^3-2*b*d*e^3-c*d*e^3-d^2*e^3+b*e^4+c*e^4-2*d*e^4+e^5-1;b*e^5-c*e^5-b+c;15*c*d^2*e^3+10*d^3*e^3-20*b*c*e^4-20*c^2*e^4+5*b*d*e^4-25*c*d*e^4+30*d^2*e^4-23*c*e^5-3*d*e^5-4*e^6+15*b-7*c+3*d+24*e;3*b*d^2*e^3+d^3*e^3+b*c*e^4+c^2*e^4-b*d*e^4+2*c*d*e^4-2*c*e^5-e^6-3*b+2*c-3*e;2*c*d*e^5+d^2*e^5+8*c*e^6+d*e^6+3*e^7-2*c*d-d^2-8*c*e-d*e-3*e^2;c^2*e^5+3*c*e^6+e^7-c^2-3*c*e-e^2;5*d^3*e^4+11*d^2*e^5+9*c*e^6+2*d*e^6+3*e^7-10*b*c-10*c^2+10*b*d-5*c*d+4*d^2-24*c*e-2*d*e+7*e^2;e^8+42*b*c*d+21*c^2*d-165*b*d^2+42*c*d^2-55*d^3-76*b*c*e-55*c^2*e+13*b*d*e-131*c*d*e-21*d^2*e+186*b*e^2+21*c*e^2-42*d*e^2+219*e^3;d*e^7-110*b*c*d-55*c^2*d+52*b*d^2+60*c*d^2+39*d^3+29*b*c*e-26*c^2*e-34*b*d*e-102*c*d*e+120*d^2*e+63*b*e^2-120*c*e^2+109*d*e^2-26*e^3;c*e^7-16*b*c*d-8*c^2*d+63*b*d^2-16*c*d^2+21*d^3+29*b*c*e+21*c^2*e-5*b*d*e+50*c*d*e+8*d^2*e-71*b*e^2-9*c*e^2+16*d*e^2-84*e^3;d^2*e^6+28*b*c*d+14*c^2*d-21*b*d^2-12*c*d^2-12*d^3-11*b*c*e+3*c^2*e+9*b*d*e+17*c*d*e-30*d^2*e-5*b*e^2+29*c*e^2-28*d*e^2+18*e^3
+dim 0
+mult 70
+vdim 70
+end
+case eco-4 0 lex
+tool singular
+char 0
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^4+8*d^3-2*d^2+72*d+81;27*c+d^3+8*d^2-2*d+72;216*b-5*d^3-31*d^2+109*d-81;72*a-d^3-11*d^2-31*d-93
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 0 glex
+tool singular
+char 0
+vars a,b,c,d
+order glex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+b+c+1;d^2+24*b+15*c+11*d+31;c*d-3;3*c^2-8*b+3*c-d-11;b*d-3*b-3*c-5;3*b*c+5*b+2*c+d+11;3*b^2+6*b+4*c+3
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 0 grevlex
+tool singular
+char 0
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+b+c+1;d^2+24*b+15*c+11*d+31;c*d-3;b*d-3*b-3*c-5;3*c^2-8*b+3*c-d-11;3*b*c+5*b+2*c+d+11;3*b^2+6*b+4*c+3
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 0 weighted:4,3,2,1
+tool singular
+char 0
+vars a,b,c,d
+order weighted:4,3,2,1
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis 24*b+d^2+15*c+11*d+31;c*d-3;d^3+8*d^2+27*c-2*d+72;24*a-d^2+9*c-11*d-7;9*c^2+d^2+24*c+8*d-2
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 0 blocks:2,2
+tool singular
+char 0
+vars a,b,c,d
+order blocks:2,2
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis c*d-3;9*c^2+d^2+24*c+8*d-2;d^3+8*d^2+27*c-2*d+72;24*b+d^2+15*c+11*d+31;24*a-d^2+9*c-11*d-7
+dim 0
+mult 4
+vdim 4
+end
+case eco-5 0 glex
+tool singular
+char 0
+vars a,b,c,d,e
+order glex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis a+b+c+d+1;d*e-4;c*e-4*b-4*c-4*d-7;64*c^2+84*c*d+100*d^2-e^2-100*b-107*c+273*d-19*e-47;16*b*e+44*c*d+28*d^2+e^2-12*b-69*c+31*d+19*e-33;4*b*d+4*c*d+4*d^2-4*c+7*d;64*b*c+44*c*d-36*d^2+e^2+36*b+107*c-129*d+19*e+47;2*b^2-4*c*d-2*d^2+4*b+4*c-d+2;4*e^3-76*c*d+324*d^2+51*e^2+988*b+301*c+1641*d-287*e-547;256*d^3-540*c*d+500*d^2+11*e^2+76*b+665*c-1579*d+145*e-699;256*c*d^2+12*c*d-68*d^2-7*e^2+324*b-493*c+935*d-69*e+887
+dim 0
+mult 8
+vdim 8
+end
+case eco-5 0 grevlex
+tool singular
+char 0
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis a+b+c+d+1;d*e-4;c*e-4*b-4*c-4*d-7;44*c*d+28*d^2+16*b*e+e^2-12*b-69*c+31*d+19*e-33;44*b*d+16*d^2-16*b*e-e^2+12*b+25*c+46*d-19*e+33;44*c^2+32*d^2-21*b*e-2*e^2-53*b+17*c+147*d-38*e+11;4*b*c-4*d^2-b*e+3*b+11*c-10*d+5;22*b^2+6*d^2+16*b*e+e^2+32*b-25*c+20*d+19*e-11;11*e^3+1024*d^2+76*b*e+145*e^2+2660*b+500*c+4660*d-699*e-1661;11*b*e^2-64*d^2-13*b*e+4*e^2-356*b-100*c-404*d+21*e-143;176*d^3+580*d^2+135*b*e+16*e^2-49*b-125*c-824*d+260*e-759
+dim 0
+mult 8
+vdim 8
+end
+case noon-3 0 glex
+tool singular
+char 0
+vars a,b,c
+order glex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis 10*a*b^2+10*a*c^2-11*a+10;10*a^2*c+10*b^2*c-11*c+10;10*a^2*b+10*b*c^2-11*b+10;20*b^2*c^2+11*a^2-11*b^2-11*c^2-10*a+10*b+10*c;b^3*c-b*c^3+b-c;110*b^4-110*c^4-200*a*c^2-100*b^3+100*b^2*c-100*b*c^2+100*c^3-121*b^2+121*c^2+110*a+110*b-110*c-100;110*a^4-110*c^4-100*a^3-100*a*c^2-100*b^2*c-200*b*c^2+100*c^3-121*a^2+121*c^2+110*a+110*b-200;2200*c^5+4000*a*c^3+4000*b*c^3-2000*c^4-3630*c^3+1100*a^2-3300*a*c+1100*b^2-3300*b*c+2200*c^2-1000*a-1000*b+6331*c-1210;200*b*c^4-110*b^3-220*b*c^2-100*a*b+100*b^2-100*b*c+200*c^2+121*b-110;200*a*c^4-110*a^3-220*a*c^2+100*a^2-100*a*b-100*a*c+200*c^2+121*a-110;20*a*b*c^3-11*a*b*c-10*a*b+10*a*c+10*b*c
+dim 0
+mult 21
+vdim 21
+end
+case noon-3 0 grevlex
+tool singular
+char 0
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis 10*a^2*c+10*b^2*c-11*c+10;10*a*b^2+10*a*c^2-11*a+10;10*a^2*b+10*b*c^2-11*b+10;20*b^2*c^2+11*a^2-11*b^2-11*c^2-10*a+10*b+10*c;b^3*c-b*c^3+b-c;110*b^4-110*c^4-100*b^3+100*b^2*c-200*a*c^2-100*b*c^2+100*c^3-121*b^2+121*c^2+110*a+110*b-110*c-100;110*a^4-110*c^4-100*a^3-100*b^2*c-100*a*c^2-200*b*c^2+100*c^3-121*a^2+121*c^2+110*a+110*b-200;2200*c^5+4000*a*c^3+4000*b*c^3-2000*c^4-3630*c^3+1100*a^2+1100*b^2-3300*a*c-3300*b*c+2200*c^2-1000*a-1000*b+6331*c-1210;200*b*c^4-110*b^3-220*b*c^2-100*a*b+100*b^2-100*b*c+200*c^2+121*b-110;200*a*c^4-110*a^3-220*a*c^2+100*a^2-100*a*b-100*a*c+200*c^2+121*a-110;20*a*b*c^3-11*a*b*c-10*a*b+10*a*c+10*b*c
+dim 0
+mult 21
+vdim 21
+end
+case noon-3 0 weighted:3,2,1
+tool singular
+char 0
+vars a,b,c
+order weighted:3,2,1
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis 4000*a*c^3+1100*a^2+2200*c^5+4000*b*c^3-2000*c^4+1100*b^2-3300*a*c-3630*c^3-3300*b*c-1000*a+2200*c^2-1000*b+6331*c-1210;20*b^2*c^2+11*a^2-11*b^2-10*a-11*c^2+10*b+10*c;200*b*c^4-110*b^3-100*a*b-220*b*c^2+100*b^2-100*b*c+200*c^2+121*b-110;10*a^2*c+10*b^2*c-11*c+10;10*a*b^2+10*a*c^2-11*a+10;b^3*c-b*c^3+b-c;88000*c^7-80000*c^6+160000*a*b*c-36300*a^2-217800*c^5+40000*a*c^2+154000*c^4+40000*b*c^2-36300*b^2+12100*a*c+53030*c^3+12100*b*c-55000*a-72600*c^2-55000*b+11077*c+119930;10*a^2*b+10*b*c^2-11*b+10;110*b^4-100*b^3+100*b^2*c-200*a*c^2-110*c^4-100*b*c^2-121*b^2+100*c^3+110*a+121*c^2+110*b-110*c-100;2200*a^3+2200*c^6+2200*b^3-2000*a^2-2000*c^5+1100*a*c^2+4000*a*b-3630*c^4+1100*b*c^2-2000*b^2+1000*a*c+2200*c^3+1000*b*c-2420*a-1669*c^2-2420*b+3300
+dim 0
+mult 21
+vdim 21
+end
+case noon-3 0 blocks:1,2
+tool singular
+char 0
+vars a,b,c
+order blocks:1,2
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis b^3*c-b*c^3+b-c;1100*b^6-1100*c^6-1000*b^5+3000*b^2*c^3-3000*b*c^4+1000*c^5-2420*b^4+2420*c^4+2200*b^3-3300*b^2*c+3300*b*c^2-2200*c^3-669*b^2+3000*b*c-2331*c^2-1210*b+1210*c;44000*c^7-120000*b^2*c^4+160000*b*c^5-40000*c^6+12100*b^2*c^3-108900*c^5+44000*b^4+165000*b^2*c^2-264000*b*c^3+99000*c^4-40000*b^3+106690*b^2*c-160000*b*c^2+159860*c^3-84700*b^2+108900*b*c-72600*c^2+121000*b-124641*c+13310;4000*b*c^6-1100*b^5-7700*b*c^4+1000*b^4+3000*b^2*c^2-4000*b*c^3+4000*c^4+2420*b^3+3630*b*c^2-2200*b^2+4400*b*c-6600*c^2+669*b-1000*c+1210;4000*b^2*c^5-7700*b^2*c^3-1100*c^5-1000*b^2*c^2+4000*b*c^3+1000*c^4+3630*b^2*c+2420*c^3+1100*b^2-3300*b*c-2200*c^2-1000*b+669*c+1210;110*a-400*b^2*c^4+110*b^4+440*b^2*c^2+110*c^4-100*b^3+100*b^2*c-300*b*c^2-100*c^3-121*b^2-121*c^2+110*b+110*c-100
+dim 0
+mult 21
+vdim 21
+end
+case noon-4 0 grevlex
+tool singular
+char 0
+vars a,b,c,d
+order grevlex
+gens 10*a*(b^2+c^2+d^2)-11*a+10;10*b*(a^2+c^2+d^2)-11*b+10;10*c*(a^2+b^2+d^2)-11*c+10;10*d*(a^2+b^2+c^2)-11*d+10
+basis 10*a^2*d+10*b^2*d+10*c^2*d-11*d+10;10*a^2*c+10*b^2*c+10*c*d^2-11*c+10;10*a*b^2+10*a*c^2+10*a*d^2-11*a+10;10*a^2*b+10*b*c^2+10*b*d^2-11*b+10;c^3*d-c*d^3+c-d;b^3*d-b*d^3+b-d;20*b^2*c^2+20*b^2*d^2+20*c^2*d^2+11*a^2-11*b^2-11*c^2-11*d^2-10*a+10*b+10*c+10*d;b^3*c-b*c^3+b-c;10*a*b*c^2*d+20*a*b*d^3-11*a*b*d-10*a*b+10*a*d+10*b*d;200*b*c^4+200*b*c^2*d^2+200*b*d^4-110*b^3-220*b*c^2-220*b*d^2-100*a*b+100*b^2-100*b*c+200*c^2-100*b*d+200*d^2+121*b-110;200*a*c^4+200*a*c^2*d^2+200*a*d^4-110*a^3-220*a*c^2-220*a*d^2+100*a^2-100*a*b-100*a*c+200*c^2-100*a*d+200*d^2+121*a-110;20*a*b*c^3+10*a*b*c*d^2-11*a*b*c-10*a*b+10*a*c+10*b*c;600*c^2*d^4+110*a^4+110*b^4-220*c^4-660*c^2*d^2-220*d^4-100*a^3-100*b^3-300*a*c^2-300*b*c^2+200*c^3-300*c^2*d-300*a*d^2-300*b*d^2+300*c*d^2+200*d^3-121*a^2-121*b^2+242*c^2+242*d^2+220*a+220*b-110*c-110*d-400;600*b^2*d^4+110*a^4-220*b^4+110*c^4-660*b^2*d^2-220*d^4-100*a^3+200*b^3-300*b^2*c+300*a*c^2-100*c^3-300*b^2*d+300*b*d^2-300*c*d^2+200*d^3-121*a^2+242*b^2-121*c^2+242*d^2-110*a-110*b+220*c-110*d-100;400*b*c^2*d^3+200*b*d^5-220*b*c^2*d-330*b*d^3-200*b*c^2-100*a*b*d+100*b^2*d+100*b*c*d+200*c^2*d-100*b*d^2+200*d^3+121*b*d+110*b-220*d;400*a*c^2*d^3+200*a*d^5-220*a*c^2*d-330*a*d^3-200*a*c^2-100*a*b*d-100*b^2*d+100*a*c*d+100*c^2*d-100*a*d^2+200*d^3+121*a*d+110*a-110*d-100;400*b^2*c*d^3+200*c*d^5-220*b^2*c*d-330*c*d^3-200*b^2*c+200*b^2*d-100*a*c*d+100*b*c*d+100*c^2*d-100*c*d^2+200*d^3+121*c*d+110*c-220*d;30*a*b*c*d^3-11*a*b*c*d-20*a*b*c+10*a*b*d+10*a*c*d+10*b*c*d;2200*c^6-2200*d^6-2000*c^5-4000*a*c^2*d^2-4000*b*c^2*d^2+4000*c^2*d^3-8000*a*d^4-8000*b*d^4-4000*c*d^4+2000*d^5-3630*c^4+3630*d^4+2200*a^3+2200*b^3+1100*a*c^2+1100*b*c^2+2200*c^3-3300*c^2*d+7700*a*d^2+7700*b*d^2+3300*c*d^2-2200*d^3-2000*a^2+4000*a*b-2000*b^2+1000*a*c+1000*b*c-3669*c^2+3000*a*d+3000*b*d+4000*c*d-16331*d^2-2420*a-2420*b+4400;2200*b^6-2200*d^6-2000*b^5-4000*b^2*c*d^2+4000*a*c^2*d^2+4000*b^2*d^3-4000*a*d^4-4000*b*d^4-8000*c*d^4+2000*d^5-3630*b^4+3630*d^4+2200*a^3+2200*b^3+1100*b^2*c-1100*a*c^2+2200*c^3-3300*b^2*d+2200*a*d^2+3300*b*d^2+7700*c*d^2-2200*d^3-2000*a^2+1000*a*b-3669*b^2+4000*a*c+1000*b*c-2000*c^2+3000*a*d+4000*b*d+3000*c*d-12331*d^2-1210*a-2420*c+3300;2200*a^6-2200*d^6-2000*a^5+4000*b^2*c*d^2+4000*b*c^2*d^2-4000*b^2*d^3-4000*c^2*d^3-4000*a*d^4-4000*b*d^4-4000*c*d^4+2000*d^5-3630*a^4+3630*d^4+2200*a^3+2200*b^3-1100*b^2*c-1100*b*c^2+2200*c^3+3300*b^2*d+3300*c^2*d+3300*a*d^2+2200*b*d^2+2200*c*d^2+2200*d^3-3669*a^2+1000*a*b-2000*b^2+1000*a*c+4000*b*c-2000*c^2+4000*a*d+3000*b*d+3000*c*d-12331*d^2-1210*b-1210*c-3630*d+5500;66000*d^7+180000*a*d^5+180000*b*d^5+180000*c*d^5-60000*d^6-133100*d^5+22000*a^4+22000*b^4+22000*c^4-242000*a*d^3-242000*b*d^3-242000*c*d^3+44000*d^4-20000*a^3-20000*b^3-20000*c^3-60000*a*b*d-60000*a*c*d-60000*b*c*d-120000*a*d^2-120000*b*d^2-120000*c*d^2+509860*d^3-36300*a^2-36300*b^2-36300*c^2+72600*a*d+72600*b*d+72600*c*d+24200*d^2+88000*a+88000*b+88000*c-311641*d-96690;6000*c*d^6-2200*c^5-9900*c*d^4-4000*a*c^3-4000*b*c^3+2000*c^4-3000*a*c*d^2-3000*b*c*d^2+3000*c^2*d^2-7000*c*d^3+6000*d^4+3630*c^3+3630*c*d^2-1100*a^2-1100*b^2+3300*a*c+3300*b*c-2200*c^2+6600*c*d-7700*d^2+1000*a+1000*b-4331*c-3000*d+1210;6000*b*d^6-2200*b^5-9900*b*d^4+2000*b^4+4000*a*b*c^2-4000*b*c^3+1000*a*b*d^2+3000*b^2*d^2-3000*b*c*d^2-7000*b*d^3+6000*d^4+3630*b^3+3630*b*d^2-1100*a^2-1100*a*b-2200*b^2+3300*b*c-1100*c^2+6600*b*d-7700*d^2+1000*a+3669*b-3000*c-3000*d+1210;6000*a*d^6-2200*a^5-9900*a*d^4+2000*a^4+4000*a*b*c^2-4000*a*c^3+1000*a*b*d^2-3000*b^2*d^2-3000*a*c*d^2-3000*c^2*d^2-7000*a*d^3+6000*d^4+3630*a^3+3630*a*d^2-2200*a^2-1100*a*b-1100*b^2+3300*a*c-1100*c^2+6600*a*d-4400*d^2+3669*a+1000*b-3000*c-6000*d+1210;600*b*c*d^5-550*b*c*d^3-200*b*c^3-100*a*b*c*d+100*b^2*c*d+100*b*c^2*d-500*b*c*d^2+400*b*d^3+400*c*d^3+121*b*c*d+330*b*c-220*b*d-220*c*d-200*c+200*d;600*a*c*d^5-550*a*c*d^3-200*a*c^3-100*a*b*c*d-100*b^2*c*d+100*a*c^2*d-500*a*c*d^2+400*a*d^3+300*c*d^3+121*a*c*d+330*a*c-220*a*d-110*c*d-200*c+100*d;600*a*b*d^5-550*a*b*d^3+200*a*b*c^2-100*a*b*c*d-100*a*c^2*d-100*b*c^2*d-300*a*b*d^2+300*a*d^3+300*b*d^3+121*a*b*d+110*a*b-110*a*d-110*b*d
+dim 0
+mult 73
+vdim 73
+end
+case sphere-paraboloid-plane 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x^2+y^2+z^2-1;x^2+z^2-y;x-z
+basis 4*z^4+2*z^2-1;y-2*z^2;x-z
+dim 0
+mult 4
+vdim 4
+end
+case sphere-paraboloid-plane 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x^2+y^2+z^2-1;x^2+z^2-y;x-z
+basis x-z;2*z^2-y;y^2+y-1
+dim 0
+mult 4
+vdim 4
+end
+case sphere-paraboloid-plane 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2+y^2+z^2-1;x^2+z^2-y;x-z
+basis x-z;2*z^2-y;y^2+y-1
+dim 0
+mult 4
+vdim 4
+end
+case sphere-paraboloid-plane 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x^2+y^2+z^2-1;x^2+z^2-y;x-z
+basis 2*z^2-y;x-z;y^2+y-1
+dim 0
+mult 4
+vdim 4
+end
+case sphere-paraboloid-plane 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x^2+y^2+z^2-1;x^2+z^2-y;x-z
+basis 2*z^2-y;y^2+y-1;x-z
+dim 0
+mult 4
+vdim 4
+end
+case clo-2-7 0 lex
+tool singular
+char 0
+vars x,y
+order lex
+gens x^3-2*x*y;x^2*y-2*y^2+x
+basis y^3;x-2*y^2
+dim 0
+mult 3
+vdim 3
+end
+case clo-2-7 0 glex
+tool singular
+char 0
+vars x,y
+order glex
+gens x^3-2*x*y;x^2*y-2*y^2+x
+basis 2*y^2-x;x*y;x^2
+dim 0
+mult 3
+vdim 3
+end
+case clo-2-7 0 grevlex
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x^3-2*x*y;x^2*y-2*y^2+x
+basis 2*y^2-x;x*y;x^2
+dim 0
+mult 3
+vdim 3
+end
+case clo-2-7 0 weighted:2,1
+tool singular
+char 0
+vars x,y
+order weighted:2,1
+gens x^3-2*x*y;x^2*y-2*y^2+x
+basis 2*y^2-x;x*y;x^2
+dim 0
+mult 3
+vdim 3
+end
+case clo-2-7 0 blocks:1,1
+tool singular
+char 0
+vars x,y
+order blocks:1,1
+gens x^3-2*x*y;x^2*y-2*y^2+x
+basis y^3;x-2*y^2
+dim 0
+mult 3
+vdim 3
+end
+case twisted-cubic 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens y-x^2;z-x^3
+basis y^3-z^2;x*z-y^2;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens y-x^2;z-x^3
+basis x*z-y^2;x*y-z;x^2-y;y^3-z^2
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+basis y^2-x*z;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens y-x^2;z-x^3
+basis y^2-x*z;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens y-x^2;z-x^3
+basis y^3-z^2;x*z-y^2;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case clo-3-1 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^6-4*z^4+4*z^3-z^2;2*y*z^2+z^4-z^2;y^2-y-z^2+z;x+y+z^2-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y-1;y^2+x+z-1;x^2+y+z-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y-1;y^2+x+z-1;x^2+y+z-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis x+z^2+y-1;y^2-z^2-y+z;z^4+2*y*z^2-z^2
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis y^2-z^2-y+z;z^4+2*y*z^2-z^2;x+z^2+y-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-cusp-surface 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x*z-y^2;x^3-z^2
+basis y^6-z^5;x*z-y^2;x*y^4-z^4;x^2*y^2-z^3;x^3-z^2
+dim 1
+mult 6
+vdim -1
+end
+case clo-cusp-surface 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x*z-y^2;x^3-z^2
+basis x*z-y^2;x^3-z^2;x^2*y^2-z^3;x*y^4-z^4;y^6-z^5
+dim 1
+mult 6
+vdim -1
+end
+case clo-cusp-surface 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*z-y^2;x^3-z^2
+basis y^2-x*z;x^3-z^2
+dim 1
+mult 6
+vdim -1
+end
+case clo-cusp-surface 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x*z-y^2;x^3-z^2
+basis y^2-x*z;x^3-z^2
+dim 1
+mult 6
+vdim -1
+end
+case clo-cusp-surface 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x*z-y^2;x^3-z^2
+basis y^6-z^5;x*z-y^2;x*y^4-z^4;x^2*y^2-z^3;x^3-z^2
+dim 1
+mult 6
+vdim -1
+end
+case lagrange 0 lex
+tool singular
+char 0
+vars l,x,y,z
+order lex
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+basis 1152*z^7-1763*z^5+655*z^3-44*z;118*y*z^3-118*y*z-1152*z^6+1605*z^4-453*z^2;3835*y^2*z-6912*z^5+10751*z^3-3839*z;3835*y^3+3835*y*z^2-3835*y-9216*z^5+11778*z^3-2562*z;3835*x*z+3835*y*z^2-1152*z^5-1404*z^3+2556*z;3835*x*y-19584*z^5+25987*z^3-6403*z;x^2+y^2+z^2-1;7670*l-11505*x-11505*y*z-335232*z^6+477321*z^4-134419*z^2
+dim 0
+mult 12
+vdim 12
+end
+case lagrange 0 glex
+tool singular
+char 0
+vars l,x,y,z
+order glex
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+basis x^2+y^2+z^2-1;l*z-x*y+z;l*y-x*z;2*l*x+3*y^2-2*y*z+3*z^2-3;17*y*z^2-13*z^3-x*y+17*x*z+13*z;17*y^2*z+7*z^3-6*x*y-7*z;17*y^3+11*z^3-7*x*y-17*x*z-17*y-11*z;24*x*z^2+12*l^2+27*y^2+9*y*z+25*z^2+10*l-15*x-27;24*x*y*z+12*l^2+27*y^2-3*y*z+17*z^2+2*l-3*x-27;24*x*y^2+12*l^2+27*y^2-15*y*z+25*z^2+10*l-15*x-27;12*l^3-6*y*z-11*z^2-23*l-6*x;1152*z^4+1164*l^2+2619*y^2-699*y*z+769*z^2+466*l-699*x-2619
+dim 0
+mult 12
+vdim 12
+end
+case lagrange 0 grevlex
+tool singular
+char 0
+vars l,x,y,z
+order grevlex
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+basis x*y-l*z-z;l*y-x*z;x^2+y^2+z^2-1;2*l*x+3*y^2-2*y*z+3*z^2-3;17*y*z^2-13*z^3-l*z+17*x*z+12*z;24*x*z^2+12*l^2+27*y^2+9*y*z+25*z^2+10*l-15*x-27;24*l*z^2+12*l^2+27*y^2-3*y*z+41*z^2+2*l-3*x-27;17*y^2*z+7*z^3-6*l*z-13*z;17*l^2*z+10*z^3+23*l*z-4*z;17*y^3+11*z^3-7*l*z-17*x*z-17*y-18*z;12*l^3-6*y*z-11*z^2-23*l-6*x;1152*z^4+1164*l^2+2619*y^2-699*y*z+769*z^2+466*l-699*x-2619
+dim 0
+mult 12
+vdim 12
+end
+case lagrange 0 weighted:4,3,2,1
+tool singular
+char 0
+vars l,x,y,z
+order weighted:4,3,2,1
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+basis l*z-17*y*z^2-17*x*z+13*z^3-12*z;x*y-17*y*z^2-17*x*z+13*z^3-13*z;194*x*z^2-96*z^4+42*l+131*y*z-63*x+138*z^2;y^2*z-6*y*z^2-6*x*z+5*z^3-5*z;582*y*z^3-174*z^4-130*l-387*y*z+195*x+44*z^2;1152*z^5-3835*y*z^2-3835*x*z+1404*z^3-2556*z;l*y-x*z;x^2+y^2+z^2-1;y^3-7*y*z^2-8*x*z+6*z^3-y-6*z;2*l*x+3*y^2-2*y*z+3*z^2-3;1164*l^2+1152*z^4+2619*y^2+466*l-699*y*z-699*x+769*z^2-2619
+dim 0
+mult 12
+vdim 12
+end
+case lagrange 0 blocks:2,2
+tool singular
+char 0
+vars l,x,y,z
+order blocks:2,2
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+basis 3*y^3-4*y^2*z+3*y*z^2-2*z^3-3*y+2*z;65*y^2*z^2-12*y*z^3+19*z^4+12*y*z-19*z^2;6912*z^5-3835*y^2*z-10751*z^3+3839*z;6912*y*z^4-5135*y^2*z-6912*y*z^2-2563*z^3+2563*z;6*x*z-y^2*z+6*y*z^2-5*z^3+5*z;6*x*y-17*y^2*z-7*z^3+7*z;130*l-195*x-582*y*z^3+174*z^4+387*y*z-44*z^2;x^2+y^2+z^2-1
+dim 0
+mult 12
+vdim 12
+end
+case line-and-points 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y*z;y^2-2*y;2*x-y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis 2*x-y;y*z;y^2-2*y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis 2*x-y;y*z;y^2-2*y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis 2*x-y;y*z;y^2-2*y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y*z;y^2-2*y;2*x-y
+dim 1
+mult 1
+vdim -1
+end
+case hypersurface 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x^2*y-z^3+1
+basis x^2*y-z^3+1
+dim 2
+mult 3
+vdim -1
+end
+case hypersurface 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x^2*y-z^3+1
+basis x^2*y-z^3+1
+dim 2
+mult 3
+vdim -1
+end
+case hypersurface 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2*y-z^3+1
+basis x^2*y-z^3+1
+dim 2
+mult 3
+vdim -1
+end
+case hypersurface 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x^2*y-z^3+1
+basis x^2*y-z^3+1
+dim 2
+mult 3
+vdim -1
+end
+case hypersurface 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x^2*y-z^3+1
+basis x^2*y-z^3+1
+dim 2
+mult 3
+vdim -1
+end
+case parabola-lex 0 lex
+tool singular
+char 0
+vars y,x
+order lex
+gens y-x^2
+basis y-x^2
+dim 1
+mult 2
+vdim -1
+end
+case parabola-lex 0 glex
+tool singular
+char 0
+vars y,x
+order glex
+gens y-x^2
+basis x^2-y
+dim 1
+mult 2
+vdim -1
+end
+case parabola-lex 0 grevlex
+tool singular
+char 0
+vars y,x
+order grevlex
+gens y-x^2
+basis x^2-y
+dim 1
+mult 2
+vdim -1
+end
+case parabola-lex 0 weighted:2,1
+tool singular
+char 0
+vars y,x
+order weighted:2,1
+gens y-x^2
+basis x^2-y
+dim 1
+mult 2
+vdim -1
+end
+case parabola-lex 0 blocks:1,1
+tool singular
+char 0
+vars y,x
+order blocks:1,1
+gens y-x^2
+basis y-x^2
+dim 1
+mult 2
+vdim -1
+end
+case whole-ring-constant 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x*y-1;7
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-constant 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x*y-1;7
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-constant 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*y-1;7
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-constant 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x*y-1;7
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-constant 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x*y-1;7
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case zero-ideal 0 lex
+tool singular
+char 0
+vars x,y,z
+order lex
+gens 0
+basis 0
+dim 3
+mult 1
+vdim -1
+end
+case zero-ideal 0 glex
+tool singular
+char 0
+vars x,y,z
+order glex
+gens 0
+basis 0
+dim 3
+mult 1
+vdim -1
+end
+case zero-ideal 0 grevlex
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens 0
+basis 0
+dim 3
+mult 1
+vdim -1
+end
+case zero-ideal 0 weighted:3,2,1
+tool singular
+char 0
+vars x,y,z
+order weighted:3,2,1
+gens 0
+basis 0
+dim 3
+mult 1
+vdim -1
+end
+case zero-ideal 0 blocks:1,2
+tool singular
+char 0
+vars x,y,z
+order blocks:1,2
+gens 0
+basis 0
+dim 3
+mult 1
+vdim -1
+end
+case univariate 0 lex
+tool singular
+char 0
+vars x
+order lex
+gens x^4-1;x^6-1
+basis x^2-1
+dim 0
+mult 2
+vdim 2
+end
+case univariate 0 glex
+tool singular
+char 0
+vars x
+order glex
+gens x^4-1;x^6-1
+basis x^2-1
+dim 0
+mult 2
+vdim 2
+end
+case univariate 0 grevlex
+tool singular
+char 0
+vars x
+order grevlex
+gens x^4-1;x^6-1
+basis x^2-1
+dim 0
+mult 2
+vdim 2
+end
+case univariate 0 weighted:1
+tool singular
+char 0
+vars x
+order weighted:1
+gens x^4-1;x^6-1
+basis x^2-1
+dim 0
+mult 2
+vdim 2
+end
+case common-factor 0 lex
+tool singular
+char 0
+vars x,y
+order lex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y-2*x+y^2-2*y;x^2+x-y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 0 glex
+tool singular
+char 0
+vars x,y
+order glex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2-2*x-2*y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 0 grevlex
+tool singular
+char 0
+vars x,y
+order grevlex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2-2*x-2*y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 0 weighted:2,1
+tool singular
+char 0
+vars x,y
+order weighted:2,1
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2-2*x-2*y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 0 blocks:1,1
+tool singular
+char 0
+vars x,y
+order blocks:1,1
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y-2*x+y^2-2*y;x^2+x-y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case duplicates 0 lex
+tool singular
+char 0
+vars x,y
+order lex
+gens x^2-y;x^2-y;2*x^2-2*y;x*y-1
+basis y^3-1;x-y^2
+dim 0
+mult 3
+vdim 3
+end
+case duplicates 0 glex
+tool singular
+char 0
+vars x,y
+order glex
+gens x^2-y;x^2-y;2*x^2-2*y;x*y-1
+basis y^2-x;x*y-1;x^2-y
+dim 0
+mult 3
+vdim 3
+end
+case duplicates 0 grevlex
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x^2-y;x^2-y;2*x^2-2*y;x*y-1
+basis y^2-x;x*y-1;x^2-y
+dim 0
+mult 3
+vdim 3
+end
+case duplicates 0 weighted:2,1
+tool singular
+char 0
+vars x,y
+order weighted:2,1
+gens x^2-y;x^2-y;2*x^2-2*y;x*y-1
+basis y^2-x;x*y-1;x^2-y
+dim 0
+mult 3
+vdim 3
+end
+case duplicates 0 blocks:1,1
+tool singular
+char 0
+vars x,y
+order blocks:1,1
+gens x^2-y;x^2-y;2*x^2-2*y;x*y-1
+basis y^3-1;x-y^2
+dim 0
+mult 3
+vdim 3
+end
+case plane-curves 0 lex
+tool singular
+char 0
+vars x,y
+order lex
+gens x^2+y^2-4;x*y-1
+basis y^4-4*y^2+1;x+y^3-4*y
+dim 0
+mult 4
+vdim 4
+end
+case plane-curves 0 glex
+tool singular
+char 0
+vars x,y
+order glex
+gens x^2+y^2-4;x*y-1
+basis x*y-1;x^2+y^2-4;y^3+x-4*y
+dim 0
+mult 4
+vdim 4
+end
+case plane-curves 0 grevlex
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x^2+y^2-4;x*y-1
+basis x*y-1;x^2+y^2-4;y^3+x-4*y
+dim 0
+mult 4
+vdim 4
+end
+case plane-curves 0 weighted:2,1
+tool singular
+char 0
+vars x,y
+order weighted:2,1
+gens x^2+y^2-4;x*y-1
+basis x*y-1;y^3+x-4*y;x^2+y^2-4
+dim 0
+mult 4
+vdim 4
+end
+case plane-curves 0 blocks:1,1
+tool singular
+char 0
+vars x,y
+order blocks:1,1
+gens x^2+y^2-4;x*y-1
+basis y^4-4*y^2+1;x+y^3-4*y
+dim 0
+mult 4
+vdim 4
+end
+case fractions 0 lex
+tool singular
+char 0
+vars x,y
+order lex
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis 588*y^3-25;5*x-28*y^2
+dim 0
+mult 3
+vdim 3
+end
+case fractions 0 glex
+tool singular
+char 0
+vars x,y
+order glex
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis 28*y^2-5*x;21*x*y-5;3*x^2-4*y
+dim 0
+mult 3
+vdim 3
+end
+case fractions 0 grevlex
+tool singular
+char 0
+vars x,y
+order grevlex
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis 28*y^2-5*x;21*x*y-5;3*x^2-4*y
+dim 0
+mult 3
+vdim 3
+end
+case fractions 0 weighted:2,1
+tool singular
+char 0
+vars x,y
+order weighted:2,1
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis 28*y^2-5*x;21*x*y-5;3*x^2-4*y
+dim 0
+mult 3
+vdim 3
+end
+case fractions 0 blocks:1,1
+tool singular
+char 0
+vars x,y
+order blocks:1,1
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis 588*y^3-25;5*x-28*y^2
+dim 0
+mult 3
+vdim 3
+end
+case katsura-2 2 lex
+tool singular
+char 2
+vars a,b,c
+order lex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis b;a+1
+dim 1
+mult 1
+vdim -1
+end
+case katsura-2 2 grevlex
+tool singular
+char 2
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis b;a+1
+dim 1
+mult 1
+vdim -1
+end
+case katsura-3 2 lex
+tool singular
+char 2
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis c;b;a+1
+dim 1
+mult 1
+vdim -1
+end
+case katsura-3 2 grevlex
+tool singular
+char 2
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis c;b;a+1
+dim 1
+mult 1
+vdim -1
+end
+case katsura-4 2 grevlex
+tool singular
+char 2
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis d;c;b;a+1
+dim 1
+mult 1
+vdim -1
+end
+case katsura-5 2 grevlex
+tool singular
+char 2
+vars a,b,c,d,e,f
+order grevlex
+gens f*f+e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e+f*f-a;e*f+d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d+f*e-b;d*f+c*e+b*d+a*c+b*b+c*a+d*b+e*c+f*d-c;c*f+b*e+a*d+b*c+c*b+d*a+e*b+f*c-d;b*f+a*e+b*d+c*c+d*b+e*a+f*b-e;f+e+d+c+b+a+b+c+d+e+f-1
+basis e;d;c;b;a+1
+dim 1
+mult 1
+vdim -1
+end
+case cyclic-3 2 lex
+tool singular
+char 2
+vars a,b,c
+order lex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis c^3+1;b^2+b*c+c^2;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 2 grevlex
+tool singular
+char 2
+vars a,b,c
+order grevlex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3+1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-4 2 lex
+tool singular
+char 2
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^2*d^6+c^2*d^2+d^4+1;c^3*d^2+c^2*d^3+c+d;b*d^4+b+d^5+d;b*c+b*d+c^2*d^4+c*d;b^2+d^2;a+b+c+d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 2 glex
+tool singular
+char 2
+vars a,b,c,d
+order glex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+d^2;b*c^2+b*d^2+c^2*d+d^3;b*c*d^2+b*d^3+c^2*d^2+c*d^3+d^4+1;c^3*d^2+c^2*d^3+c+d;b*d^4+d^5+b+d;c^2*d^4+b*c+b*d+c*d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 2 grevlex
+tool singular
+char 2
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+d^2;b*c^2+c^2*d+b*d^2+d^3;b*c*d^2+c^2*d^2+b*d^3+c*d^3+d^4+1;b*d^4+d^5+b+d;c^3*d^2+c^2*d^3+c+d;c^2*d^4+b*c+b*d+c*d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-5 2 grevlex
+tool singular
+char 2
+vars a,b,c,d,e
+order grevlex
+gens a+b+c+d+e;a*b+b*c+c*d+d*e+e*a;a*b*c+b*c*d+c*d*e+d*e*a+e*a*b;a*b*c*d+b*c*d*e+c*d*e*a+d*e*a*b+e*a*b*c;a*b*c*d*e-1
+basis a+b+c+d+e;b^2+b*d+c*d+c*e+e^2;c^3+b*c*d+c*d^2+d^3+c^2*e+d^2*e+b*e^2+c*e^2;b*c^2+b*c*d+c^2*d+c^2*e+b*d*e+c*d*e+d^2*e+b*e^2+d*e^2+e^3;d^4+b*d^2*e+d^3*e+b*c*e^2+c^2*e^2+c*d*e^2+d^2*e^2+c*e^3;c*d^3+c^2*d*e+b*d^2*e+b*c*e^2+d^2*e^2+c*e^3;b*d^3+b*c*d*e+c*d^2*e+c^2*e^2+d^2*e^2+c*e^3;c^2*d^2+b*c*d*e+d^3*e+b*e^3;b*c*d^2+b*c*d*e+c^2*d*e+b*d^2*e+c*d^2*e+d^3*e+b*c*e^2+b*d*e^2+b*e^3+c*e^3+d*e^3+e^4;c^2*d*e^2+b*c*e^3+c*d*e^3+d^2*e^3+b*e^4+c*e^4+e^5+1;b*e^5+c*e^5+b+c;c*d^2*e^3+b*d*e^4+c*d*e^4+c*e^5+d*e^5+b+c+d;b*d^2*e^3+d^3*e^3+b*c*e^4+c^2*e^4+b*d*e^4+e^6+b+e;d^2*e^5+d*e^6+e^7+d^2+d*e+e^2;c^2*e^5+c*e^6+e^7+c^2+c*e+e^2;d^3*e^4+c*e^6+d*e^6+c*d+d^2+d*e;e^8+c^2*d+b*d^2+d^3+c^2*e+b*d*e+c*d*e+d^2*e+c*e^2+e^3;d*e^7+c^2*d+d^3+b*c*e+b*e^2+d*e^2;c*e^7+b*d^2+d^3+b*c*e+c^2*e+b*d*e+b*e^2+c*e^2;c*d*e^6+c^2*d+c*d^2+d^3+b*c*e+b*d*e
+dim 0
+mult 70
+vdim 70
+end
+case eco-4 2 lex
+tool singular
+char 2
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^3+d^2+d+1;c+d^2+d+1;b*d+b+d^2+d;b^2+1;a+b+d^2+d
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 2 grevlex
+tool singular
+char 2
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+b+c+1;d^2+c+d+1;c*d+1;b*d+b+c+1;c^2+c+d+1;b*c+b+d+1;b^2+1
+dim 0
+mult 4
+vdim 4
+end
+case eco-5 2 grevlex
+tool singular
+char 2
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis d;a+b+c+1;e^2+c+e+1;c*e+1;b*e+b+c+1;c^2+c+e+1;b*c+b+e+1;b^2+1
+dim 0
+mult 4
+vdim 4
+end
+case eco-5 2 blocks:2,3
+tool singular
+char 2
+vars a,b,c,d,e
+order blocks:2,3
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis d;e^2+c+e+1;c*e+1;c^2+c+e+1;b*e+b+c+1;b*c+b+e+1;a+b+c+1;b^2+1
+dim 0
+mult 4
+vdim 4
+end
+case noon-3 2 lex
+tool singular
+char 2
+vars a,b,c
+order lex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis c;b;a
+dim 0
+mult 1
+vdim 1
+end
+case noon-3 2 grevlex
+tool singular
+char 2
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis c;b;a
+dim 0
+mult 1
+vdim 1
+end
+case noon-4 2 grevlex
+tool singular
+char 2
+vars a,b,c,d
+order grevlex
+gens 10*a*(b^2+c^2+d^2)-11*a+10;10*b*(a^2+c^2+d^2)-11*b+10;10*c*(a^2+b^2+d^2)-11*c+10;10*d*(a^2+b^2+c^2)-11*d+10
+basis d;c;b;a
+dim 0
+mult 1
+vdim 1
+end
+case twisted-cubic 2 lex
+tool singular
+char 2
+vars x,y,z
+order lex
+gens y-x^2;z-x^3
+basis y^3+z^2;x*z+y^2;x*y+z;x^2+y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 2 grevlex
+tool singular
+char 2
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+basis y^2+x*z;x*y+z;x^2+y
+dim 1
+mult 3
+vdim -1
+end
+case line-and-points 2 lex
+tool singular
+char 2
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y;x*z;x^2+x
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 2 grevlex
+tool singular
+char 2
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y;x*z;x^2+x
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 2 lex
+tool singular
+char 2
+vars x,y
+order lex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2;x^2+x+y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 2 grevlex
+tool singular
+char 2
+vars x,y
+order grevlex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2;x^2+y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case whole-ring-no-zero 2 lex
+tool singular
+char 2
+vars x,y,z
+order lex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 2 grevlex
+tool singular
+char 2
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case clo-3-1 2 lex
+tool singular
+char 2
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^4+z^2;y^2+y+z^2+z;x+y+z^2+1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 2 grevlex
+tool singular
+char 2
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y+1;y^2+x+z+1;x^2+y+z+1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-2 3 lex
+tool singular
+char 3
+vars a,b,c
+order lex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis c^3-c^2-c;b-c^2;a-c^2-c-1
+dim 0
+mult 3
+vdim 3
+end
+case katsura-2 3 grevlex
+tool singular
+char 3
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a-b-c-1;c^2-b;b*c-b-c;b^2+b-c
+dim 0
+mult 3
+vdim 3
+end
+case katsura-3 3 lex
+tool singular
+char 3
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis d^3-d^2+d;c*d+c;c^2-d^2-d;b+d^2;a-c+d^2-d-1
+dim 0
+mult 4
+vdim 4
+end
+case katsura-3 3 grevlex
+tool singular
+char 3
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a-b-c-d-1;d^2+b;c*d+c;b*d-b-d;c^2+b-d;b*c+c;b^2+d
+dim 0
+mult 4
+vdim 4
+end
+case katsura-3 3 blocks:2,2
+tool singular
+char 3
+vars a,b,c,d
+order blocks:2,2
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis c*d+c;c^2-d^2-d;d^3-d^2+d;b+d^2;a+d^2-c-d-1
+dim 0
+mult 4
+vdim 4
+end
+case katsura-4 3 grevlex
+tool singular
+char 3
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a-b-c-d-e-1;d^2-c*e+b+c+e;c*d+b*e-e^2+c;c^2-b*d-b*e-c*e+d*e-e^2-b;b*c+b*d+c*e+d*e+e^2-b+c-d-e;b^2-b*d+c*e-d*e-e^2+b-d-e;d*e^2-b*e+c*e+d*e-c-e;c*e^2-e^3+b*d-b*e+d*e-e^2+b;b*e^2-e^3+b*d+c*e+e^2-b-c-d;b*d*e-b*d-b*e-e^2-b+c;e^4-b*d-b*e+c-d-e
+dim 0
+mult 11
+vdim 11
+end
+case katsura-4 3 weighted:5,4,3,2,1
+tool singular
+char 3
+vars a,b,c,d,e
+order weighted:5,4,3,2,1
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis d^2-c*e+b+c+e;a-b-c-d-e-1;b*e-d*e^2-c*e-d*e+c+e;c*d+d*e^2+c*e+d*e-e^2-e;c*e^2+e^4+d*e^2+c*e+b-e^3-d*e-e^2-d+e;d*e^3-d*e^2+c*e+b+c+e^2-d-e;e^5-d*e^2+c*e+b-e^3+d*e+c-e^2-d+e;b*d-e^4+d*e^2+c*e+d*e+c+d;c^2-e^4-c*e-b+d*e-c-e^2+d+e;b*c+e^4-d*e^2-b+e^2+d-e;b^2-e^4+d*e^2-c*e+b+c-e^2-e
+dim 0
+mult 11
+vdim 11
+end
+case katsura-5 3 grevlex
+tool singular
+char 3
+vars a,b,c,d,e,f
+order grevlex
+gens f*f+e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e+f*f-a;e*f+d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d+f*e-b;d*f+c*e+b*d+a*c+b*b+c*a+d*b+e*c+f*d-c;c*f+b*e+a*d+b*c+c*b+d*a+e*b+f*c-d;b*f+a*e+b*d+c*c+d*b+e*a+f*b-e;f+e+d+c+b+a+b+c+d+e+f-1
+basis a-b-c-d-e-f-1;d*e+c*f-f^2+b+e;d^2-c*e-b*f-e*f+b+c+e+f;c*d+b*e-e^2+b*f+c*f-d*f+e*f+f^2+c;c^2-b*d-b*e-c*e-e^2-b*f+c*f-e*f-f^2+b-e;b*c+b*d+c*e+e^2-c*f-d*f+b+c-d+e-f;b^2-b*d+c*e-e^2-b-d-f;c*f^2-e*f^2-f^3+b*d-e^2+c*f-d*f-b-c-d-e;e^2*f-d*f^2+b*e+c*e-e^2-b*f+c*f-d*f+e*f+f^2-b-c+e-f;c*e*f-b*f^2-d*f^2+f^3-b*e-c*e+e^2-b-c+e-f;b*d*f-b*e*f+b*f^2-d*f^2+e*f^2-b*e-c*e+e^2-b*f-e*f+f^2-b-c+e;e^3-b*d-c*e+e^2-b*f+d*f+e*f+f^2+c+d+e;c*e^2-b*f^2-d*f^2+e*f^2+f^3-b*d-b*f+d*f-f^2+c-d-e-f;b*e^2-b*e*f-d*f^2+e*f^2+f^3-b*e-c*e-c*f-f^2+c-f;e*f^3-b*f^2-d*f^2-e*f^2+b*e+e^2+d*f-f^2-c-d-e-f;d*f^3-f^4+b*f^2+e*f^2-f^3-b*d-b*e-c*e-e^2-b*f-c*f+d*f-f^2+b+c+d+e+f;b*f^3-f^4-b*f^2+d*f^2-b*e-c*e+e^2+b*f-c*f+d*f-e*f+f^2-b-c+e+f;b*e*f^2-f^4+b*e*f+b*f^2+d*f^2+e*f^2+b*d-b*e+e^2+b*f-c*f+d*f-f^2+c-e-f;f^5+b*e*f+b*f^2+d*f^2+e*f^2-b*d-b*e-c*e-e^2+b*f+e*f+b+c+d+e
+dim 0
+mult 21
+vdim 21
+end
+case cyclic-3 3 lex
+tool singular
+char 3
+vars a,b,c
+order lex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis c^3-1;b^2+b*c+c^2;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 3 grevlex
+tool singular
+char 3
+vars a,b,c
+order grevlex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3-1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-4 3 lex
+tool singular
+char 3
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^2*d^6-c^2*d^2-d^4+1;c^3*d^2+c^2*d^3-c-d;b*d^4-b+d^5-d;b*c-b*d+c^2*d^4+c*d+d^2;b^2-b*d+d^2;a+b+c+d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 3 grevlex
+tool singular
+char 3
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2-b*d+d^2;b*c^2+c^2*d-b*d^2-d^3;b*c*d^2+c^2*d^2-b*d^3+c*d^3-d^4-1;b*d^4+d^5-b-d;c^3*d^2+c^2*d^3-c-d;c^2*d^4+b*c-b*d+c*d+d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-5 3 grevlex
+tool singular
+char 3
+vars a,b,c,d,e
+order grevlex
+gens a+b+c+d+e;a*b+b*c+c*d+d*e+e*a;a*b*c+b*c*d+c*d*e+d*e*a+e*a*b;a*b*c*d+b*c*d*e+c*d*e*a+d*e*a*b+e*a*b*c;a*b*c*d*e-1
+basis a+b+c+d+e;b^2+b*d-c*d-b*e+c*e+e^2;c^3+b*c*d+b*d^2-c*d^2-d^3+b*d*e+c*d*e+d*e^2-e^3;b*c^2-b*c*d+c^2*d-c^2*e+b*d*e+c*d*e+d^2*e-b*e^2+c*e^2+d*e^2-e^3;d^4-b*c*d*e-c*d^2*e-b*c*e^2+c^2*e^2-b*d*e^2+d*e^3+e^4;c*d^3+b*c*d*e-c^2*d*e-b*d^2*e+d^3*e-b*c*e^2+c^2*e^2-b*d*e^2+d^2*e^2-b*e^3-c*e^3-d*e^3-e^4;b*d^3+b*c*d*e+c^2*d*e+b*d^2*e+c*d^2*e-b*d*e^2-c*d*e^2+d^2*e^2+b*e^3-c*e^3+d*e^3+e^4;c^2*d^2+b*c*d*e+b*d^2*e-c*d^2*e-d^3*e+b*d*e^2+c*d*e^2+d^2*e^2-c*e^3+d*e^3-e^4;b*c*d^2+b*c*d*e+c^2*d*e-b*d^2*e+c*d^2*e-d^3*e-b*c*e^2-b*d*e^2+d^2*e^2+b*e^3+c*e^3-d*e^3+e^4;b*c*d*e^2-c^2*d*e^2+c*d^2*e^2+b*c*e^3-b*d*e^3+c*d*e^3+d^2*e^3-b*e^4-c*e^4-d*e^4-e^5+1;b*e^5-c*e^5-b+c;d^3*e^3+b*c*e^4+c^2*e^4-b*d*e^4-c*d*e^4+c*e^5-e^6-c;b*d^2*e^3+c*d^2*e^3+b*c*e^4+c^2*e^4+b*d*e^4-d^2*e^4+c*e^5+d*e^5+e^6-d;c*d*e^5-d^2*e^5+c*e^6-d*e^6-c*d+d^2-c*e+d*e;c^2*e^5+e^7-c^2-e^2;c*d^2*e^4+c*e^6-d*e^6+e^7-b*d-c*d+b*e-c*e+d*e-e^2;e^8-d^3-b*c*e-c^2*e+b*d*e+c*d*e;d*e^7+b*c*d-c^2*d+b*d^2-b*c*e+c^2*e-b*d*e+d*e^2+e^3;c*e^7-b*c*d+c^2*d-c*d^2-b*c*e+b*d*e-c*d*e-d^2*e+b*e^2+d*e^2;d^2*e^6+b*c*d-c^2*d+b*c*e-c*d*e+b*e^2-c*e^2-d*e^2
+dim 0
+mult 70
+vdim 70
+end
+case eco-4 3 lex
+tool singular
+char 3
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^2-d+1;c;b-d+1;a+d
+dim 0
+mult 2
+vdim 2
+end
+case eco-4 3 grevlex
+tool singular
+char 3
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis c;b-d+1;a+d;d^2-d+1
+dim 0
+mult 2
+vdim 2
+end
+case eco-5 3 grevlex
+tool singular
+char 3
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis a+b+c+d+1;d*e-1;c*e-b-c-d-1;c*d-d^2-b*e-e^2-d-e;b*d-d^2+b*e+e^2-c-d+e;c^2+d^2-e^2-b+c-e+1;b*c-d^2-b*e-c-d-1;b^2+b*e+e^2-b-c-d+e+1;e^3-d^2-b*e-e^2+b+c-d-1;b*e^2+d^2+b*e-e^2-b+c-d-1;d^3-d^2-e^2+b-c-d+e
+dim 0
+mult 8
+vdim 8
+end
+case eco-5 3 blocks:2,3
+tool singular
+char 3
+vars a,b,c,d,e
+order blocks:2,3
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis d*e-1;c^2+d^2-c*e-e^2-c+d-e-1;e^3-c*d+c*e-d+e+1;c*e^2-c*d+d^2-c*e+e^2+d-1;d^3-d^2+c*e-e^2+c+d+e-1;c*d^2+d^2-e^2-c-d-1;b-c*e+c+d+1;a+c*e
+dim 0
+mult 8
+vdim 8
+end
+case noon-3 3 grevlex
+tool singular
+char 3
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis a^2*c+b^2*c+c+1;a*b^2+a*c^2+a+1;a^2*b+b*c^2+b+1;b^2*c^2+a^2-b^2-c^2+a-b-c;b^3*c-b*c^3+b-c;b^4-c^4+b^3-b^2*c-a*c^2+b*c^2-c^3+b^2-c^2+a+b-c+1;a^4-c^4+a^3+b^2*c+a*c^2-b*c^2-c^3+a^2-c^2+a+b-1;c^5+a*c^3+b*c^3+c^4-a^2-b^2+c^2-a-b+c-1;b*c^4-b^3+b*c^2+a*b-b^2+b*c+c^2-b-1;a*c^4-a^3+a*c^2-a^2+a*b+a*c+c^2-a-1;a*b*c^3-a*b*c+a*b-a*c-b*c
+dim 0
+mult 21
+vdim 21
+end
+case noon-4 3 grevlex
+tool singular
+char 3
+vars a,b,c,d
+order grevlex
+gens 10*a*(b^2+c^2+d^2)-11*a+10;10*b*(a^2+c^2+d^2)-11*b+10;10*c*(a^2+b^2+d^2)-11*c+10;10*d*(a^2+b^2+c^2)-11*d+10
+basis a^2*d+b^2*d+c^2*d+d+1;a^2*c+b^2*c+c*d^2+c+1;a*b^2+a*c^2+a*d^2+a+1;a^2*b+b*c^2+b*d^2+b+1;c^3*d-c*d^3+c-d;a*b*c*d+a*b*c+a*b*d+a*c*d+b*c*d;b^3*d-b*d^3+b-d;b^2*c^2+b^2*d^2+c^2*d^2+a^2-b^2-c^2-d^2+a-b-c-d;b^3*c-b*c^3+b-c;a^4+b^4+c^4+d^4+a^3+b^3+c^3+d^3+a^2+b^2+c^2+d^2-a-b-c-d+1;d^5+a*d^3+b*d^3+c*d^3+d^4-a^2-b^2-c^2+d^2-a-b-c-1;b*c*d^3-b*c^3-b^2*c*d-b*c^2*d-b*c*d^2-b*d^3-c*d^3-a*b*c-a*b*d-a*c*d+b*c*d+b*d+c*d-c+d;a*c*d^3-a*c^3+b^2*c*d-a*c^2*d-a*c*d^2-a*d^3-a*b*c-a*b*d+a*c*d-b*c*d+a*d-c*d-c-d;a*b*d^3+a*b*c^2+a*c^2*d+b*c^2*d-a*b*c+a*b*d-a*c*d-b*c*d+a*b-a*d-b*d;c^5+a*c^3+b*c^3+c^4+c*d^3-a^2-b^2+c^2-d^2-a-b-c-1;b*c^4+b*c^2*d^2+b*d^4-b^3+b*c^2+b*d^2+a*b-b^2+b*c+c^2+b*d+d^2-b-1;a*c^4+a*c^2*d^2+a*d^4-a^3+a*c^2+a*d^2-a^2+a*b+a*c+c^2+a*d+d^2-a-1;a*b*c^3+a*b*d^2+a*c*d^2+b*c*d^2+a*b*c-a*b*d-a*c*d-b*c*d+a*b-a*c-b*c;b^5+b^4-a*b*c^2+b*c^3-a*b*d^2+b*d^3-a^2-a*b+b^2-c^2-d^2-a-1;b^2*d^4-c^2*d^4-b^4+c^4+b^2*d^2-c^2*d^2-b^3+b^2*c+a*c^2-b*c^2+c^3+b^2*d-c^2*d-a*d^2+b*d^2-c*d^2-b^2+c^2-a-b+c-1
+dim 0
+mult 57
+vdim 57
+end
+case twisted-cubic 3 lex
+tool singular
+char 3
+vars x,y,z
+order lex
+gens y-x^2;z-x^3
+basis y^3-z^2;x*z-y^2;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 3 grevlex
+tool singular
+char 3
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+basis y^2-x*z;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case line-and-points 3 lex
+tool singular
+char 3
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y*z;y^2+y;x+y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 3 grevlex
+tool singular
+char 3
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis x+y;y*z;y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 3 lex
+tool singular
+char 3
+vars x,y
+order lex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+x+y^2+y;x^2+x-y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 3 grevlex
+tool singular
+char 3
+vars x,y
+order grevlex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2+x+y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case whole-ring-no-zero 3 lex
+tool singular
+char 3
+vars x,y,z
+order lex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 3 grevlex
+tool singular
+char 3
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case clo-3-1 3 lex
+tool singular
+char 3
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^6-z^4+z^3-z^2;y*z^2-z^4+z^2;y^2-y-z^2+z;x+y+z^2-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 3 grevlex
+tool singular
+char 3
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y-1;y^2+x+z-1;x^2+y+z-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-2 32003 lex
+tool singular
+char 32003
+vars a,b,c
+order lex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis c^4-15240*c^3+381*c^2+381*c;b+30*c^3-9155*c^2+13716*c;a-60*c^3-13693*c^2+4573*c-1
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 32003 grevlex
+tool singular
+char 32003
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a+2*b+2*c-1;b*c-12800*c^2-9601*b-6401*c;b^2+6400*c^2+12801*b-12801*c;c^3-5639*c^2+13868*b-12344*c
+dim 0
+mult 4
+vdim 4
+end
+case katsura-3 32003 lex
+tool singular
+char 32003
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis d^8+5818*d^7+9698*d^6-5250*d^5-5703*d^4-12275*d^3+8220*d^2-548*d;c+15273*d^7+1431*d^6+13814*d^5+15130*d^4-2137*d^3+15441*d^2-8433*d;b+7531*d^7-15117*d^6+3641*d^5-5485*d^4-15538*d^3-12128*d^2+2116*d;a-13605*d^7-4631*d^6-2907*d^5+12713*d^4+3347*d^3-6626*d^2+12636*d-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+2*b+2*c+2*d-1;c^2+2*b*d-13711*c*d-4568*d^2-4572*b+13715*c-9145*d;b*c-2*b*d-9147*c*d-13719*d^2+2286*b+9144*c+4573*d;b^2+2*b*d+4573*c*d-9142*d^2-9144*b-4572*c+13715*d;c*d^2+3557*d^3-1778*b*d-3161*c*d+5926*d^2-10075*b-6124*c+11853*d;b*d^2-10668*d^3-3556*b*d-10075*c*d+3556*d^2-889*b-11853*c;d^4+12535*d^3+7471*b*d+6188*c*d+10117*d^2+10521*b+11393*c+11829*d
+dim 0
+mult 8
+vdim 8
+end
+case katsura-4 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a+2*b+2*c+2*d+2*e-1;c*d+3557*d^2+b*e+7114*c*e-10664*d*e-10665*e^2-1778*b-7112*c+16001*d+3555*e;c^2+2*b*d-7113*d^2-4*b*e-14230*c*e-10677*d*e-10676*e^2+3556*b+14224*c+d-7109*e;b*c-2*b*d+7112*d^2+3*b*e+14228*c*e+10673*d*e+10673*e^2-3556*b-14224*c+16001*d+7110*e;b^2+2*b*d+14224*d^2-3557*c*e-10669*d*e-10669*e^2-7112*b+3556*c+14224*e;d^2*e+2*c*e^2-2905*d*e^2+11641*e^3-11395*d^2+8728*b*e+12122*c*e+10182*d*e+7272*e^2-13577*b-15759*c-6546*d+14062*e;b*d*e+5818*b*e^2+10182*c*e^2-12220*d*e^2-13384*e^3+7637*b*d-6344*d^2+15856*b*e+3459*c*e-11007*d*e-7661*e^2-1883*b+7233*c-3071*e;d^3-2*b*e^2+5810*c*e^2+1735*d*e^2+8136*e^3+8728*b*d-5442*d^2+2619*b*e+14139*c*e+14193*d*e+12159*e^2+10673*b+11368*c-5334*d-4957*e;b*d^2-5818*b*e^2-2908*c*e^2+13385*d*e^2+5239*e^3+15274*b*d+8755*d^2+4073*b*e+3254*c*e+1907*d*e+8598*e^2-14730*b+7462*c-15759*d-7004*e;d*e^3-9846*e^4-11078*b*e^2-442*c*e^2+13746*d*e^2-5782*e^3-6833*b*d+4173*d^2-6640*b*e+14578*c*e-3019*d*e+5717*e^2+14392*b+806*c+1601*d+13325*e;c*e^3+7385*e^4+5856*b*e^2-909*c*e^2+826*d*e^2+13965*e^3+15888*b*d+6928*d^2+7335*b*e-11951*c*e+2959*d*e-11693*e^2+6961*b+6992*c-9259*d-3854*e;b*e^3-3282*e^4-14261*b*e^2-7632*c*e^2-871*d*e^2+9576*e^3+2161*b*d+8672*d^2+1810*b*e+10636*c*e+15745*d*e-11606*e^2+9336*b+15739*c-13191*d+10038*e;e^5+609*e^4+10742*b*e^2+8092*c*e^2+1894*d*e^2-10556*e^3-244*b*d+5920*d^2-1397*b*e+7087*c*e+4645*d*e-14900*e^2+8244*b+8527*c-4156*d+2166*e
+dim 0
+mult 16
+vdim 16
+end
+case katsura-4 32003 weighted:5,4,3,2,1
+tool singular
+char 32003
+vars a,b,c,d,e
+order weighted:5,4,3,2,1
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a+2*b+2*c+2*d+2*e-1;c*d+b*e+3557*d^2+7114*c*e-1778*b-10664*d*e-7112*c-10665*e^2+16001*d+3555*e;d^2*e+2*c*e^2+8728*b*e-2905*d*e^2-11395*d^2+12122*c*e-13577*b+11641*e^3+10182*d*e-15759*c+7272*e^2-6546*d+14062*e;b*d-3308*e^5-3329*d*e^3-14548*c*e^2+3331*b*e+7879*e^4+11092*d*e^2-139*d^2+789*c*e-7073*b-13553*e^3-2911*d*e-7595*c+14472*e^2+1530*d+777*e;c^2+6616*e^5+6658*d*e^3-2907*c*e^2-6666*b*e-15758*e^4+9819*d*e^2-6835*d^2-15808*c*e-14301*b-4897*e^3-4855*d*e-2589*c-7617*e^2-3059*d-8663*e;b*e^2-10428*e^5+8016*d*e^3-14207*c*e^2+1300*b*e+11807*e^4-3174*d*e^2+7660*d^2+5986*c*e-12917*b+11483*e^3+8446*d*e+13071*c+1811*e^2+7119*d-5744*e;d^3-15338*e^5+12820*d*e^3-3561*c*e^2-9025*b*e-1854*e^4-6514*d*e^2+6956*d^2-11639*c*e-15804*b+6595*e^3-4092*d*e-15549*c-11997*e^2+315*d-13465*e;c*e^3+13222*e^5-3102*d*e^3+441*c*e^2-10720*b*e+6257*e^4+4852*d*e^2-13604*d^2-13138*c*e+7112*b-10303*e^3-6549*d*e+439*c-13497*e^2+15426*d+6039*e;d*e^4-10891*e^5+2276*d*e^3-1878*c*e^2+2208*b*e-9818*e^4+1117*d*e^2-1955*d^2+11084*c*e-5775*b+8323*e^3-10055*d*e-12764*c+1567*e^2+14469*d-8851*e;e^6+2805*e^5+9031*d*e^3-8273*c*e^2-7388*b*e+490*e^4+10112*d*e^2-6717*d^2+13182*c*e-11945*b+447*e^3-5440*d*e+10192*c+6776*e^2-14525*d-7234*e;b*c-6616*e^5-6658*d*e^3+2907*c*e^2+6665*b*e+15758*e^4-9819*d*e^2+6834*d^2+15806*c*e+14301*b+4897*e^3+4851*d*e+2589*c+7614*e^2-12942*d+8664*e;b^2+6616*e^5+6658*d*e^3-2907*c*e^2-6662*b*e-15758*e^4+9819*d*e^2+14502*d^2-5135*c*e+7034*b-4897*e^3-4847*d*e-13257*c-7610*e^2-3060*d+12670*e
+dim 0
+mult 16
+vdim 16
+end
+case katsura-5 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d,e,f
+order grevlex
+gens f*f+e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e+f*f-a;e*f+d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d+f*e-b;d*f+c*e+b*d+a*c+b*b+c*a+d*b+e*c+f*d-c;c*f+b*e+a*d+b*c+c*b+d*a+e*b+f*c-d;b*f+a*e+b*d+c*c+d*b+e*a+f*b-e;f+e+d+c+b+a+b+c+d+e+f-1
+basis a+2*b+2*c+2*d+2*e+2*f-1;d^2+2*c*e-2905*d*e+11641*e^2+2*b*f-2905*c*f-8721*d*f+14557*e*f-14540*f^2+8728*b+2909*c+14546*d+11636*e-5821*f;c*d+b*e-14548*d*e-5820*e^2-2*b*f-14550*c*f-11642*d*f+8722*e*f-8733*f^2-4364*b+14547*c-7273*d-5818*e+2911*f;c^2+2*b*d-4*b*e-4*c*e-4*d*e-4*e^2+2*b*f-4*e*f+e;b*c-2*b*d+3*b*e+4*c*e-2905*d*e+11642*e^2-2906*c*f-8725*d*f+14555*e*f-14543*f^2+8728*b+2909*c-1455*d+11636*e-5820*f;b^2+2*b*d-2*c*e-5822*d*e-8731*e^2-5822*c*f+14543*d*f-2917*e*f+2905*f^2-14547*b+5819*c-2909*d-8727*e-11636*f;d*e*f-9846*e^2*f+c*f^2+12311*d*f^2+4927*e*f^2+4926*f^3-2790*d*e-4185*e^2-11078*b*f-15099*c*f-12063*d*f-1970*e*f-2873*f^2-6975*b-12555*c+15263*d+12473*e+11078*f;d*e^2-9846*e^3+c*e*f-9117*e^2*f-12311*c*f^2+3915*d*f^2-2639*e*f^2-7374*f^3-11078*b*e-12309*c*e+6392*d*e+13896*e^2-9075*b*f+5788*c*f+12586*d*f-9607*e*f+15568*f^2-15170*b-2622*c-3496*d+6589*e-4370*f;c*e^2+7385*e^3-16000*b*e*f+7388*c*e*f-4998*e^2*f+12310*b*f^2+3694*c*f^2+7238*d*f^2+505*e*f^2-2713*f^3+5539*b*d-11078*b*e+8616*c*e-4925*d*e+9845*e^2+11493*b*f-9419*c*f+1886*d*f+2942*e*f-705*f^2+10743*b-4930*c-11702*d+11068*e+14760*f;b*e^2-3282*e^3+2*b*d*f-2464*b*e*f+7382*c*e*f-12760*e^2*f-4922*b*f^2-9845*c*f^2+6489*d*f^2+15478*e*f^2+14720*f^3-5334*b*d-11078*b*e-1641*c*e+8821*d*e-1129*e^2-12115*b*f-14610*c*f+13849*d*f+13771*e*f-1920*f^2+6950*b-14055*c-3901*d-3081*e+13228*f;b*d*e+1641*e^3+2*b*d*f-6154*b*e*f-4923*c*e*f-4036*e^2*f+7388*b*f^2+1232*c*f^2-8069*d*f^2-13606*e*f^2-918*f^3-10873*b*d-1231*b*e-15181*c*e+14358*d*e-5132*e^2+5110*b*f-6640*c*f-14531*d*f-12203*e*f-11339*f^2+7443*b-10062*c-12527*d-12324*e-6786*f;e^2*f^2+2*d*f^3+14939*e*f^3+6404*f^4+5965*e^3+8303*e^2*f+4267*b*f^2+5138*c*f^2+15432*d*f^2+11769*e*f^2-3273*f^3+3787*b*e+1609*c*e-4954*d*e+13731*e^2-9712*b*f+1829*c*f-7181*d*f-10184*e*f+11056*f^2-1975*b+7110*c+9480*d+11060*e+11850*f;c*e*f^2+12802*b*f^3+15789*c*f^3+4979*d*f^3+3130*e*f^3+5690*f^4-15397*e^3-7254*b*d*f-2002*b*e*f+15449*c*e*f+7902*e^2*f+4037*b*f^2-3325*c*f^2+4380*d*f^2+7239*e*f^2+10261*f^3+3579*b*d-12205*b*e-6288*c*e+11795*d*e+12751*e^2-15818*b*f+4520*c*f+14852*d*f-9197*e*f-2169*f^2-7202*b+10510*c-8112*d+4780*e+14781*f;b*e*f^2-9388*b*f^3+8448*c*f^3+8959*d*f^3-7427*e*f^3+14506*f^4-8706*e^3-13356*b*d*f+7648*b*e*f-15734*c*e*f+12354*e^2*f-14107*b*f^2+5462*c*f^2+3279*d*f^2-222*e*f^2+4397*f^3-9530*b*d+10918*b*e-13817*c*e+15086*d*e-5708*e^2+7733*b*f-500*c*f-2831*d*f+5751*e*f+11927*f^2+7521*b+10711*c+1481*d+15651*e+925*f;b*d*f^2+5975*b*f^3-12203*c*f^3-1563*d*f^3+14282*e*f^3+1566*f^4+4353*e^3-1451*b*d*f+14986*b*e*f-402*c*e*f+9649*e^2*f+487*b*f^2+8580*c*f^2-6371*d*f^2-15445*e*f^2+7780*f^3-3975*b*d-14275*b*e+11511*c*e+13013*d*e-8885*e^2-5289*b*f-14943*c*f+2915*d*f+3362*e*f+15818*f^2+7326*b+10249*c+12470*d-13007*e-9751*f;e^3*f-2*c*f^3+2125*d*f^3+14315*e*f^3+600*f^4-997*e^3+4267*b*e*f-1575*c*e*f+15077*e^2*f-10190*b*f^2-7880*c*f^2-3973*d*f^2+11365*e*f^2-4299*f^3+15971*b*d-9035*b*e+4557*c*e-10984*d*e+3217*e^2+7090*b*f+10122*c*f+614*d*f+9456*e*f+14192*f^2+2981*b-12038*c-1883*d-9555*e-11387*f;e^4-6399*b*f^3-2550*c*f^3-4250*d*f^3-8085*e*f^3-7747*f^4-1422*e^3+8961*b*d*f+2851*b*e*f-13025*c*e*f-9339*e^2*f+7608*b*f^2-13449*c*f^2-1005*d*f^2-9444*e*f^2+11939*f^3+2327*b*d+13120*b*e+1164*c*e-9780*d*e+491*e^2-12148*b*f+8222*c*f-2408*d*f-12213*e*f+2945*f^2+7016*b+11178*c+8965*d+15869*e-836*f;e*f^4-3764*f^5-14119*b*f^3+2796*c*f^3+11676*d*f^3-3057*e*f^3+12155*f^4+3551*e^3-15434*b*d*f-1738*b*e*f-8112*c*e*f-15180*e^2*f+8238*b*f^2-10096*c*f^2+311*d*f^2-3845*e*f^2+8868*f^3-15590*b*d-10226*b*e-7332*c*e-1428*d*e-674*e^2+2801*b*f+3547*c*f-3307*d*f+5875*e*f-12862*f^2-12845*b-5085*c-12889*d-15681*e-2238*f;d*f^4-13178*f^5-2372*b*f^3+2247*c*f^3-14789*d*f^3+2351*e*f^3-6361*f^4+8004*e^3-3036*b*d*f+11459*b*e*f-15592*c*e*f-1543*e^2*f-903*b*f^2-9248*c*f^2-10163*d*f^2-10066*e*f^2-6929*f^3+8587*b*d+3419*b*e-12100*c*e-6787*d*e-10573*e^2-2036*b*f+8698*c*f+7884*d*f-7506*e*f+2111*f^2+14794*b-15398*c+13481*d-3213*e+2440*f;c*f^4-13467*f^5+14690*b*f^3-1071*c*f^3+7136*d*f^3+249*e*f^3+5472*f^4+11550*e^3+3557*b*d*f+1925*b*e*f+9868*c*e*f-130*e^2*f-3432*b*f^2-6768*c*f^2+1982*d*f^2+12826*e*f^2-12180*f^3+13808*b*d+11322*b*e+2171*c*e+12372*d*e+10928*e^2+750*b*f+9052*c*f-9008*d*f-2003*e*f-5879*f^2-15186*b+8220*c-6034*d-7337*e+906*f;b*f^4+12019*f^5+6465*b*f^3-13833*c*f^3-14150*d*f^3-1091*e*f^3-14524*f^4-15914*e^3-15812*b*d*f+15278*b*e*f-4542*c*e*f-7300*e^2*f+9977*b*f^2-14014*c*f^2+3296*d*f^2+5812*e*f^2-10065*f^3-4292*b*d-463*b*e-12423*c*e-853*d*e-11889*e^2+3839*b*f+6212*c*f-7338*d*f+1142*e*f+12073*f^2+15253*b-7437*c+11862*d-6614*e+11312*f;f^6-11466*f^5-3669*b*f^3+4465*c*f^3-2315*d*f^3+5098*e*f^3-8372*f^4-15837*e^3-9547*b*d*f+839*b*e*f+15210*c*e*f-2141*e^2*f-13725*b*f^2-10720*c*f^2-8122*d*f^2-2102*e*f^2-13908*f^3+4663*b*d+12265*b*e+6285*c*e+12921*d*e+11846*e^2+6867*b*f+9878*c*f-860*d*f-1743*e*f-8368*f^2+1892*b+8121*c-3112*d+4349*e+2284*f
+dim 0
+mult 32
+vdim 32
+end
+case cyclic-3 32003 lex
+tool singular
+char 32003
+vars a,b,c
+order lex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis c^3-1;b^2+b*c+c^2;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 32003 grevlex
+tool singular
+char 32003
+vars a,b,c
+order grevlex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3-1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-4 32003 lex
+tool singular
+char 32003
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^2*d^6-c^2*d^2-d^4+1;c^3*d^2+c^2*d^3-c-d;b*d^4-b+d^5-d;b*c-b*d+c^2*d^4+c*d-2*d^2;b^2+2*b*d+d^2;a+b+c+d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2+c^2*d-b*d^2-d^3;b*c*d^2+c^2*d^2-b*d^3+c*d^3-d^4-1;b*d^4+d^5-b-d;c^3*d^2+c^2*d^3-c-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-5 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d,e
+order grevlex
+gens a+b+c+d+e;a*b+b*c+c*d+d*e+e*a;a*b*c+b*c*d+c*d*e+d*e*a+e*a*b;a*b*c*d+b*c*d*e+c*d*e*a+d*e*a*b+e*a*b*c;a*b*c*d*e-1
+basis a+b+c+d+e;b^2+b*d-c*d+2*b*e+c*e+e^2;c^3+b*c*d-2*b*d^2-c*d^2-d^3+3*c^2*e-2*b*d*e-2*c*d*e-3*d^2*e+3*b*e^2+3*c*e^2-2*d*e^2+2*e^3;b*c^2-b*c*d+c^2*d-c^2*e+b*d*e+c*d*e+d^2*e-b*e^2-2*c*e^2+d*e^2-e^3;d^4+14*b*c*d*e+6*c^2*d*e-27*b*d^2*e+2*c*d^2*e-15*d^3*e-b*c*e^2+7*c^2*e^2-10*b*d*e^2-9*c*d*e^2-33*d^2*e^2+24*b*e^3+33*c*e^3-14*d*e^3+22*e^4;c*d^3-2*b*c*d*e-c^2*d*e+5*b*d^2*e+4*d^3*e-b*c*e^2-2*c^2*e^2+2*b*d*e^2+7*d^2*e^2-4*b*e^3-7*c*e^3+2*d*e^3-4*e^4;b*d^3-5*b*c*d*e-2*c^2*d*e+10*b*d^2*e+c*d^2*e+6*d^3*e-3*c^2*e^2+2*b*d*e^2+2*c*d*e^2+13*d^2*e^2-8*b*e^3-13*c*e^3+4*d*e^3-8*e^4;c^2*d^2+b*c*d*e-2*b*d^2*e+2*c*d^2*e-d^3*e-2*b*d*e^2-2*c*d*e^2-2*d^2*e^2+3*b*e^3+2*c*e^3-2*d*e^3+2*e^4;b*c*d^2+b*c*d*e+c^2*d*e-b*d^2*e+c*d^2*e-d^3*e-b*c*e^2-b*d*e^2-2*d^2*e^2+b*e^3+c*e^3-d*e^3+e^4;b*c*d*e^2-16001*c^2*d*e^2+c*d^2*e^2+16001*b*c*e^3-b*d*e^3+16001*c*d*e^3+16001*d^2*e^3-16001*b*e^4-16001*c*e^4-d*e^4-16001*e^5+16001;b*e^5-c*e^5-b+c;c*d^2*e^3-10667*d^3*e^3-10669*b*c*e^4-10669*c^2*e^4+10668*b*d*e^4+10666*c*d*e^4+2*d^2*e^4+2132*c*e^5+12801*d*e^5-14935*e^6+b-2134*c-12801*d-6399*e;b*d^2*e^3+10668*d^3*e^3+10668*b*c*e^4+10668*c^2*e^4-10668*b*d*e^4-10667*c*d*e^4+10667*c*e^5-10668*e^6-b-10667*c-e;c*d*e^5-16001*d^2*e^5+4*c*e^6-16001*d*e^6-16000*e^7-c*d+16001*d^2-4*c*e+16001*d*e+16000*e^2;c^2*e^5+3*c*e^6+e^7-c^2-3*c*e-e^2;d^3*e^4-12799*d^2*e^5+12803*c*e^6+6401*d*e^6-6400*e^7-2*b*c-2*c^2+2*b*d-c*d+12802*d^2-12806*c*e-6401*d*e+6402*e^2;e^8+42*b*c*d+21*c^2*d-165*b*d^2+42*c*d^2-55*d^3-76*b*c*e-55*c^2*e+13*b*d*e-131*c*d*e-21*d^2*e+186*b*e^2+21*c*e^2-42*d*e^2+219*e^3;d*e^7-110*b*c*d-55*c^2*d+52*b*d^2+60*c*d^2+39*d^3+29*b*c*e-26*c^2*e-34*b*d*e-102*c*d*e+120*d^2*e+63*b*e^2-120*c*e^2+109*d*e^2-26*e^3;c*e^7-16*b*c*d-8*c^2*d+63*b*d^2-16*c*d^2+21*d^3+29*b*c*e+21*c^2*e-5*b*d*e+50*c*d*e+8*d^2*e-71*b*e^2-9*c*e^2+16*d*e^2-84*e^3;d^2*e^6+28*b*c*d+14*c^2*d-21*b*d^2-12*c*d^2-12*d^3-11*b*c*e+3*c^2*e+9*b*d*e+17*c*d*e-30*d^2*e-5*b*e^2+29*c*e^2-28*d*e^2+18*e^3
+dim 0
+mult 70
+vdim 70
+end
+case eco-4 32003 lex
+tool singular
+char 32003
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^4+8*d^3-2*d^2+72*d+81;c+11853*d^3-1185*d^2+8297*d-10665;b+4593*d^3-9927*d^2-10519*d+4000;a+15557*d^3+11112*d^2+2222*d+6666
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+b+c+1;d^2+24*b+15*c+11*d+31;c*d-3;b*d-3*b-3*c-5;c^2+10665*b+c-10668*d+10664;b*c-10666*b-10667*c+10668*d-10664;b^2+2*b+10669*c+1
+dim 0
+mult 4
+vdim 4
+end
+case eco-5 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis a+b+c+d+1;d*e-4;c*e-4*b-4*c-4*d-7;c*d+2910*d^2-2909*b*e-2182*e^2-5819*b-9457*c-3636*d-9455*e+8000;b*d-2909*d^2+2909*b*e+2182*e^2+5819*b+9456*c-4363*d+9455*e-8000;c^2-5818*d^2+13819*b*e+4364*e^2-12366*b-5091*c-724*d-13093*e+8001;b*c-d^2-8001*b*e-8000*b-7998*c+15999*d+8002;b^2+5819*d^2-5818*b*e-4364*e^2-11636*b+13091*c+8729*d+13093*e+16001;e^3-8635*d^2+8735*b*e+14560*e^2-14305*b-11592*c+3333*d-11701*e-151;b*e^2+14541*d^2-14548*b*e-2909*e^2+2877*b+8719*c+5782*d+8730*e-13;d^3+3640*d^2+6365*b*e-8728*e^2+10728*b-11820*c+1450*d-13818*e+13997
+dim 0
+mult 8
+vdim 8
+end
+case eco-5 32003 blocks:2,3
+tool singular
+char 32003
+vars a,b,c,d,e
+order blocks:2,3
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis d*e-4;c^2-14000*c*d-5999*d^2-6501*c*e-10501*e^2-9501*c+12507*d-7501*e+2;e^3-19*c*d+81*d^2-7939*c*e-7988*e^2+7829*c+8164*d+7929*e-569;c*e^2+11*c*d+7*d^2+7996*c*e+8001*e^2-8015*c-7990*d-8003*e-19;d^3-9503*c*d+502*d^2+9876*c*e-11126*e^2-13874*c+15620*d+4626*e-8004;c*d^2-500*c*d+13501*d^2-3375*c*e-10376*e^2-8629*c-4123*d+2875*e+8002;b-8001*c*e+c+d-7999;a+8001*c*e+8000
+dim 0
+mult 8
+vdim 8
+end
+case noon-3 32003 lex
+tool singular
+char 32003
+vars a,b,c
+order lex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis c^14-8729*c^13-1604*c^12+2*c^11-6999*c^10+13601*c^9-6304*c^8+10465*c^7+15852*c^6-15080*c^5+2736*c^4-8764*c^3+12001*c^2-3469*c+9201;b*c^7+7998*b*c^5+16001*b*c^4-4478*b*c^3+9602*b*c^2+12432*b*c-14882*b+2239*c^13-12799*c^12-7021*c^11-3687*c^10+2711*c^9+3686*c^8+10586*c^7+1206*c^6+410*c^5+8521*c^4-15948*c^3-5932*c^2+8162*c-6582;b^2-14545*b*c^6-3*b*c^4-8729*b*c^3+9602*b*c^2+b*c-8729*b-8817*c^13+6798*c^12-9633*c^11-2699*c^10-5039*c^9+8153*c^8+14401*c^7-15717*c^6-13602*c^5+5274*c^4+7311*c^3-13961*c^2+12631*c+3198;a+b-12459*c^13+14279*c^12-2513*c^11+2054*c^10+13537*c^9-7001*c^8-4636*c^7+6545*c^6-13022*c^5+15257*c^4-11021*c^3+3130*c^2-8148*c-4393
+dim 0
+mult 21
+vdim 21
+end
+case noon-3 32003 grevlex
+tool singular
+char 32003
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis a^2*c+b^2*c-9602*c+1;a*b^2+a*c^2-9602*a+1;a^2*b+b*c^2-9602*b+1;b^2*c^2+4801*a^2-4801*b^2-4801*c^2+16001*a-16001*b-16001*c;b^3*c-b*c^3+b-c;b^4-c^4-8729*b^3+8729*b^2*c+14545*a*c^2-8729*b*c^2+8729*c^3-9602*b^2+9602*c^2+a+b-c-8729;a^4-c^4-8729*a^3-8729*b^2*c-8729*a*c^2+14545*b*c^2+8729*c^3-9602*a^2+9602*c^2+a+b+14545;c^5-14545*a*c^3-14545*b*c^3-8729*c^4-14403*c^3-16001*a^2-16001*b^2+16000*a*c+16000*b*c+c^2+11637*a+11637*b-11300*c-4801;b*c^4-4801*b^3-9602*b*c^2+16001*a*b-16001*b^2+16001*b*c+c^2+14882*b-4801;a*c^4-4801*a^3-9602*a*c^2-16001*a^2+16001*a*b+16001*a*c+c^2+14882*a-4801;a*b*c^3-4801*a*b*c+16001*a*b-16001*a*c-16001*b*c
+dim 0
+mult 21
+vdim 21
+end
+case noon-4 32003 grevlex
+tool singular
+char 32003
+vars a,b,c,d
+order grevlex
+gens 10*a*(b^2+c^2+d^2)-11*a+10;10*b*(a^2+c^2+d^2)-11*b+10;10*c*(a^2+b^2+d^2)-11*c+10;10*d*(a^2+b^2+c^2)-11*d+10
+basis a^2*d+b^2*d+c^2*d-9602*d+1;a^2*c+b^2*c+c*d^2-9602*c+1;a*b^2+a*c^2+a*d^2-9602*a+1;a^2*b+b*c^2+b*d^2-9602*b+1;c^3*d-c*d^3+c-d;b^3*d-b*d^3+b-d;b^2*c^2+b^2*d^2+c^2*d^2+4801*a^2-4801*b^2-4801*c^2-4801*d^2+16001*a-16001*b-16001*c-16001*d;b^3*c-b*c^3+b-c;a*b*c^2*d+2*a*b*d^3-9602*a*b*d-a*b+a*d+b*d;b*c^4+b*c^2*d^2+b*d^4-4801*b^3-9602*b*c^2-9602*b*d^2+16001*a*b-16001*b^2+16001*b*c+c^2+16001*b*d+d^2+14882*b-4801;a*c^4+a*c^2*d^2+a*d^4-4801*a^3-9602*a*c^2-9602*a*d^2-16001*a^2+16001*a*b+16001*a*c+c^2+16001*a*d+d^2+14882*a-4801;a*b*c^3-16001*a*b*c*d^2-4801*a*b*c+16001*a*b-16001*a*c-16001*b*c;c^2*d^4+12268*a^4+12268*b^4+7467*c^4-9602*c^2*d^2+7467*d^4-5334*a^3-5334*b^3+16001*a*c^2+16001*b*c^2+10668*c^3+16001*c^2*d+16001*a*d^2+16001*b*d^2-16001*c*d^2+10668*d^3+5707*a^2+5707*b^2-11414*c^2-11414*d^2-7467*a-7467*b-12268*c-12268*d+10667;b^2*d^4+12268*a^4+7467*b^4+12268*c^4-9602*b^2*d^2+7467*d^4-5334*a^3+10668*b^3+16001*b^2*c-16001*a*c^2-5334*c^3+16001*b^2*d-16001*b*d^2+16001*c*d^2+10668*d^3+5707*a^2-11414*b^2+5707*c^2-11414*d^2-12268*a-12268*b-7467*c-12268*d-5334;b*c^2*d^3-16001*b*d^5-4801*b*c^2*d+8800*b*d^3+16001*b*c^2-8001*a*b*d+8001*b^2*d+8001*b*c*d-16001*c^2*d-8001*b*d^2-16001*d^3+7441*b*d-13601*b-4801*d;a*c^2*d^3-16001*a*d^5-4801*a*c^2*d+8800*a*d^3+16001*a*c^2-8001*a*b*d-8001*b^2*d+8001*a*c*d+8001*c^2*d-8001*a*d^2-16001*d^3+7441*a*d-13601*a+13601*d-8001;b^2*c*d^3-16001*c*d^5-4801*b^2*c*d+8800*c*d^3+16001*b^2*c-16001*b^2*d-8001*a*c*d+8001*b*c*d+8001*c^2*d-8001*c*d^2-16001*d^3+7441*c*d-13601*c-4801*d;a*b*c*d^3+7467*a*b*c*d+10667*a*b*c+10668*a*b*d+10668*a*c*d+10668*b*c*d;c^6-d^6-8729*c^5+14545*a*c^2*d^2+14545*b*c^2*d^2-14545*c^2*d^3-2913*a*d^4-2913*b*d^4+14545*c*d^4+8729*d^5-14403*c^4+14403*d^4+a^3+b^3-16001*a*c^2-16001*b*c^2+c^3+16000*c^2*d-15998*a*d^2-15998*b*d^2-16000*c*d^2-d^3-8729*a^2-14545*a*b-8729*b^2-11637*a*c-11637*b*c+9061*c^2-2908*a*d-2908*b*d-14545*c*d-342*d^2-9602*a-9602*b+2;b^6-d^6-8729*b^5+14545*b^2*c*d^2-14545*a*c^2*d^2-14545*b^2*d^3+14545*a*d^4+14545*b*d^4-2913*c*d^4+8729*d^5-14403*b^4+14403*d^4+a^3+b^3-16001*b^2*c+16001*a*c^2+c^3+16000*b^2*d+a*d^2-16000*b*d^2-15998*c*d^2-d^3-8729*a^2-11637*a*b+9061*b^2-14545*a*c-11637*b*c-8729*c^2-2908*a*d-14545*b*d-2908*c*d-14887*d^2-4801*a-9602*c-16000;a^6-d^6-8729*a^5-14545*b^2*c*d^2-14545*b*c^2*d^2+14545*b^2*d^3+14545*c^2*d^3+14545*a*d^4+14545*b*d^4+14545*c*d^4+8729*d^5-14403*a^4+14403*d^4+a^3+b^3+16001*b^2*c+16001*b*c^2+c^3-16000*b^2*d-16000*c^2*d-16000*a*d^2+b*d^2+c*d^2+d^3+9061*a^2-11637*a*b-8729*b^2-11637*a*c-14545*b*c-8729*c^2-14545*a*d-2908*b*d-2908*c*d-14887*d^2-4801*b-4801*c-14403*d-15999;d^7-5816*a*d^5-5816*b*d^5-5816*c*d^5-8729*d^6-6936*d^5+10668*a^4+10668*b^4+10668*c^4+10664*a*d^3+10664*b*d^3+10664*c*d^3-10667*d^4+7758*a^3+7758*b^3+7758*c^3-8729*a*b*d-8729*a*c*d-8729*b*c*d+14545*a*d^2+14545*b*d^2+14545*c*d^2-9021*d^3-4801*a^2-4801*b^2-4801*c^2+9602*a*d+9602*b*d+9602*c*d-7467*d^2+10669*a+10669*b+10669*c-6528*d+4959;c*d^6+7467*c^5-14403*c*d^4+10667*a*c^3+10667*b*c^3+10668*c^4+16001*a*c*d^2+16001*b*c*d^2-16001*c^2*d^2-5335*c*d^3+d^4+14882*c^3+14882*c*d^2-12268*a^2-12268*b^2+4801*a*c+4801*b*c+7467*c^2+9602*c*d+10133*d^2+5334*a+5334*b-6524*c+16001*d-5707;b*d^6+7467*b^5-14403*b*d^4+10668*b^4-10667*a*b*c^2+10667*b*c^3+5334*a*b*d^2-16001*b^2*d^2+16001*b*c*d^2-5335*b*d^3+d^4+14882*b^3+14882*b*d^2-12268*a^2-12268*a*b+7467*b^2+4801*b*c-12268*c^2+9602*b*d+10133*d^2+5334*a+4145*b+16001*c+16001*d-5707;a*d^6+7467*a^5-14403*a*d^4+10668*a^4-10667*a*b*c^2+10667*a*c^3+5334*a*b*d^2+16001*b^2*d^2+16001*a*c*d^2+16001*c^2*d^2-5335*a*d^3+d^4+14882*a^3+14882*a*d^2+7467*a^2-12268*a*b-12268*b^2+4801*a*c-12268*c^2+9602*a*d+14934*d^2+4145*a+5334*b+16001*c-d-5707;b*c*d^5+2666*b*c*d^3-10668*b*c^3-5334*a*b*c*d+5334*b^2*c*d+5334*b*c^2*d+5333*b*c*d^2-10667*b*d^3-10667*c*d^3-5707*b*c*d+4801*b*c+7467*b*d+7467*c*d-10668*c+10668*d;a*c*d^5+2666*a*c*d^3-10668*a*c^3-5334*a*b*c*d-5334*b^2*c*d+5334*a*c^2*d+5333*a*c*d^2-10667*a*d^3-16001*c*d^3-5707*a*c*d+4801*a*c+7467*a*d-12268*c*d-10668*c+5334*d;a*b*d^5+2666*a*b*d^3+10668*a*b*c^2-5334*a*b*c*d-5334*a*c^2*d-5334*b*c^2*d+16001*a*b*d^2-16001*a*d^3-16001*b*d^3-5707*a*b*d+12268*a*b-12268*a*d-12268*b*d
+dim 0
+mult 73
+vdim 73
+end
+case twisted-cubic 32003 lex
+tool singular
+char 32003
+vars x,y,z
+order lex
+gens y-x^2;z-x^3
+basis y^3-z^2;x*z-y^2;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 32003 grevlex
+tool singular
+char 32003
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+basis y^2-x*z;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case line-and-points 32003 lex
+tool singular
+char 32003
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y*z;y^2-2*y;x+16001*y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 32003 grevlex
+tool singular
+char 32003
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis x+16001*y;y*z;y^2-2*y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 32003 lex
+tool singular
+char 32003
+vars x,y
+order lex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y-2*x+y^2-2*y;x^2+x-y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 32003 grevlex
+tool singular
+char 32003
+vars x,y
+order grevlex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2-2*x-2*y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case whole-ring-no-zero 32003 lex
+tool singular
+char 32003
+vars x,y,z
+order lex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 32003 grevlex
+tool singular
+char 32003
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case clo-3-1 32003 lex
+tool singular
+char 32003
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^6-4*z^4+4*z^3-z^2;y*z^2-16001*z^4+16001*z^2;y^2-y-z^2+z;x+y+z^2-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 32003 grevlex
+tool singular
+char 32003
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y-1;y^2+x+z-1;x^2+y+z-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-2 65521 lex
+tool singular
+char 65521
+vars a,b,c
+order lex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis c^4+31200*c^3-780*c^2-780*c;b+30*c^3+18709*c^2-28080*c;a-60*c^3+28103*c^2-9359*c-1
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 65521 grevlex
+tool singular
+char 65521
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a+2*b+2*c-1;b*c-13103*c^2+6552*b+26208*c;b^2-26209*c^2+13104*b-13104*c;c^3+24648*c^2-2184*b-936*c
+dim 0
+mult 4
+vdim 4
+end
+case katsura-3 65521 lex
+tool singular
+char 65521
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis d^8-29783*d^7+15884*d^6+24647*d^5+26898*d^4-28477*d^3+15435*d^2-1029*d;c+7315*d^7+17057*d^6-19959*d^5-27002*d^4-13253*d^3-10026*d^2-7411*d;b-10166*d^7+9351*d^6+21483*d^5-6525*d^4-12599*d^3-27734*d^2+27134*d;a+5702*d^7+12705*d^6-3048*d^5+1533*d^4-13817*d^3+9999*d^2+26077*d-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 65521 grevlex
+tool singular
+char 65521
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+2*b+2*c+2*d-1;c^2+2*b*d+28085*c*d+9364*d^2+9360*b-28081*c+18719*d;b*c-2*b*d+18717*c*d+28077*d^2-4680*b-18720*c-9359*d;b^2+2*b*d-9359*c*d+18722*d^2+18720*b+9360*c-28081*d;c*d^2-7279*d^3+3640*b*d+6471*c*d-12134*d^2+20627*b+12538*c-24267*d;b*d^2+21840*d^3+7280*b*d+20627*c*d-7280*d^2+1820*b+24267*c;d^4+21987*d^3-21252*b*d+19761*c*d+18997*d^2-29482*b-28620*c-28189*d
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 65521 blocks:2,2
+tool singular
+char 65521
+vars a,b,c,d
+order blocks:2,2
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis c^2*d-17869*c*d^2-19855*d^3-31437*c^2+15001*c*d-331*d^2-10148*c-26804*d;c^3-28931*c*d^2-5106*d^3-17444*c^2+17586*c*d-13189*d^2-30066*c+26804*d;d^4+27917*c*d^2-5235*d^3-19539*c^2+14831*c*d-10875*d^2-16651*c-15207*d;c*d^3+6889*c*d^2-20326*d^3+28650*c^2+29414*c*d-22488*d^2-32380*c-19366*d;b+29851*c*d^2-17793*d^3-11911*c^2-25817*c*d-29808*d^2+3972*c+11913*d;a+5819*c*d^2-29935*d^3+23822*c^2-13887*c*d-5905*d^2-7942*c-23824*d-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-4 65521 grevlex
+tool singular
+char 65521
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a+2*b+2*c+2*d+2*e-1;c*d-7279*d^2+b*e-14558*c*e+21844*d*e+21843*e^2+3640*b+14560*c+32760*d-7281*e;c^2+2*b*d+14559*d^2-4*b*e+29114*c*e+21831*d*e+21832*e^2-7280*b-29120*c+d+14563*e;b*c-2*b*d-14560*d^2+3*b*e-29116*c*e-21835*d*e-21835*e^2+7280*b+29120*c+32760*d-14562*e;b^2+2*b*d-29120*d^2+7279*c*e+21839*d*e+21839*e^2+14560*b-7280*c-29120*e;d^2*e+2*c*e^2-17865*d*e^2+5960*e^3+17373*d^2-11913*b*e-12906*c*e-2979*d*e-20849*e^2+3971*b-9431*c+25315*d-22833*e;b*d*e-29783*b*e^2-2979*c*e^2-9531*d*e^2-16679*e^3-18614*b*d-31685*d^2+31867*b*e-29716*c*e-23925*d*e-3375*e^2+17555*b+29865*c-11582*e;d^3-2*b*e^2-29791*c*e^2+10711*d*e^2-15497*e^3-11913*b*d-6729*d^2+16083*b*e+9179*c*e-14757*d*e-27263*e^2-24234*b-5405*c+10920*d-25591*e;b*d^2+29783*b*e^2-17868*c*e^2+16680*d*e^2+32167*e^3+28293*b*d-23881*d^2+25017*b*e-4280*c*e+4434*d*e-19988*e^2-7964*b+26418*c-9431*d+32209*e;d*e^3-5039*e^4+2520*b*e^2+19514*c*e^2-27615*d*e^2-22070*e^3+20968*b*d-23047*d^2+959*b*e-30304*c*e-22808*d*e-11669*e^2+2370*b-1985*c-28161*d-5605*e;c*e^3+20160*e^4-16113*b*e^2-10493*c*e^2+16446*d*e^2+20252*e^3-18919*b*d-2390*d^2+725*b*e+29141*c*e+30380*d*e+31496*e^2+10377*b+24424*c-16333*d+22905*e;b*e^3-23520*e^4+15451*b*e^2+15414*c*e^2-15818*d*e^2-15665*e^3-4389*b*d+3375*d^2+7111*b*e+29175*c*e-1410*d*e-2130*e^2-14703*b-24240*c-15843*d+25162*e;e^5-32264*e^4+15685*b*e^2+2681*c*e^2-26650*d*e^2-24120*e^3+8963*b*d+8833*d^2+21302*b*e+1710*c*e+11473*d*e+26979*e^2-11554*b+25106*c+15783*d+27238*e
+dim 0
+mult 16
+vdim 16
+end
+case cyclic-3 65521 lex
+tool singular
+char 65521
+vars a,b,c
+order lex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis c^3-1;b^2+b*c+c^2;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 65521 grevlex
+tool singular
+char 65521
+vars a,b,c
+order grevlex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3-1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-4 65521 lex
+tool singular
+char 65521
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^2*d^6-c^2*d^2-d^4+1;c^3*d^2+c^2*d^3-c-d;b*d^4-b+d^5-d;b*c-b*d+c^2*d^4+c*d-2*d^2;b^2+2*b*d+d^2;a+b+c+d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 65521 glex
+tool singular
+char 65521
+vars a,b,c,d
+order glex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2-b*d^2+c^2*d-d^3;b*c*d^2-b*d^3+c^2*d^2+c*d^3-d^4-1;c^3*d^2+c^2*d^3-c-d;b*d^4+d^5-b-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 65521 grevlex
+tool singular
+char 65521
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2+c^2*d-b*d^2-d^3;b*c*d^2+c^2*d^2-b*d^3+c*d^3-d^4-1;b*d^4+d^5-b-d;c^3*d^2+c^2*d^3-c-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case eco-4 65521 lex
+tool singular
+char 65521
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^4+8*d^3-2*d^2+72*d+81;c-24267*d^3+2427*d^2-16987*d+21843;b+23357*d^3-12437*d^2-11223*d+24570;a+910*d^3+10010*d^2+28210*d+19109
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 65521 grevlex
+tool singular
+char 65521
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+b+c+1;d^2+24*b+15*c+11*d+31;c*d-3;b*d-3*b-3*c-5;c^2-21843*b+c+21840*d-21844;b*c+21842*b+21841*c-21840*d+21844;b^2+2*b-21839*c+1
+dim 0
+mult 4
+vdim 4
+end
+case eco-5 65521 grevlex
+tool singular
+char 65521
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis a+b+c+d+1;d*e-4;c*e-4*b-4*c-4*d-7;c*d+17870*d^2-17869*b*e-13402*e^2+29782*b+7444*c-22336*d+7446*e-16381;b*d-17869*d^2+17869*b*e+13402*e^2-29782*b-7445*c-26803*d-7446*e+16381;c^2+29783*d^2+19358*b*e+26804*e^2-10425*b-31271*c-4464*d-14892*e-16380;b*c-d^2+16380*b*e+16381*b+16383*c+32758*d-16379;b^2-29782*d^2+29783*b*e-26804*e^2-5955*b+14890*c-11912*d+14892*e+32760;e^3+12006*d^2-11906*b*e+23839*e^2-23584*b-5911*c+18293*d-6020*e-151;b*e^2+23820*d^2-23827*b*e-17869*e^2+17837*b-11922*c-29819*d-11911*e-13;d^3+22340*d^2-26431*b*e+11913*e^2+372*b-7074*c+8930*d-19357*e+20471
+dim 0
+mult 8
+vdim 8
+end
+case eco-5 65521 blocks:2,3
+tool singular
+char 65521
+vars a,b,c,d,e
+order blocks:2,3
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis d*e-4;c^2-20474*c*d+28667*d^2-23547*c*e+17404*e^2-9214*c-5113*d+3071*e+2;e^3-19*c*d+81*d^2+16442*c*e+16393*e^2-16552*c-16217*d-16452*e-569;c*e^2+11*c*d+7*d^2-16385*c*e-16380*e^2+16366*c+16391*d+16378*e-19;d^3-9216*c*d-13307*d^2-17148*c*e+17660*e^2-7420*c-6405*d+24315*e+16377;c*d^2+13309*c*d-31737*d^2-24826*c*e+30457*e^2+16633*c+27900*d-27386*e-16379;b+16380*c*e+c+d+16382;a-16380*c*e-16381
+dim 0
+mult 8
+vdim 8
+end
+case noon-3 65521 grevlex
+tool singular
+char 65521
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis a^2*c+b^2*c+6551*c+1;a*b^2+a*c^2+6551*a+1;a^2*b+b*c^2+6551*b+1;b^2*c^2+29485*a^2-29485*b^2-29485*c^2+32760*a-32760*b-32760*c;b^3*c-b*c^3+b-c;b^4-c^4+11912*b^3-11912*b^2*c+23824*a*c^2+11912*b*c^2-11912*c^3+6551*b^2-6551*c^2+a+b-c+11912;a^4-c^4+11912*a^3+11912*b^2*c+11912*a*c^2+23824*b*c^2-11912*c^3+6551*a^2-6551*c^2+a+b+23824;c^5-23824*a*c^3-23824*b*c^3+11912*c^4-22934*c^3-32760*a^2-32760*b^2+32759*a*c+32759*b*c+c^2+5956*a+5956*b-30107*c-29485;b*c^4-29485*b^3+6551*b*c^2+32760*a*b-32760*b^2+32760*b*c+c^2-327*b-29485;a*c^4-29485*a^3+6551*a*c^2-32760*a^2+32760*a*b+32760*a*c+c^2-327*a-29485;a*b*c^3-29485*a*b*c+32760*a*b-32760*a*c-32760*b*c
+dim 0
+mult 21
+vdim 21
+end
+case twisted-cubic 65521 lex
+tool singular
+char 65521
+vars x,y,z
+order lex
+gens y-x^2;z-x^3
+basis y^3-z^2;x*z-y^2;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 65521 grevlex
+tool singular
+char 65521
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+basis y^2-x*z;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case line-and-points 65521 lex
+tool singular
+char 65521
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y*z;y^2-2*y;x+32760*y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 65521 grevlex
+tool singular
+char 65521
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis x+32760*y;y*z;y^2-2*y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 65521 lex
+tool singular
+char 65521
+vars x,y
+order lex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y-2*x+y^2-2*y;x^2+x-y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 65521 grevlex
+tool singular
+char 65521
+vars x,y
+order grevlex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2-2*x-2*y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case whole-ring-no-zero 65521 lex
+tool singular
+char 65521
+vars x,y,z
+order lex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 65521 grevlex
+tool singular
+char 65521
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case clo-3-1 65521 lex
+tool singular
+char 65521
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^6-4*z^4+4*z^3-z^2;y*z^2-32760*z^4+32760*z^2;y^2-y-z^2+z;x+y+z^2-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 65521 grevlex
+tool singular
+char 65521
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y-1;y^2+x+z-1;x^2+y+z-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-2 2147483647 lex
+tool singular
+char 2147483647
+vars a,b,c
+order lex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis c^4+1022611260*c^3+1048176542*c^2+1048176542*c;b+30*c^3+613566745*c^2-920350134*c;a-60*c^3+920350157*c^2-306783377*c-1
+dim 0
+mult 4
+vdim 4
+end
+case katsura-2 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+basis a+2*b+2*c-1;b*c+858993460*c^2+644245094*b+429496729*c;b^2-429496730*c^2-858993459*b+858993459*c;c^3+378366166*c^2-930576247*b+828315121*c
+dim 0
+mult 4
+vdim 4
+end
+case katsura-3 2147483647 lex
+tool singular
+char 2147483647
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis d^8-585677359*d^7-260301048*d^6-609377608*d^5+681549555*d^4-597125784*d^3-248802410*d^2-699241055*d;c-917763975*d^7-525552501*d^6+138848708*d^5+183214518*d^4-913950236*d^3+389127214*d^2+523517773*d;b-289584400*d^7+236256647*d^6-953307919*d^5-138351634*d^4+194836050*d^3+716331969*d^2-211703688*d;a+267213103*d^7+578591708*d^6-518565225*d^5-89725768*d^4-709255275*d^3-63434719*d^2-623628168*d-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+2*b+2*c+2*d-1;c^2+2*b*d+920350139*c*d+306783382*d^2+306783378*b-920350135*c+613566755*d;b*c-2*b*d+613566753*c*d+920350131*d^2-153391689*b-613566756*c-306783377*d;b^2+2*b*d-306783377*c*d+613566758*d^2+613566756*b+306783378*c-920350135*d;c*d^2-238609293*d^3+119304647*b*d-26512144*c*d+318145725*d^2-755596098*b+888156817*c+636291451*d;b*d^2+715827882*d^3+238609294*b*d-755596098*c*d-238609294*d^2-1014089500*b-636291451*c;d^4-797774509*d^3-327786505*b*d-909312972*c*d-801791500*d^2+440061417*b+755127449*c+912660465*d
+dim 0
+mult 8
+vdim 8
+end
+case katsura-4 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis a+2*b+2*c+2*d+2*e-1;c*d-238609293*d^2+b*e-477218586*c*e+715827886*d*e+715827885*e^2+119304647*b+477218588*c+1073741823*d-238609295*e;c^2+2*b*d+477218587*d^2-4*b*e+954437170*c*e+715827873*d*e+715827874*e^2-238609294*b-954437176*c+d+477218591*e;b*c-2*b*d-477218588*d^2+3*b*e-954437172*c*e-715827877*d*e-715827877*e^2+238609294*b+954437176*c+1073741823*d-477218590*e;b^2+2*b*d-954437176*d^2+238609293*c*e+715827881*d*e+715827881*e^2+477218588*b-238609294*c-954437176*e;d^2*e+2*c*e^2-780903140*d*e^2+976128934*e^3+1057473008*d^2+195225786*b*e+748365513*c*e-488064466*d*e+878516036*e^2-65075262*b+959860115*c+927322484*d-162688155*e;b*d*e-585677359*b*e^2-488064466*c*e^2+1015174087*d*e^2+702812829*e^3-366048349*b*d+474507119*d^2-575916069*b*e-622553340*c*e+445765545*d*e-266808574*e^2+956064058*b+539582381*c+10845877*e;d^3-2*b*e^2-585677367*c*e^2+468541876*d*e^2+39045147*e^3+195225786*b*d-545909143*d^2-370928993*b*e-818502183*c*e-366590641*d*e+160518984*e^2+617853460*b+864054868*c+357913941*d-773672560*e;b*d^2+585677359*b*e^2-780903143*c*e^2-702812828*d*e^2-741857985*e^3-732096698*b*d+421181557*d^2-1054219245*b*e+237163177*c*e-323207135*d*e+399128273*e^2+142442518*b+312722787*c+959860115*d-766441975*e;d*e^3-660764198*e^4-743359724*b*e^2-84713359*c*e^2+697152437*d*e^2-257798154*e^3+147189461*b*d-221393871*d^2-788459961*b*e+696221874*c*e-735706642*d*e-347228506*e^2+763422992*b+673968573*c-27724372*d+9786960*e;c*e^3+495573149*e^4+718330777*b*e^2+191808372*c*e^2+201598541*d*e^2-546632201*e^3-437489146*b*d-159284557*d^2+942970389*b*e+997996814*c*e+341533351*d*e+926907474*e^2-296703637*b+453769549*c-378939861*d+131095349*e;b*e^3-936082615*e^4-349570959*b*e^2+293801331*c*e^2+998770501*d*e^2+633899796*e^3-108619212*b*d+593130779*d^2+523422666*b*e-342442344*c*e-942555914*d*e-325374171*e^2-33395639*b+146834706*c+669564441*d-961279135*e;e^5-924031132*e^4-118574254*b*e^2+992292930*c*e^2+445944535*d*e^2-49976221*e^3-985115216*b*d-1063817634*d^2+541424722*b*e-953608273*c*e-312124887*d*e-464677638*e^2+557140820*b+1024714193*c-670132504*d-96964747*e
+dim 0
+mult 16
+vdim 16
+end
+case katsura-5 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d,e,f
+order grevlex
+gens f*f+e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e+f*f-a;e*f+d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d+f*e-b;d*f+c*e+b*d+a*c+b*b+c*a+d*b+e*c+f*d-c;c*f+b*e+a*d+b*c+c*b+d*a+e*b+f*c-d;b*f+a*e+b*d+c*c+d*b+e*a+f*b-e;f+e+d+c+b+a+b+c+d+e+f-1
+basis a+2*b+2*c+2*d+2*e+2*f-1;d^2+2*c*e-780903140*d*e+976128934*e^2+2*b*f-780903140*c*f-195225779*d*f-390451562*e*f+390451579*f^2+195225786*b+780903144*c-390451573*d+976128929*e+585677356*f;c*d+b*e+390451571*d*e+585677357*e^2-2*b*f+390451569*c*f-976128935*d*f+195225780*e*f-195225791*f^2-97612893*b-390451572*c-878516037*d+585677359*e+780903146*f;c^2+2*b*d-4*b*e-4*c*e-4*d*e-4*e^2+2*b*f-4*e*f+e;b*c-2*b*d+3*b*e+4*c*e-780903140*d*e+976128935*e^2-780903141*c*f-195225783*d*f-390451564*e*f+390451576*f^2+195225786*b+780903144*c+683290251*d+976128929*e+585677357*f;b^2+2*b*d-2*c*e+585677355*d*e-195225789*e^2+585677355*c*f-390451576*d*f-780903152*e*f+780903140*f^2+390451572*b-585677358*c-780903144*d-195225785*e-976128929*f;d*e*f-660764198*e^2*f+c*f^2+825955251*d*f^2+330382103*e*f^2+330382102*f^3-473547676*d*e-710321514*e^2-743359724*b*f+847980722*c*f+479054044*d*f+297343889*e*f+523104990*f^2+963614457*b+16519105*c-693802409*d+980133562*e+743359724*f;d*e^2-660764198*e^3+c*e*f-662719121*e^2*f-825955251*c*f^2+161281199*d*f^2+178875513*e*f^2+191582516*f^3-743359724*b*e-825955249*c*e-532553789*d*e+563995477*e^2-748735764*b*f+1015257024*c*f+997011070*d*f-60113903*e*f-814877347*f^2-861225330*b+866031184*c+438880363*d+154113149*e+11729542*f;c*e^2+495573149*e^3-1073741822*b*e*f+495573152*c*e*f+528806850*e^2*f+825955250*b*f^2+247786576*c*f^2+66467403*d*f^2+428128278*e*f^2+1038064463*f^3+371679862*b*d-743359724*b*e+578168674*c*e-956662630*d*e+795085227*e^2+999943455*b*f-343305330*c*f+306518702*d*f+99869942*e*f+392347257*f^2+724736114*b+72580984*c-247373375*d+654363305*e-484732209*f;b*e^2-936082615*e^3+2*b*d*f-165191052*b*e*f+495573146*c*e*f-652944504*e^2*f-330382098*b*f^2-660764197*c*f^2+841594645*d*f^2-385119954*e*f^2+390007279*f^3+357913941*b*d-743359724*b*e+605700516*c*e-312610066*d*e+1072868032*e^2+462013626*b*f+351575249*c*f+384512750*d*f-567979376*e*f+20763656*f^2-225593748*b-360535316*c+37802596*d-811678382*e-527473949*f;b*d*e-605700516*e^3+2*b*d*f-412977624*b*e*f-330382099*c*e*f+783924389*e^2*f+495573152*b*f^2+82595526*c*f^2-579634866*d*f^2+294216011*e*f^2-341134180*f^3-13765921*b*d-82595525*b*e-302850258*c*e+653341413*d*e-451643645*e^2-872710507*b*f+108406441*c*f-677086331*d*f+60866252*e*f+225660393*f^2-523660367*b+434638771*c+877779979*d+581272856*e+439902255*f;e^2*f^2+2*d*f^3-1002159031*e*f^3-429496726*f^4-131831635*e^3-20281790*e^2*f-286331153*b*f^2-881661342*c*f^2-1035564337*d*f^2+283945059*e*f^2+219520549*f^3-790989810*b*e+697335662*c*e-544466641*d*e-223457604*e^2-287822461*b*f+342563410*c*f-1312351*d*f+253880289*e*f-294483637*f^2+356223792*b+6084537*c+8112716*d-706363047*e+10140895*f;c*e*f^2-858993458*b*f^3-1059425265*c*f^3-334053011*d*f^3-209976178*e*f^3-381774870*f^4-40563580*e^3+486762960*b*d*f+885956309*b*e*f-535598329*c*e*f+978925926*e^2*f-771980603*b*f^2-313771222*c*f^2-783132646*d*f^2+904388524*e*f^2-52777364*f^3-79098981*b*d+568446875*b*e+600897739*c*e+958209642*d*e+730951416*e^2+433490023*b*f+831573995*c*f+336888954*d*f+602957540*e*f-934685829*f^2+657503184*b-455231698*c-607651657*d+652756656*e-861480566*f;b*e*f^2+629928536*b*f^3-996432413*c*f^3-601295423*d*f^3-360777255*e*f^3-973525922*f^4+763152059*e^3-821770409*b*d*f-1071546618*b*e*f+110905600*c*e*f+1045805052*e^2*f+603013408*b*f^2-796000605*c*f^2-593603448*d*f^2-953871291*e*f^2-199954023*f^3+417582172*b*d-474927939*b*e-755039343*c*e-301795669*d*e+371470952*e^2+1043317256*b*f+557651571*c*f-479836320*d*f+411380129*e*f+472258912*f^2+45887160*b-338208712*c-210007889*d-1051633225*e-735437459*f;b*d*f^2-400863613*b*f^3-469583090*c*f^3+104988091*d*f^3+759731994*e*f^3-104988088*f^4+692165794*e^3-761640867*b*d*f-318400242*b*e*f-517050433*c*e*f+944759993*e^2*f+940820539*b*f^2-253641680*c*f^2-96059302*d*f^2-524313004*e*f^2-581757886*f^3+925295028*b*d+48787647*b*e+533967832*c*e-167856328*d*e-333981417*e^2+807223831*b*f-917222182*c*f-757169154*d*f+556256200*e*f+997504845*f^2-80307201*b-657933278*c+546335795*d-614302223*e+849536637*f;e^3*f-2*c*f^3-143165585*d*f^3-961254595*e*f^3-40904460*f^4-882946161*e^3-286331153*b*e*f+105669830*c*e*f-622212329*e^2*f+683786063*b*f^2+281060773*c*f^2-440914412*d*f^2-102653039*e*f^2-1046400194*f^3-1071696601*b*d+275895274*b*e-16689540*c*e+450234172*d*e+943858821*e^2-1015196941*b*f+386506065*c*f+747745564*d*f+742035620*e*f-199953084*f^2-107051426*b-255844258*c-933899338*d+656900370*e-292785892*f;e^4+429496731*b*f^3+171798702*c*f^3+286331170*d*f^3-612937444*e*f^3+685936182*f^4-416068654*e^3-601295421*b*d*f+981565218*b*e*f-838821190*c*e*f-698624724*e^2*f+643278555*b*f^2+864160971*c*f^2+664467163*d*f^2+172831731*e*f^2+733544299*f^3-755279902*b*d+192082297*b*e-627694726*c*e+157076729*d*e-102859048*e^2-733296274*b*f+622805189*c*f+912513635*d*f+529287621*e*f+564098817*f^2-361927703*b+688330067*c+67409902*d+850898353*e-533552199*f;e*f^4+252645136*f^5+947419256*b*f^3+886115657*c*f^3+290236419*d*f^3+205104916*e*f^3-278805466*f^4+954019937*e^3+498788373*b*d*f-554464219*b*e*f+96941562*c*e*f-367160240*e^2*f-534896124*b*f^2+601416962*c*f^2-385441836*d*f^2-219706202*e*f^2+716101566*f^3+616632467*b*d-284650533*b*e-369234036*c*e+706958624*d*e-775069589*e^2-189297604*b*f+195502635*c*f+364382846*d*f-99879779*e*f+461490968*f^2+66944852*b-146675260*c+276997524*d+719806629*e+1072904935*f;d*f^4+884257972*f^5+159166435*b*f^3-902403012*c*f^3-797205486*d*f^3-945174072*e*f^3+68926987*f^4-653411255*e^3-923703226*b*d*f-305431882*b*e*f+84666522*c*e*f-868522612*e^2*f+413736003*b*f^2+110534517*c*f^2+565583929*d*f^2-1030719687*e*f^2-384884174*f^3-664793627*b*d-406292831*b*e+788080171*c*e+355241049*d*e-1015920556*e^2-246345676*b*f-777489357*c*f-1035969328*d*f+118538415*e*f-561699597*f^2-494584382*b+234346684*c+982683665*d-628852099*e-950005836*f;c*f^4+738501164*f^5-192822222*b*f^3+993616835*c*f^3-1012964177*d*f^3+362129046*e*f^3-989413010*f^4-939308029*e^3+136298011*b*d*f-252125755*b*e*f+164601977*c*e*f+491162096*e^2*f-617388794*b*f^2+834915266*c*f^2-1051449731*d*f^2+437787697*e*f^2-579215893*f^3+147455731*b*d-937306614*b*e-1035509277*c*e+218552372*d*e-438647056*e^2-964430329*b*f-989443310*c*f-644609011*d*f+1029292736*e*f-53461093*f^2-574658246*b+704303522*c+683490011*d-154995840*e-553098281*f;b*f^4+680198440*f^5+1019852832*b*f^3+41161888*c*f^3+29951299*d*f^3+28069387*e*f^3-583687448*f^4+306385418*e^3-998488431*b*d*f-791891450*b*e*f-762835931*c*e*f-230412530*e^2*f-478346569*b*f^2-696944187*c*f^2+937078226*d*f^2-590250880*e*f^2-792788599*f^3-697461502*b*d+670596095*b*e+780065714*c*e-815831693*d*e-415007247*e^2+153485152*b*f-370997056*c*f-53016741*d*f-549982563*e*f+396868433*f^2+481703167*b+575480825*c-1011078158*d+674331542*e+154603693*f;f^6+704160819*f^5+601583400*b*f^3+574374625*c*f^3+591668301*d*f^3+736878335*e*f^3+572908357*f^4-949404272*e^3-608213481*b*d*f+1034543002*b*e*f-589645133*c*e*f+373006391*e^2*f+881780283*b*f^2+728886540*c*f^2-1007641594*d*f^2+18354764*e*f^2+897539379*f^3-24397401*b*d+579254678*b*e+785865273*c*e+188263620*d*e+839457182*e^2-689264845*b*f+250268623*c*f+438595126*d*f-236939807*e*f+314990997*f^2+390932079*b-907326779*c-3963480*d+28682606*e-464407681*f
+dim 0
+mult 32
+vdim 32
+end
+case cyclic-3 2147483647 lex
+tool singular
+char 2147483647
+vars a,b,c
+order lex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis c^3-1;b^2+b*c+c^2;a+b+c
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-3 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c
+order grevlex
+gens a+b+c;a*b+b*c+c*a;a*b*c-1
+basis a+b+c;b^2+b*c+c^2;c^3-1
+dim 0
+mult 6
+vdim 6
+end
+case cyclic-4 2147483647 lex
+tool singular
+char 2147483647
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis c^2*d^6-c^2*d^2-d^4+1;c^3*d^2+c^2*d^3-c-d;b*d^4-b+d^5-d;b*c-b*d+c^2*d^4+c*d-2*d^2;b^2+2*b*d+d^2;a+b+c+d
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-4 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c^2+c^2*d-b*d^2-d^3;b*c*d^2+c^2*d^2-b*d^3+c*d^3-d^4-1;b*d^4+d^5-b-d;c^3*d^2+c^2*d^3-c-d;c^2*d^4+b*c-b*d+c*d-2*d^2
+dim 1
+mult 4
+vdim -1
+end
+case cyclic-5 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d,e
+order grevlex
+gens a+b+c+d+e;a*b+b*c+c*d+d*e+e*a;a*b*c+b*c*d+c*d*e+d*e*a+e*a*b;a*b*c*d+b*c*d*e+c*d*e*a+d*e*a*b+e*a*b*c;a*b*c*d*e-1
+basis a+b+c+d+e;b^2+b*d-c*d+2*b*e+c*e+e^2;c^3+b*c*d-2*b*d^2-c*d^2-d^3+3*c^2*e-2*b*d*e-2*c*d*e-3*d^2*e+3*b*e^2+3*c*e^2-2*d*e^2+2*e^3;b*c^2-b*c*d+c^2*d-c^2*e+b*d*e+c*d*e+d^2*e-b*e^2-2*c*e^2+d*e^2-e^3;d^4+14*b*c*d*e+6*c^2*d*e-27*b*d^2*e+2*c*d^2*e-15*d^3*e-b*c*e^2+7*c^2*e^2-10*b*d*e^2-9*c*d*e^2-33*d^2*e^2+24*b*e^3+33*c*e^3-14*d*e^3+22*e^4;c*d^3-2*b*c*d*e-c^2*d*e+5*b*d^2*e+4*d^3*e-b*c*e^2-2*c^2*e^2+2*b*d*e^2+7*d^2*e^2-4*b*e^3-7*c*e^3+2*d*e^3-4*e^4;b*d^3-5*b*c*d*e-2*c^2*d*e+10*b*d^2*e+c*d^2*e+6*d^3*e-3*c^2*e^2+2*b*d*e^2+2*c*d*e^2+13*d^2*e^2-8*b*e^3-13*c*e^3+4*d*e^3-8*e^4;c^2*d^2+b*c*d*e-2*b*d^2*e+2*c*d^2*e-d^3*e-2*b*d*e^2-2*c*d*e^2-2*d^2*e^2+3*b*e^3+2*c*e^3-2*d*e^3+2*e^4;b*c*d^2+b*c*d*e+c^2*d*e-b*d^2*e+c*d^2*e-d^3*e-b*c*e^2-b*d*e^2-2*d^2*e^2+b*e^3+c*e^3-d*e^3+e^4;b*c*d*e^2-1073741823*c^2*d*e^2+c*d^2*e^2+1073741823*b*c*e^3-b*d*e^3+1073741823*c*d*e^3+1073741823*d^2*e^3-1073741823*b*e^4-1073741823*c*e^4-d*e^4-1073741823*e^5+1073741823;b*e^5-c*e^5-b+c;c*d^2*e^3+715827883*d^3*e^3+715827881*b*c*e^4+715827881*c^2*e^4-715827882*b*d*e^4-715827884*c*d*e^4+2*d^2*e^4-143165578*c*e^5-858993459*d*e^5+1002159035*e^6+b+143165576*c+858993459*d+429496731*e;b*d^2*e^3-715827882*d^3*e^3-715827882*b*c*e^4-715827882*c^2*e^4+715827882*b*d*e^4+715827883*c*d*e^4-715827883*c*e^5+715827882*e^6-b+715827883*c-e;c*d*e^5-1073741823*d^2*e^5+4*c*e^6-1073741823*d*e^6-1073741822*e^7-c*d+1073741823*d^2-4*c*e+1073741823*d*e+1073741822*e^2;c^2*e^5+3*c*e^6+e^7-c^2-3*c*e-e^2;d^3*e^4+858993461*d^2*e^5-858993457*c*e^6-429496729*d*e^6+429496730*e^7-2*b*c-2*c^2+2*b*d-c*d-858993458*d^2+858993454*c*e+429496729*d*e-429496728*e^2;e^8+42*b*c*d+21*c^2*d-165*b*d^2+42*c*d^2-55*d^3-76*b*c*e-55*c^2*e+13*b*d*e-131*c*d*e-21*d^2*e+186*b*e^2+21*c*e^2-42*d*e^2+219*e^3;d*e^7-110*b*c*d-55*c^2*d+52*b*d^2+60*c*d^2+39*d^3+29*b*c*e-26*c^2*e-34*b*d*e-102*c*d*e+120*d^2*e+63*b*e^2-120*c*e^2+109*d*e^2-26*e^3;c*e^7-16*b*c*d-8*c^2*d+63*b*d^2-16*c*d^2+21*d^3+29*b*c*e+21*c^2*e-5*b*d*e+50*c*d*e+8*d^2*e-71*b*e^2-9*c*e^2+16*d*e^2-84*e^3;d^2*e^6+28*b*c*d+14*c^2*d-21*b*d^2-12*c*d^2-12*d^3-11*b*c*e+3*c^2*e+9*b*d*e+17*c*d*e-30*d^2*e-5*b*e^2+29*c*e^2-28*d*e^2+18*e^3
+dim 0
+mult 70
+vdim 70
+end
+case eco-4 2147483647 lex
+tool singular
+char 2147483647
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^4+8*d^3-2*d^2+72*d+81;c+636291451*d^3+795364314*d^2+874900745*d+715827885;b-129246701*d^3+487160642*d^2-188899024*d-805306368;a-507044750*d^3+864958691*d^2-686001721*d+89478484
+dim 0
+mult 4
+vdim 4
+end
+case eco-4 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+b+c+1;d^2+24*b+15*c+11*d+31;c*d-3;b*d-3*b-3*c-5;c^2-715827885*b+c+715827882*d-715827886;b*c+715827884*b+715827883*c-715827882*d+715827886;b^2+2*b-715827881*c+1
+dim 0
+mult 4
+vdim 4
+end
+case eco-5 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis a+b+c+d+1;d*e-4;c*e-4*b-4*c-4*d-7;c*d+780903145*d^2-780903144*b*e+1024935377*e^2+585677358*b+146419338*c-439258018*d+146419340*e+536870911;b*d-780903144*d^2+780903144*b*e-1024935377*e^2-585677358*b-146419339*c-97612892*d-146419340*e-536870911;c^2+585677359*d^2-48806447*b*e+97612893*e^2-634483806*b+244032233*c+341645129*d-292838680*e+536870912;b*c-d^2-536870912*b*e-536870911*b-536870909*c+1073741821*d+536870913;b^2-585677358*d^2+585677359*b*e-97612893*e^2-976128929*b+292838678*c+195225787*d+292838680*e+1073741823;e^3-195225693*d^2+195225793*b*e-390451559*e^2+390451814*b-976128885*c+780903568*d-976128994*e-151;b*e^2-390451578*d^2+390451571*b*e-780903144*e^2+780903112*b+195225777*c-585677395*d+195225788*e-13;d^3+439258022*d^2-305040290*b*e-195225786*e^2-207427398*b-353846738*c-683290256*d+48806448*e-671088644
+dim 0
+mult 8
+vdim 8
+end
+case eco-5 2147483647 blocks:2,3
+tool singular
+char 2147483647
+vars a,b,c,d,e
+order blocks:2,3
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis d*e-4;c^2+671088641*c*d-939524094*d^2-838860800*c*e-33554432*e^2-234881024*c-369098746*d-637534208*e+2;e^3-19*c*d+81*d^2-536870850*c*e-536870899*e^2+536870740*c+536871075*d+536870840*e-569;c*e^2+11*c*d+7*d^2+536870907*c*e+536870912*e^2-536870926*c-536870901*d-536870914*e-19;d^3-234881026*c*d-100663294*d^2+159383552*c*e+92274688*e^2+645922818*c-998244358*d-931135487*e-536870915;c*d^2+100663296*c*d-570425344*d^2+679477248*c*e-58720256*e^2-411041795*c+830472194*d-578813952*e+536870913;b-536870912*c*e+c+d-536870910;a+536870912*c*e+536870911
+dim 0
+mult 8
+vdim 8
+end
+case noon-3 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis a^2*c+b^2*c+644245093*c+1;a*b^2+a*c^2+644245093*a+1;a^2*b+b*c^2+644245093*b+1;b^2*c^2+751619277*a^2-751619277*b^2-751619277*c^2+1073741823*a-1073741823*b-1073741823*c;b^3*c-b*c^3+b-c;b^4-c^4-195225787*b^3+195225787*b^2*c-390451574*a*c^2-195225787*b*c^2+195225787*c^3+644245093*b^2-644245093*c^2+a+b-c-195225787;a^4-c^4-195225787*a^3-195225787*b^2*c-195225787*a*c^2-390451574*b*c^2+195225787*c^3+644245093*a^2-644245093*c^2+a+b-390451574;c^5+390451574*a*c^3+390451574*b*c^3-195225787*c^4-107374184*c^3-1073741823*a^2-1073741823*b^2+1073741822*a*c+1073741822*b*c+c^2+976128930*a+976128930*b+26355484*c-751619277;b*c^4-751619277*b^3+644245093*b*c^2+1073741823*a*b-1073741823*b^2+1073741823*b*c+c^2+612032840*b-751619277;a*c^4-751619277*a^3+644245093*a*c^2-1073741823*a^2+1073741823*a*b+1073741823*a*c+c^2+612032840*a-751619277;a*b*c^3-751619277*a*b*c+1073741823*a*b-1073741823*a*c-1073741823*b*c
+dim 0
+mult 21
+vdim 21
+end
+case noon-4 2147483647 grevlex
+tool singular
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens 10*a*(b^2+c^2+d^2)-11*a+10;10*b*(a^2+c^2+d^2)-11*b+10;10*c*(a^2+b^2+d^2)-11*c+10;10*d*(a^2+b^2+c^2)-11*d+10
+basis a^2*d+b^2*d+c^2*d+644245093*d+1;a^2*c+b^2*c+c*d^2+644245093*c+1;a*b^2+a*c^2+a*d^2+644245093*a+1;a^2*b+b*c^2+b*d^2+644245093*b+1;c^3*d-c*d^3+c-d;b^3*d-b*d^3+b-d;b^2*c^2+b^2*d^2+c^2*d^2+751619277*a^2-751619277*b^2-751619277*c^2-751619277*d^2+1073741823*a-1073741823*b-1073741823*c-1073741823*d;b^3*c-b*c^3+b-c;a*b*c^2*d+2*a*b*d^3+644245093*a*b*d-a*b+a*d+b*d;b*c^4+b*c^2*d^2+b*d^4-751619277*b^3+644245093*b*c^2+644245093*b*d^2+1073741823*a*b-1073741823*b^2+1073741823*b*c+c^2+1073741823*b*d+d^2+612032840*b-751619277;a*c^4+a*c^2*d^2+a*d^4-751619277*a^3+644245093*a*c^2+644245093*a*d^2-1073741823*a^2+1073741823*a*b+1073741823*a*c+c^2+1073741823*a*d+d^2+612032840*a-751619277;a*b*c^3-1073741823*a*b*c*d^2-751619277*a*b*c+1073741823*a*b-1073741823*a*c-1073741823*b*c;c^2*d^4+250539759*a^4+250539759*b^4-501079518*c^4+644245093*c^2*d^2-501079518*d^4+357913941*a^3+357913941*b^3+1073741823*a*c^2+1073741823*b*c^2-715827882*c^3+1073741823*c^2*d+1073741823*a*d^2+1073741823*b*d^2-1073741823*c*d^2-715827882*d^3-919838829*a^2-919838829*b^2-307805989*c^2-307805989*d^2+501079518*a+501079518*b-250539759*c-250539759*d-715827883;b^2*d^4+250539759*a^4-501079518*b^4+250539759*c^4+644245093*b^2*d^2-501079518*d^4+357913941*a^3-715827882*b^3+1073741823*b^2*c-1073741823*a*c^2+357913941*c^3+1073741823*b^2*d-1073741823*b*d^2+1073741823*c*d^2-715827882*d^3-919838829*a^2-307805989*b^2-919838829*c^2-307805989*d^2-250539759*a-250539759*b+501079518*c-250539759*d+357913941;b*c^2*d^3-1073741823*b*d^5-751619277*b*c^2*d-53687092*b*d^3+1073741823*b*c^2-536870912*a*b*d+536870912*b^2*d+536870912*b*c*d-1073741823*c^2*d-536870912*b*d^2-1073741823*d^3+306016420*b*d-697932185*b-751619277*d;a*c^2*d^3-1073741823*a*d^5-751619277*a*c^2*d-53687092*a*d^3+1073741823*a*c^2-536870912*a*b*d-536870912*b^2*d+536870912*a*c*d+536870912*c^2*d-536870912*a*d^2-1073741823*d^3+306016420*a*d-697932185*a+697932185*d-536870912;b^2*c*d^3-1073741823*c*d^5-751619277*b^2*c*d-53687092*c*d^3+1073741823*b^2*c-1073741823*b^2*d-536870912*a*c*d+536870912*b*c*d+536870912*c^2*d-536870912*c*d^2-1073741823*d^3+306016420*c*d-697932185*c-751619277*d;a*b*c*d^3-501079518*a*b*c*d-715827883*a*b*c-715827882*a*b*d-715827882*a*c*d-715827882*b*c*d;c^6-d^6-195225787*c^5-390451574*a*c^2*d^2-390451574*b*c^2*d^2+390451574*c^2*d^3-780903148*a*d^4-780903148*b*d^4-390451574*c*d^4+195225787*d^5-107374184*c^4+107374184*d^4+a^3+b^3-1073741823*a*c^2-1073741823*b*c^2+c^3+1073741822*c^2*d-1073741820*a*d^2-1073741820*b*d^2-1073741822*c*d^2-d^3-195225787*a^2+390451574*a*b-195225787*b^2-976128930*a*c-976128930*b*c-949773451*c^2-780903143*a*d-780903143*b*d+390451574*c*d-1002484419*d^2+644245093*a+644245093*b+2;b^6-d^6-195225787*b^5-390451574*b^2*c*d^2+390451574*a*c^2*d^2+390451574*b^2*d^3-390451574*a*d^4-390451574*b*d^4-780903148*c*d^4+195225787*d^5-107374184*b^4+107374184*d^4+a^3+b^3-1073741823*b^2*c+1073741823*a*c^2+c^3+1073741822*b^2*d+a*d^2-1073741822*b*d^2-1073741820*c*d^2-d^3-195225787*a^2-976128930*a*b-949773451*b^2+390451574*a*c-976128930*b*c-195225787*c^2-780903143*a*d+390451574*b*d-780903143*c*d-612032845*d^2-751619277*a+644245093*c-1073741822;a^6-d^6-195225787*a^5+390451574*b^2*c*d^2+390451574*b*c^2*d^2-390451574*b^2*d^3-390451574*c^2*d^3-390451574*a*d^4-390451574*b*d^4-390451574*c*d^4+195225787*d^5-107374184*a^4+107374184*d^4+a^3+b^3+1073741823*b^2*c+1073741823*b*c^2+c^3-1073741822*b^2*d-1073741822*c^2*d-1073741822*a*d^2+b*d^2+c*d^2+d^3-949773451*a^2-976128930*a*b-195225787*b^2-976128930*a*c+390451574*b*c-195225787*c^2+390451574*a*d-780903143*b*d-780903143*c*d-612032845*d^2-751619277*b-751619277*c-107374184*d-1073741821;d^7+585677361*a*d^5+585677361*b*d^5+585677361*c*d^5-195225787*d^6-608453702*d^5-715827882*a^4-715827882*b^4-715827882*c^4-715827886*a*d^3-715827886*b*d^3-715827886*c*d^3+715827883*d^4+650752620*a^3+650752620*b^3+650752620*c^3-195225787*a*b*d-195225787*a*c*d-195225787*b*c*d-390451574*a*d^2-390451574*b*d^2-390451574*c*d^2+117786232*d^3-751619277*a^2-751619277*b^2-751619277*c^2-644245093*a*d-644245093*b*d-644245093*c*d+501079518*d^2-715827881*a-715827881*b-715827881*c-582325987*d+204010945;c*d^6-501079518*c^5-107374184*c*d^4-715827883*a*c^3-715827883*b*c^3-715827882*c^4+1073741823*a*c*d^2+1073741823*b*c*d^2-1073741823*c^2*d^2+357913940*c*d^3+d^4+612032840*c^3+612032840*c*d^2-250539759*a^2-250539759*b^2+751619277*a*c+751619277*b*c-501079518*c^2-644245093*c*d+393705334*d^2-357913941*a-357913941*b-582325983*c+1073741823*d+919838829;b*d^6-501079518*b^5-107374184*b*d^4-715827882*b^4+715827883*a*b*c^2-715827883*b*c^3-357913941*a*b*d^2-1073741823*b^2*d^2+1073741823*b*c*d^2+357913940*b*d^3+d^4+612032840*b^3+612032840*b*d^2-250539759*a^2-250539759*a*b-501079518*b^2+751619277*b*c-250539759*c^2-644245093*b*d+393705334*d^2-357913941*a+849329783*b+1073741823*c+1073741823*d+919838829;a*d^6-501079518*a^5-107374184*a*d^4-715827882*a^4+715827883*a*b*c^2-715827883*a*c^3-357913941*a*b*d^2+1073741823*b^2*d^2+1073741823*a*c*d^2+1073741823*c^2*d^2+357913940*a*d^3+d^4+612032840*a^3+612032840*a*d^2-501079518*a^2-250539759*a*b-250539759*b^2+751619277*a*c-250539759*c^2-644245093*a*d-1002159036*d^2+849329783*a-357913941*b+1073741823*c-d+919838829;b*c*d^5+894784852*b*c*d^3+715827882*b*c^3+357913941*a*b*c*d-357913941*b^2*c*d-357913941*b*c^2*d-357913942*b*c*d^2+715827883*b*d^3+715827883*c*d^3+919838829*b*c*d+751619277*b*c-501079518*b*d-501079518*c*d+715827882*c-715827882*d;a*c*d^5+894784852*a*c*d^3+715827882*a*c^3+357913941*a*b*c*d+357913941*b^2*c*d-357913941*a*c^2*d-357913942*a*c*d^2+715827883*a*d^3-1073741823*c*d^3+919838829*a*c*d+751619277*a*c-501079518*a*d-250539759*c*d+715827882*c-357913941*d;a*b*d^5+894784852*a*b*d^3-715827882*a*b*c^2+357913941*a*b*c*d+357913941*a*c^2*d+357913941*b*c^2*d+1073741823*a*b*d^2-1073741823*a*d^3-1073741823*b*d^3+919838829*a*b*d+250539759*a*b-250539759*a*d-250539759*b*d
+dim 0
+mult 73
+vdim 73
+end
+case twisted-cubic 2147483647 lex
+tool singular
+char 2147483647
+vars x,y,z
+order lex
+gens y-x^2;z-x^3
+basis y^3-z^2;x*z-y^2;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case twisted-cubic 2147483647 grevlex
+tool singular
+char 2147483647
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+basis y^2-x*z;x*y-z;x^2-y
+dim 1
+mult 3
+vdim -1
+end
+case line-and-points 2147483647 lex
+tool singular
+char 2147483647
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y*z;y^2-2*y;x+1073741823*y
+dim 1
+mult 1
+vdim -1
+end
+case line-and-points 2147483647 grevlex
+tool singular
+char 2147483647
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis x+1073741823*y;y*z;y^2-2*y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 2147483647 lex
+tool singular
+char 2147483647
+vars x,y
+order lex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y-2*x+y^2-2*y;x^2+x-y^2+y
+dim 1
+mult 1
+vdim -1
+end
+case common-factor 2147483647 grevlex
+tool singular
+char 2147483647
+vars x,y
+order grevlex
+gens (x+y)*(x-1);(x+y)*(y-2)
+basis x*y+y^2-2*x-2*y;x^2-y^2+x+y
+dim 1
+mult 1
+vdim -1
+end
+case whole-ring-no-zero 2147483647 lex
+tool singular
+char 2147483647
+vars x,y,z
+order lex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case whole-ring-no-zero 2147483647 grevlex
+tool singular
+char 2147483647
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+basis 1
+dim -1
+mult 0
+vdim 0
+end
+case clo-3-1 2147483647 lex
+tool singular
+char 2147483647
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^6-4*z^4+4*z^3-z^2;y*z^2-1073741823*z^4+1073741823*z^2;y^2-y-z^2+z;x+y+z^2-1
+dim 0
+mult 8
+vdim 8
+end
+case clo-3-1 2147483647 grevlex
+tool singular
+char 2147483647
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis z^2+x+y-1;y^2+x+z-1;x^2+y+z-1
+dim 0
+mult 8
+vdim 8
+end
+case katsura-3 32003 grevlex
+tool msolve
+char 32003
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 1*a^1+2*b^1+2*c^1+2*d^1+32002;1*c^2+2*b^1*d^1+18292*c^1*d^1+27435*d^2+27431*b^1+13715*c^1+22858*d^1;1*b^1*c^1+32001*b^1*d^1+22856*c^1*d^1+18284*d^2+2286*b^1+9144*c^1+4573*d^1;1*b^2+2*b^1*d^1+4573*c^1*d^1+22861*d^2+22859*b^1+27431*c^1+13715*d^1;1*c^1*d^2+3557*d^3+30225*b^1*d^1+28842*c^1*d^1+5926*d^2+21928*b^1+25879*c^1+11853*d^1;1*b^1*d^2+21335*d^3+28447*b^1*d^1+21928*c^1*d^1+3556*d^2+31114*b^1+20150*c^1;1*d^4+12535*d^3+7471*b^1*d^1+6188*c^1*d^1+10117*d^2+10521*b^1+11393*c^1+11829*d^1
+end
+case katsura-4 32003 grevlex
+tool msolve
+char 32003
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis 1*a^1+2*b^1+2*c^1+2*d^1+2*e^1+32002;1*c^1*d^1+3557*d^2+1*b^1*e^1+7114*c^1*e^1+21339*d^1*e^1+21338*e^2+30225*b^1+24891*c^1+16001*d^1+3555*e^1;1*c^2+2*b^1*d^1+24890*d^2+31999*b^1*e^1+17773*c^1*e^1+21326*d^1*e^1+21327*e^2+3556*b^1+14224*c^1+1*d^1+24894*e^1;1*b^1*c^1+32001*b^1*d^1+7112*d^2+3*b^1*e^1+14228*c^1*e^1+10673*d^1*e^1+10673*e^2+28447*b^1+17779*c^1+16001*d^1+7110*e^1;1*b^2+2*b^1*d^1+14224*d^2+28446*c^1*e^1+21334*d^1*e^1+21334*e^2+24891*b^1+3556*c^1+14224*e^1;1*d^2*e^1+2*c^1*e^2+29098*d^1*e^2+11641*e^3+20608*d^2+8728*b^1*e^1+12122*c^1*e^1+10182*d^1*e^1+7272*e^2+18426*b^1+16244*c^1+25457*d^1+14062*e^1;1*b^1*d^1*e^1+5818*b^1*e^2+10182*c^1*e^2+19783*d^1*e^2+18619*e^3+7637*b^1*d^1+25659*d^2+15856*b^1*e^1+3459*c^1*e^1+20996*d^1*e^1+24342*e^2+30120*b^1+7233*c^1+28932*e^1;1*d^3+32001*b^1*e^2+5810*c^1*e^2+1735*d^1*e^2+8136*e^3+8728*b^1*d^1+26561*d^2+2619*b^1*e^1+14139*c^1*e^1+14193*d^1*e^1+12159*e^2+10673*b^1+11368*c^1+26669*d^1+27046*e^1;1*b^1*d^2+26185*b^1*e^2+29095*c^1*e^2+13385*d^1*e^2+5239*e^3+15274*b^1*d^1+8755*d^2+4073*b^1*e^1+3254*c^1*e^1+1907*d^1*e^1+8598*e^2+17273*b^1+7462*c^1+16244*d^1+24999*e^1;1*d^1*e^3+22157*e^4+20925*b^1*e^2+31561*c^1*e^2+13746*d^1*e^2+26221*e^3+25170*b^1*d^1+4173*d^2+25363*b^1*e^1+14578*c^1*e^1+28984*d^1*e^1+5717*e^2+14392*b^1+806*c^1+1601*d^1+13325*e^1;1*c^1*e^3+7385*e^4+5856*b^1*e^2+31094*c^1*e^2+826*d^1*e^2+13965*e^3+15888*b^1*d^1+6928*d^2+7335*b^1*e^1+20052*c^1*e^1+2959*d^1*e^1+20310*e^2+6961*b^1+6992*c^1+22744*d^1+28149*e^1;1*b^1*e^3+28721*e^4+17742*b^1*e^2+24371*c^1*e^2+31132*d^1*e^2+9576*e^3+2161*b^1*d^1+8672*d^2+1810*b^1*e^1+10636*c^1*e^1+15745*d^1*e^1+20397*e^2+9336*b^1+15739*c^1+18812*d^1+10038*e^1;1*e^5+609*e^4+10742*b^1*e^2+8092*c^1*e^2+1894*d^1*e^2+21447*e^3+31759*b^1*d^1+5920*d^2+30606*b^1*e^1+7087*c^1*e^1+4645*d^1*e^1+17103*e^2+8244*b^1+8527*c^1+27847*d^1+2166*e^1
+end
+case cyclic-4 32003 grevlex
+tool msolve
+char 32003
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis 1*a^1+1*b^1+1*c^1+1*d^1;1*b^2+2*b^1*d^1+1*d^2;1*b^1*c^2+1*c^2*d^1+32002*b^1*d^2+32002*d^3;1*b^1*c^1*d^2+1*c^2*d^2+32002*b^1*d^3+1*c^1*d^3+32002*d^4+32002;1*b^1*d^4+1*d^5+32002*b^1+32002*d^1;1*c^3*d^2+1*c^2*d^3+32002*c^1+32002*d^1;1*c^2*d^4+1*b^1*c^1+32002*b^1*d^1+1*c^1*d^1+32001*d^2
+end
+case eco-5 32003 grevlex
+tool msolve
+char 32003
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis 1*a^1+1*b^1+1*c^1+1*d^1+1;1*d^1*e^1+31999;1*c^1*e^1+31999*b^1+31999*c^1+31999*d^1+31996;1*c^1*d^1+2910*d^2+29094*b^1*e^1+29821*e^2+26184*b^1+22546*c^1+28367*d^1+22548*e^1+8000;1*b^1*d^1+29094*d^2+2909*b^1*e^1+2182*e^2+5819*b^1+9456*c^1+27640*d^1+9455*e^1+24003;1*c^2+26185*d^2+13819*b^1*e^1+4364*e^2+19637*b^1+26912*c^1+31279*d^1+18910*e^1+8001;1*b^1*c^1+32002*d^2+24002*b^1*e^1+24003*b^1+24005*c^1+15999*d^1+8002;1*b^2+5819*d^2+26185*b^1*e^1+27639*e^2+20367*b^1+13091*c^1+8729*d^1+13093*e^1+16001;1*e^3+23368*d^2+8735*b^1*e^1+14560*e^2+17698*b^1+20411*c^1+3333*d^1+20302*e^1+31852;1*b^1*e^2+14541*d^2+17455*b^1*e^1+29094*e^2+2877*b^1+8719*c^1+5782*d^1+8730*e^1+31990;1*d^3+3640*d^2+6365*b^1*e^1+23275*e^2+10728*b^1+20183*c^1+1450*d^1+18185*e^1+13997
+end
+case clo-3-1 32003 grevlex
+tool msolve
+char 32003
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis 1*z^2+1*x^1+1*y^1+32002;1*y^2+1*x^1+1*z^1+32002;1*x^2+1*y^1+1*z^1+32002
+end
+case katsura-3 65521 grevlex
+tool msolve
+char 65521
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 1*a^1+2*b^1+2*c^1+2*d^1+65520;1*c^2+2*b^1*d^1+28085*c^1*d^1+9364*d^2+9360*b^1+37440*c^1+18719*d^1;1*b^1*c^1+65519*b^1*d^1+18717*c^1*d^1+28077*d^2+60841*b^1+46801*c^1+56162*d^1;1*b^2+2*b^1*d^1+56162*c^1*d^1+18722*d^2+18720*b^1+9360*c^1+37440*d^1;1*c^1*d^2+58242*d^3+3640*b^1*d^1+6471*c^1*d^1+53387*d^2+20627*b^1+12538*c^1+41254*d^1;1*b^1*d^2+21840*d^3+7280*b^1*d^1+20627*c^1*d^1+58241*d^2+1820*b^1+24267*c^1;1*d^4+21987*d^3+44269*b^1*d^1+19761*c^1*d^1+18997*d^2+36039*b^1+36901*c^1+37332*d^1
+end
+case katsura-4 65521 grevlex
+tool msolve
+char 65521
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis 1*a^1+2*b^1+2*c^1+2*d^1+2*e^1+65520;1*c^1*d^1+58242*d^2+1*b^1*e^1+50963*c^1*e^1+21844*d^1*e^1+21843*e^2+3640*b^1+14560*c^1+32760*d^1+58240*e^1;1*c^2+2*b^1*d^1+14559*d^2+65517*b^1*e^1+29114*c^1*e^1+21831*d^1*e^1+21832*e^2+58241*b^1+36401*c^1+1*d^1+14563*e^1;1*b^1*c^1+65519*b^1*d^1+50961*d^2+3*b^1*e^1+36405*c^1*e^1+43686*d^1*e^1+43686*e^2+7280*b^1+29120*c^1+32760*d^1+50959*e^1;1*b^2+2*b^1*d^1+36401*d^2+7279*c^1*e^1+21839*d^1*e^1+21839*e^2+14560*b^1+58241*c^1+36401*e^1;1*d^2*e^1+2*c^1*e^2+47656*d^1*e^2+5960*e^3+17373*d^2+53608*b^1*e^1+52615*c^1*e^1+62542*d^1*e^1+44672*e^2+3971*b^1+56090*c^1+25315*d^1+42688*e^1;1*b^1*d^1*e^1+35738*b^1*e^2+62542*c^1*e^2+55990*d^1*e^2+48842*e^3+46907*b^1*d^1+33836*d^2+31867*b^1*e^1+35805*c^1*e^1+41596*d^1*e^1+62146*e^2+17555*b^1+29865*c^1+53939*e^1;1*d^3+65519*b^1*e^2+35730*c^1*e^2+10711*d^1*e^2+50024*e^3+53608*b^1*d^1+58792*d^2+16083*b^1*e^1+9179*c^1*e^1+50764*d^1*e^1+38258*e^2+41287*b^1+60116*c^1+10920*d^1+39930*e^1;1*b^1*d^2+29783*b^1*e^2+47653*c^1*e^2+16680*d^1*e^2+32167*e^3+28293*b^1*d^1+41640*d^2+25017*b^1*e^1+61241*c^1*e^1+4434*d^1*e^1+45533*e^2+57557*b^1+26418*c^1+56090*d^1+32209*e^1;1*d^1*e^3+60482*e^4+2520*b^1*e^2+19514*c^1*e^2+37906*d^1*e^2+43451*e^3+20968*b^1*d^1+42474*d^2+959*b^1*e^1+35217*c^1*e^1+42713*d^1*e^1+53852*e^2+2370*b^1+63536*c^1+37360*d^1+59916*e^1;1*c^1*e^3+20160*e^4+49408*b^1*e^2+55028*c^1*e^2+16446*d^1*e^2+20252*e^3+46602*b^1*d^1+63131*d^2+725*b^1*e^1+29141*c^1*e^1+30380*d^1*e^1+31496*e^2+10377*b^1+24424*c^1+49188*d^1+22905*e^1;1*b^1*e^3+42001*e^4+15451*b^1*e^2+15414*c^1*e^2+49703*d^1*e^2+49856*e^3+61132*b^1*d^1+3375*d^2+7111*b^1*e^1+29175*c^1*e^1+64111*d^1*e^1+63391*e^2+50818*b^1+41281*c^1+49678*d^1+25162*e^1;1*e^5+33257*e^4+15685*b^1*e^2+2681*c^1*e^2+38871*d^1*e^2+41401*e^3+8963*b^1*d^1+8833*d^2+21302*b^1*e^1+1710*c^1*e^1+11473*d^1*e^1+26979*e^2+53967*b^1+25106*c^1+15783*d^1+27238*e^1
+end
+case cyclic-4 65521 grevlex
+tool msolve
+char 65521
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis 1*a^1+1*b^1+1*c^1+1*d^1;1*b^2+2*b^1*d^1+1*d^2;1*b^1*c^2+1*c^2*d^1+65520*b^1*d^2+65520*d^3;1*b^1*c^1*d^2+1*c^2*d^2+65520*b^1*d^3+1*c^1*d^3+65520*d^4+65520;1*b^1*d^4+1*d^5+65520*b^1+65520*d^1;1*c^3*d^2+1*c^2*d^3+65520*c^1+65520*d^1;1*c^2*d^4+1*b^1*c^1+65520*b^1*d^1+1*c^1*d^1+65519*d^2
+end
+case eco-5 65521 grevlex
+tool msolve
+char 65521
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis 1*a^1+1*b^1+1*c^1+1*d^1+1;1*d^1*e^1+65517;1*c^1*e^1+65517*b^1+65517*c^1+65517*d^1+65514;1*c^1*d^1+17870*d^2+47652*b^1*e^1+52119*e^2+29782*b^1+7444*c^1+43185*d^1+7446*e^1+49140;1*b^1*d^1+47652*d^2+17869*b^1*e^1+13402*e^2+35739*b^1+58076*c^1+38718*d^1+58075*e^1+16381;1*c^2+29783*d^2+19358*b^1*e^1+26804*e^2+55096*b^1+34250*c^1+61057*d^1+50629*e^1+49141;1*b^1*c^1+65520*d^2+16380*b^1*e^1+16381*b^1+16383*c^1+32758*d^1+49142;1*b^2+35739*d^2+29783*b^1*e^1+38717*e^2+59566*b^1+14890*c^1+53609*d^1+14892*e^1+32760;1*e^3+12006*d^2+53615*b^1*e^1+23839*e^2+41937*b^1+59610*c^1+18293*d^1+59501*e^1+65370;1*b^1*e^2+23820*d^2+41694*b^1*e^1+47652*e^2+17837*b^1+53599*c^1+35702*d^1+53610*e^1+65508;1*d^3+22340*d^2+39090*b^1*e^1+11913*e^2+372*b^1+58447*c^1+8930*d^1+46164*e^1+20471
+end
+case clo-3-1 65521 grevlex
+tool msolve
+char 65521
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis 1*z^2+1*x^1+1*y^1+65520;1*y^2+1*x^1+1*z^1+65520;1*x^2+1*y^1+1*z^1+65520
+end
+case katsura-3 2147483647 grevlex
+tool msolve
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 1*a^1+2*b^1+2*c^1+2*d^1+2147483646;1*c^2+2*b^1*d^1+920350139*c^1*d^1+306783382*d^2+306783378*b^1+1227133512*c^1+613566755*d^1;1*b^1*c^1+2147483645*b^1*d^1+613566753*c^1*d^1+920350131*d^2+1994091958*b^1+1533916891*c^1+1840700270*d^1;1*b^2+2*b^1*d^1+1840700270*c^1*d^1+613566758*d^2+613566756*b^1+306783378*c^1+1227133512*d^1;1*c^1*d^2+1908874354*d^3+119304647*b^1*d^1+2120971503*c^1*d^1+318145725*d^2+1391887549*b^1+888156817*c^1+636291451*d^1;1*b^1*d^2+715827882*d^3+238609294*b^1*d^1+1391887549*c^1*d^1+1908874353*d^2+1133394147*b^1+1511192196*c^1;1*d^4+1349709138*d^3+1819697142*b^1*d^1+1238170675*c^1*d^1+1345692147*d^2+440061417*b^1+755127449*c^1+912660465*d^1
+end
+case katsura-4 2147483647 grevlex
+tool msolve
+char 2147483647
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis 1*a^1+2*b^1+2*c^1+2*d^1+2*e^1+2147483646;1*c^1*d^1+1908874354*d^2+1*b^1*e^1+1670265061*c^1*e^1+715827886*d^1*e^1+715827885*e^2+119304647*b^1+477218588*c^1+1073741823*d^1+1908874352*e^1;1*c^2+2*b^1*d^1+477218587*d^2+2147483643*b^1*e^1+954437170*c^1*e^1+715827873*d^1*e^1+715827874*e^2+1908874353*b^1+1193046471*c^1+1*d^1+477218591*e^1;1*b^1*c^1+2147483645*b^1*d^1+1670265059*d^2+3*b^1*e^1+1193046475*c^1*e^1+1431655770*d^1*e^1+1431655770*e^2+238609294*b^1+954437176*c^1+1073741823*d^1+1670265057*e^1;1*b^2+2*b^1*d^1+1193046471*d^2+238609293*c^1*e^1+715827881*d^1*e^1+715827881*e^2+477218588*b^1+1908874353*c^1+1193046471*e^1;1*d^2*e^1+2*c^1*e^2+1366580507*d^1*e^2+976128934*e^3+1057473008*d^2+195225786*b^1*e^1+748365513*c^1*e^1+1659419181*d^1*e^1+878516036*e^2+2082408385*b^1+959860115*c^1+927322484*d^1+1984795492*e^1;1*b^1*d^1*e^1+1561806288*b^1*e^2+1659419181*c^1*e^2+1015174087*d^1*e^2+702812829*e^3+1781435298*b^1*d^1+474507119*d^2+1571567578*b^1*e^1+1524930307*c^1*e^1+445765545*d^1*e^1+1880675073*e^2+956064058*b^1+539582381*c^1+10845877*e^1;1*d^3+2147483645*b^1*e^2+1561806280*c^1*e^2+468541876*d^1*e^2+39045147*e^3+195225786*b^1*d^1+1601574504*d^2+1776554654*b^1*e^1+1328981464*c^1*e^1+1780893006*d^1*e^1+160518984*e^2+617853460*b^1+864054868*c^1+357913941*d^1+1373811087*e^1;1*b^1*d^2+585677359*b^1*e^2+1366580504*c^1*e^2+1444670819*d^1*e^2+1405625662*e^3+1415386949*b^1*d^1+421181557*d^2+1093264402*b^1*e^1+237163177*c^1*e^1+1824276512*d^1*e^1+399128273*e^2+142442518*b^1+312722787*c^1+959860115*d^1+1381041672*e^1;1*d^1*e^3+1486719449*e^4+1404123923*b^1*e^2+2062770288*c^1*e^2+697152437*d^1*e^2+1889685493*e^3+147189461*b^1*d^1+1926089776*d^2+1359023686*b^1*e^1+696221874*c^1*e^1+1411777005*d^1*e^1+1800255141*e^2+763422992*b^1+673968573*c^1+2119759275*d^1+9786960*e^1;1*c^1*e^3+495573149*e^4+718330777*b^1*e^2+191808372*c^1*e^2+201598541*d^1*e^2+1600851446*e^3+1709994501*b^1*d^1+1988199090*d^2+942970389*b^1*e^1+997996814*c^1*e^1+341533351*d^1*e^1+926907474*e^2+1850780010*b^1+453769549*c^1+1768543786*d^1+131095349*e^1;1*b^1*e^3+1211401032*e^4+1797912688*b^1*e^2+293801331*c^1*e^2+998770501*d^1*e^2+633899796*e^3+2038864435*b^1*d^1+593130779*d^2+523422666*b^1*e^1+1805041303*c^1*e^1+1204927733*d^1*e^1+1822109476*e^2+2114088008*b^1+146834706*c^1+669564441*d^1+1186204512*e^1;1*e^5+1223452515*e^4+2028909393*b^1*e^2+992292930*c^1*e^2+445944535*d^1*e^2+2097507426*e^3+1162368431*b^1*d^1+1083666013*d^2+541424722*b^1*e^1+1193875374*c^1*e^1+1835358760*d^1*e^1+1682806009*e^2+557140820*b^1+1024714193*c^1+1477351143*d^1+2050518900*e^1
+end
+case cyclic-4 2147483647 grevlex
+tool msolve
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis 1*a^1+1*b^1+1*c^1+1*d^1;1*b^2+2*b^1*d^1+1*d^2;1*b^1*c^2+1*c^2*d^1+2147483646*b^1*d^2+2147483646*d^3;1*b^1*c^1*d^2+1*c^2*d^2+2147483646*b^1*d^3+1*c^1*d^3+2147483646*d^4+2147483646;1*b^1*d^4+1*d^5+2147483646*b^1+2147483646*d^1;1*c^3*d^2+1*c^2*d^3+2147483646*c^1+2147483646*d^1;1*c^2*d^4+1*b^1*c^1+2147483646*b^1*d^1+1*c^1*d^1+2147483645*d^2
+end
+case eco-5 2147483647 grevlex
+tool msolve
+char 2147483647
+vars a,b,c,d,e
+order grevlex
+gens (a+a*b+b*c+c*d)*e-1;(b+a*c+b*d)*e-2;(c+a*d)*e-3;(d)*e-4;a+b+c+d+1
+basis 1*a^1+1*b^1+1*c^1+1*d^1+1;1*d^1*e^1+2147483643;1*c^1*e^1+2147483643*b^1+2147483643*c^1+2147483643*d^1+2147483640;1*c^1*d^1+780903145*d^2+1366580503*b^1*e^1+1024935377*e^2+585677358*b^1+146419338*c^1+1708225629*d^1+146419340*e^1+536870911;1*b^1*d^1+1366580503*d^2+780903144*b^1*e^1+1122548270*e^2+1561806289*b^1+2001064308*c^1+2049870755*d^1+2001064307*e^1+1610612736;1*c^2+585677359*d^2+2098677200*b^1*e^1+97612893*e^2+1512999841*b^1+244032233*c^1+341645129*d^1+1854644967*e^1+536870912;1*b^1*c^1+2147483646*d^2+1610612735*b^1*e^1+1610612736*b^1+1610612738*c^1+1073741821*d^1+536870913;1*b^2+1561806289*d^2+585677359*b^1*e^1+2049870754*e^2+1171354718*b^1+292838678*c^1+195225787*d^1+292838680*e^1+1073741823;1*e^3+1952257954*d^2+195225793*b^1*e^1+1757032088*e^2+390451814*b^1+1171354762*c^1+780903568*d^1+1171354653*e^1+2147483496;1*b^1*e^2+1757032069*d^2+390451571*b^1*e^1+1366580503*e^2+780903112*b^1+195225777*c^1+1561806252*d^1+195225788*e^1+2147483634;1*d^3+439258022*d^2+1842443357*b^1*e^1+1952257861*e^2+1940056249*b^1+1793636909*c^1+1464193391*d^1+48806448*e^1+1476395003
+end
+case clo-3-1 2147483647 grevlex
+tool msolve
+char 2147483647
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis 1*z^2+1*x^1+1*y^1+2147483646;1*y^2+1*x^1+1*z^1+2147483646;1*x^2+1*y^1+1*z^1+2147483646
+end
+case cyclic-5 65521 grevlex
+tool msolve
+char 65521
+vars a,b,c,d,e
+order grevlex
+gens a+b+c+d+e;a*b+b*c+c*d+d*e+e*a;a*b*c+b*c*d+c*d*e+d*e*a+e*a*b;a*b*c*d+b*c*d*e+c*d*e*a+d*e*a*b+e*a*b*c;a*b*c*d*e-1
+basis 1*a^1+1*b^1+1*c^1+1*d^1+1*e^1;1*b^2+1*b^1*d^1+65520*c^1*d^1+2*b^1*e^1+1*c^1*e^1+1*e^2;1*c^3+1*b^1*c^1*d^1+65519*b^1*d^2+65520*c^1*d^2+65520*d^3+3*c^2*e^1+65519*b^1*d^1*e^1+65519*c^1*d^1*e^1+65518*d^2*e^1+3*b^1*e^2+3*c^1*e^2+65519*d^1*e^2+2*e^3;1*b^1*c^2+65520*b^1*c^1*d^1+1*c^2*d^1+65520*c^2*e^1+1*b^1*d^1*e^1+1*c^1*d^1*e^1+1*d^2*e^1+65520*b^1*e^2+65519*c^1*e^2+1*d^1*e^2+65520*e^3;1*d^4+14*b^1*c^1*d^1*e^1+6*c^2*d^1*e^1+65494*b^1*d^2*e^1+2*c^1*d^2*e^1+65506*d^3*e^1+65520*b^1*c^1*e^2+7*c^2*e^2+65511*b^1*d^1*e^2+65512*c^1*d^1*e^2+65488*d^2*e^2+24*b^1*e^3+33*c^1*e^3+65507*d^1*e^3+22*e^4;1*c^1*d^3+65519*b^1*c^1*d^1*e^1+65520*c^2*d^1*e^1+5*b^1*d^2*e^1+4*d^3*e^1+65520*b^1*c^1*e^2+65519*c^2*e^2+2*b^1*d^1*e^2+7*d^2*e^2+65517*b^1*e^3+65514*c^1*e^3+2*d^1*e^3+65517*e^4;1*b^1*d^3+65516*b^1*c^1*d^1*e^1+65519*c^2*d^1*e^1+10*b^1*d^2*e^1+1*c^1*d^2*e^1+6*d^3*e^1+65518*c^2*e^2+2*b^1*d^1*e^2+2*c^1*d^1*e^2+13*d^2*e^2+65513*b^1*e^3+65508*c^1*e^3+4*d^1*e^3+65513*e^4;1*c^2*d^2+1*b^1*c^1*d^1*e^1+65519*b^1*d^2*e^1+2*c^1*d^2*e^1+65520*d^3*e^1+65519*b^1*d^1*e^2+65519*c^1*d^1*e^2+65519*d^2*e^2+3*b^1*e^3+2*c^1*e^3+65519*d^1*e^3+2*e^4;1*b^1*c^1*d^2+1*b^1*c^1*d^1*e^1+1*c^2*d^1*e^1+65520*b^1*d^2*e^1+1*c^1*d^2*e^1+65520*d^3*e^1+65520*b^1*c^1*e^2+65520*b^1*d^1*e^2+65519*d^2*e^2+1*b^1*e^3+1*c^1*e^3+65520*d^1*e^3+1*e^4;1*b^1*c^1*d^1*e^2+32761*c^2*d^1*e^2+1*c^1*d^2*e^2+32760*b^1*c^1*e^3+65520*b^1*d^1*e^3+32760*c^1*d^1*e^3+32760*d^2*e^3+32761*b^1*e^4+32761*c^1*e^4+65520*d^1*e^4+32761*e^5+32760;1*b^1*e^5+65520*c^1*e^5+65520*b^1+1*c^1;1*c^1*d^2*e^3+21841*d^3*e^3+21839*b^1*c^1*e^4+21839*c^2*e^4+43681*b^1*d^1*e^4+43679*c^1*d^1*e^4+2*d^2*e^4+34943*c^1*e^5+13104*d^1*e^5+17472*e^6+1*b^1+30576*c^1+52417*d^1+26210*e^1;1*b^1*d^2*e^3+43681*d^3*e^3+43681*b^1*c^1*e^4+43681*c^2*e^4+21840*b^1*d^1*e^4+21841*c^1*d^1*e^4+43680*c^1*e^5+21840*e^6+65520*b^1+21841*c^1+65520*e^1;1*c^1*d^1*e^5+32761*d^2*e^5+4*c^1*e^6+32761*d^1*e^6+32762*e^7+65520*c^1*d^1+32760*d^2+65517*c^1*e^1+32760*d^1*e^1+32759*e^2;1*c^2*e^5+3*c^1*e^6+1*e^7+65520*c^2+65518*c^1*e^1+65520*e^2;1*d^3*e^4+52419*d^2*e^5+13106*c^1*e^6+39313*d^1*e^6+26209*e^7+65519*b^1*c^1+65519*c^2+2*b^1*d^1+65520*c^1*d^1+13105*d^2+52412*c^1*e^1+26208*d^1*e^1+39314*e^2;1*e^8+42*b^1*c^1*d^1+21*c^2*d^1+65356*b^1*d^2+42*c^1*d^2+65466*d^3+65445*b^1*c^1*e^1+65466*c^2*e^1+13*b^1*d^1*e^1+65390*c^1*d^1*e^1+65500*d^2*e^1+186*b^1*e^2+21*c^1*e^2+65479*d^1*e^2+219*e^3;1*d^1*e^7+65411*b^1*c^1*d^1+65466*c^2*d^1+52*b^1*d^2+60*c^1*d^2+39*d^3+29*b^1*c^1*e^1+65495*c^2*e^1+65487*b^1*d^1*e^1+65419*c^1*d^1*e^1+120*d^2*e^1+63*b^1*e^2+65401*c^1*e^2+109*d^1*e^2+65495*e^3;1*c^1*e^7+65505*b^1*c^1*d^1+65513*c^2*d^1+63*b^1*d^2+65505*c^1*d^2+21*d^3+29*b^1*c^1*e^1+21*c^2*e^1+65516*b^1*d^1*e^1+50*c^1*d^1*e^1+8*d^2*e^1+65450*b^1*e^2+65512*c^1*e^2+16*d^1*e^2+65437*e^3;1*d^2*e^6+28*b^1*c^1*d^1+14*c^2*d^1+65500*b^1*d^2+65509*c^1*d^2+65509*d^3+65510*b^1*c^1*e^1+3*c^2*e^1+9*b^1*d^1*e^1+17*c^1*d^1*e^1+65491*d^2*e^1+65516*b^1*e^2+29*c^1*e^2+65493*d^1*e^2+18*e^3
+end
+case katsura-3 0 lex
+tool sympy
+char 0
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 5913075*a-159690237696*d^7+31246269696*d^6+27439610544*d^5-6475723368*d^4-838935856*d^3+275119624*d^2+4884038*d-5913075;1971025*b-97197721632*d^7+73975630752*d^6-12121915032*d^5-2760941496*d^4+814792828*d^3-1678512*d^2-9158924*d;5913075*c+371438283744*d^7-237550027104*d^6+22645939824*d^5+11520686172*d^4-2024910556*d^3-132524276*d^2+30947828*d;128304*d^8-93312*d^7+15552*d^6+3144*d^5-1120*d^4+36*d^3+15*d^2-d
+end
+case katsura-3 0 grlex
+tool sympy
+char 0
+vars a,b,c,d
+order glex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 393*b-4662*c^2+4462*c*d-59*c+224532*d^4-91224*d^3-678*d^2+2046*d;-b+196*c^3-21*c^2+60*c*d-18*c-168*d^3+83*d^2-9*d;-6*b+1134*c^2*d-189*c^2-466*c*d+32*c-630*d^3+57*d^2+51*d;33*b+63*c^2+2268*c*d^2-188*c*d+34*c+2520*d^3-849*d^2+3*d;7*b^2-b-7*c^2-24*c*d+3*c-15*d^2+5*d;14*b*c-b+14*c^2+18*c*d-4*c+6*d^2-2*d;14*b*d-b+7*c^2+32*c*d-4*c+27*d^2-9*d;a+2*b+2*c+2*d-1
+end
+case katsura-3 0 grevlex
+tool sympy
+char 0
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis 1332*b*d-39*b+3682*c*d-389*c+32076*d^4-13032*d^3+2472*d^2-564*d;108*b*d^2-12*b*d-3*b+2*c*d-4*c-36*d^3+12*d^2;-9*b*d+3*b+162*c*d^2-34*c*d+5*c+180*d^3-78*d^2+6*d;7*b^2+14*b*d-2*b+8*c*d-c+12*d^2-4*d;14*b*c-28*b*d+b-46*c*d+4*c-48*d^2+16*d;14*b*d-b+7*c^2+32*c*d-4*c+27*d^2-9*d;a+2*b+2*c+2*d-1
+end
+case cyclic-4 0 lex
+tool sympy
+char 0
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c-b*d+c^2*d^4+c*d-2*d^2;b*d^4-b+d^5-d;c^3*d^2+c^2*d^3-c-d;c^2*d^6-c^2*d^2-d^4+1
+end
+case cyclic-4 0 grevlex
+tool sympy
+char 0
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis b*c-b*d+c^2*d^4+c*d-2*d^2;c^3*d^2+c^2*d^3-c-d;b*d^4-b+d^5-d;b*c*d^2-b*d^3+c^2*d^2+c*d^3-d^4-1;b*c^2-b*d^2+c^2*d-d^3;b^2+2*b*d+d^2;a+b+c+d
+end
+case eco-4 0 grevlex
+tool sympy
+char 0
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis 3*b^2+6*b+4*c+3;3*b*c+5*b+2*c+d+11;-8*b+3*c^2+3*c-d-11;b*d-3*b-3*c-5;c*d-3;24*b+15*c+d^2+11*d+31;a+b+c+1
+end
+case noon-3 0 grlex
+tool sympy
+char 0
+vars a,b,c
+order glex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis 20*a*b*c^3-11*a*b*c-10*a*b+10*a*c+10*b*c;-110*a^3+100*a^2-100*a*b+200*a*c^4-220*a*c^2-100*a*c+121*a+200*c^2-110;-100*a*b-110*b^3+100*b^2+200*b*c^4-220*b*c^2-100*b*c+121*b+200*c^2-110;1100*a^2+4000*a*c^3-3300*a*c-1000*a+1100*b^2+4000*b*c^3-3300*b*c-1000*b+2200*c^5-2000*c^4-3630*c^3+2200*c^2+6331*c-1210;110*a^4-100*a^3-121*a^2-100*a*c^2+110*a-100*b^2*c-200*b*c^2+110*b-110*c^4+100*c^3+121*c^2-200;-200*a*c^2+110*a+110*b^4-100*b^3+100*b^2*c-121*b^2-100*b*c^2+110*b-110*c^4+100*c^3+121*c^2-110*c-100;b^3*c-b*c^3+b-c;11*a^2-10*a+20*b^2*c^2-11*b^2+10*b-11*c^2+10*c;10*a^2*b+10*b*c^2-11*b+10;10*a^2*c+10*b^2*c-11*c+10;10*a*b^2+10*a*c^2-11*a+10
+end
+case noon-3 0 grevlex
+tool sympy
+char 0
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+basis 20*a*b*c^3-11*a*b*c-10*a*b+10*a*c+10*b*c;-110*a^3+100*a^2-100*a*b+200*a*c^4-220*a*c^2-100*a*c+121*a+200*c^2-110;-100*a*b-110*b^3+100*b^2+200*b*c^4-220*b*c^2-100*b*c+121*b+200*c^2-110;1100*a^2+4000*a*c^3-3300*a*c-1000*a+1100*b^2+4000*b*c^3-3300*b*c-1000*b+2200*c^5-2000*c^4-3630*c^3+2200*c^2+6331*c-1210;110*a^4-100*a^3-121*a^2-100*a*c^2+110*a-100*b^2*c-200*b*c^2+110*b-110*c^4+100*c^3+121*c^2-200;-200*a*c^2+110*a+110*b^4-100*b^3+100*b^2*c-121*b^2-100*b*c^2+110*b-110*c^4+100*c^3+121*c^2-110*c-100;b^3*c-b*c^3+b-c;11*a^2-10*a+20*b^2*c^2-11*b^2+10*b-11*c^2+10*c;10*a^2*b+10*b*c^2-11*b+10;10*a*b^2+10*a*c^2-11*a+10;10*a^2*c+10*b^2*c-11*c+10
+end
+case clo-3-1 0 lex
+tool sympy
+char 0
+vars x,y,z
+order lex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis x+y+z^2-1;y^2-y-z^2+z;2*y*z^2+z^4-z^2;z^6-4*z^4+4*z^3-z^2
+end
+case clo-3-1 0 grlex
+tool sympy
+char 0
+vars x,y,z
+order glex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+end
+case clo-3-1 0 grevlex
+tool sympy
+char 0
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+basis x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+end
+case lagrange 0 lex
+tool sympy
+char 0
+vars l,x,y,z
+order lex
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+basis 7670*l-11505*x-11505*y*z-335232*z^6+477321*z^4-134419*z^2;x^2+y^2+z^2-1;3835*x*y-19584*z^5+25987*z^3-6403*z;3835*x*z+3835*y*z^2-1152*z^5-1404*z^3+2556*z;3835*y^3+3835*y*z^2-3835*y-9216*z^5+11778*z^3-2562*z;3835*y^2*z-6912*z^5+10751*z^3-3839*z;118*y*z^3-118*y*z-1152*z^6+1605*z^4-453*z^2;1152*z^7-1763*z^5+655*z^3-44*z
+end
+case fractions 0 lex
+tool sympy
+char 0
+vars x,y
+order lex
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis x-28*y^2/5;y^3-25/588
+end
+case fractions 0 grevlex
+tool sympy
+char 0
+vars x,y
+order grevlex
+gens 1/2*x^2-2/3*y;3/5*x*y-1/7
+basis x^2-4*y/3;x*y-5/21;-5*x/28+y^2
+end
+case katsura-4 32003 grevlex
+tool sympy
+char 32003
+vars a,b,c,d,e
+order grevlex
+gens e*e+d*d+c*c+b*b+a*a+b*b+c*c+d*d+e*e-a;d*e+c*d+b*c+a*b+b*a+c*b+d*c+e*d-b;c*e+b*d+a*c+b*b+c*a+d*b+e*c-c;b*e+a*d+b*c+c*b+d*a+e*b-d;e+d+c+b+a+b+c+d+e-1
+basis -244*b*d+10742*b*e^2-1397*b*e+8244*b+8092*c*e^2+7087*c*e+8527*c+5920*d^2+1894*d*e^2+4645*d*e-4156*d+e^5+609*e^4-10556*e^3-14900*e^2+2166*e;2161*b*d+b*e^3-14261*b*e^2+1810*b*e+9336*b-7632*c*e^2+10636*c*e+15739*c+8672*d^2-871*d*e^2+15745*d*e-13191*d-3282*e^4+9576*e^3-11606*e^2+10038*e;15888*b*d+5856*b*e^2+7335*b*e+6961*b+c*e^3-909*c*e^2-11951*c*e+6992*c+6928*d^2+826*d*e^2+2959*d*e-9259*d+7385*e^4+13965*e^3-11693*e^2-3854*e;-6833*b*d-11078*b*e^2-6640*b*e+14392*b-442*c*e^2+14578*c*e+806*c+4173*d^2+d*e^3+13746*d*e^2-3019*d*e+1601*d-9846*e^4-5782*e^3+5717*e^2+13325*e;b*d^2+15274*b*d-5818*b*e^2+4073*b*e-14730*b-2908*c*e^2+3254*c*e+7462*c+8755*d^2+13385*d*e^2+1907*d*e-15759*d+5239*e^3+8598*e^2-7004*e;8728*b*d-2*b*e^2+2619*b*e+10673*b+5810*c*e^2+14139*c*e+11368*c+d^3-5442*d^2+1735*d*e^2+14193*d*e-5334*d+8136*e^3+12159*e^2-4957*e;b*d*e+7637*b*d+5818*b*e^2+15856*b*e-1883*b+10182*c*e^2+3459*c*e+7233*c-6344*d^2-12220*d*e^2-11007*d*e-13384*e^3-7661*e^2-3071*e;8728*b*e-13577*b+2*c*e^2+12122*c*e-15759*c+d^2*e-11395*d^2-2905*d*e^2+10182*d*e-6546*d+11641*e^3+7272*e^2+14062*e;b^2+2*b*d-7112*b-3557*c*e+3556*c+14224*d^2-10669*d*e-10669*e^2+14224*e;b*c-2*b*d+3*b*e-3556*b+14228*c*e-14224*c+7112*d^2+10673*d*e+16001*d+10673*e^2+7110*e;2*b*d-4*b*e+3556*b+c^2-14230*c*e+14224*c-7113*d^2-10677*d*e+d-10676*e^2-7109*e;b*e-1778*b+c*d+7114*c*e-7112*c+3557*d^2-10664*d*e+16001*d-10665*e^2+3555*e;a+2*b+2*c+2*d+2*e-1
+end
+case cyclic-4 65521 lex
+tool sympy
+char 65521
+vars a,b,c,d
+order lex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis a+b+c+d;b^2+2*b*d+d^2;b*c-b*d+c^2*d^4+c*d-2*d^2;b*d^4-b+d^5-d;c^3*d^2+c^2*d^3-c-d;c^2*d^6-c^2*d^2-d^4+1
+end
+case cyclic-4 65521 grlex
+tool sympy
+char 65521
+vars a,b,c,d
+order glex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+basis b*c-b*d+c^2*d^4+c*d-2*d^2;b*d^4-b+d^5-d;c^3*d^2+c^2*d^3-c-d;b*c*d^2-b*d^3+c^2*d^2+c*d^3-d^4-1;b*c^2-b*d^2+c^2*d-d^3;b^2+2*b*d+d^2;a+b+c+d
+end
+case katsura-3 2 lex
+tool sympy
+char 2
+vars a,b,c,d
+order lex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+1;b;c
+end
+case katsura-3 2 grevlex
+tool sympy
+char 2
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+basis a+1;b;c
+end
+case eco-4 3 lex
+tool sympy
+char 3
+vars a,b,c,d
+order lex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis a+d;b-d+1;c;d^2-d+1
+end
+case eco-4 3 grevlex
+tool sympy
+char 3
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+basis d^2-d+1;a+d;b-d+1;c
+end
+case line-and-points 0 lex
+tool sympy
+char 0
+vars x,y,z
+order lex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis 2*x-y;y^2-2*y;y*z
+end
+case line-and-points 0 grevlex
+tool sympy
+char 0
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+basis y^2-2*y;y*z;2*x-y
+end
+case eliminate twisted-cubic 0 [0]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+eliminate 0
+elim_vars y,z
+elim_basis y^3-z^2
+end
+case eliminate twisted-cubic 0 [2]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+eliminate 2
+elim_vars x,y
+elim_basis x^2-y
+end
+case eliminate twisted-cubic 0 [0, 1]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens y-x^2;z-x^3
+eliminate 0,1
+elim_vars z
+elim_basis 0
+end
+case eliminate clo-3-1 0 [0]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+eliminate 0
+elim_vars y,z
+elim_basis y^2-z^2-y+z;z^4+2*y*z^2-z^2
+end
+case eliminate clo-3-1 0 [0, 1]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+eliminate 0,1
+elim_vars z
+elim_basis z^6-4*z^4+4*z^3-z^2
+end
+case eliminate clo-3-1 0 [1, 2]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2+y+z-1;x+y^2+z-1;x+y+z^2-1
+eliminate 1,2
+elim_vars x
+elim_basis x^6-4*x^4+4*x^3-x^2
+end
+case eliminate lagrange 0 [0]
+tool singular
+char 0
+vars l,x,y,z
+order grevlex
+gens 3*x^2+2*y*z-2*x*l;2*x*z-2*y*l;2*x*y-2*z-2*z*l;x^2+y^2+z^2-1
+eliminate 0
+elim_vars x,y,z
+elim_basis x^2+y^2+z^2-1;17*y*z^2-13*z^3-x*y+17*x*z+13*z;17*y^2*z+7*z^3-6*x*y-7*z;17*y^3+11*z^3-7*x*y-17*x*z-17*y-11*z;x*y^2-x*z^2-y*z;48*z^4-63*x*y*z-34*x*z^2-34*y*z-48*z^2;408*x*z^3+233*z^3+65*x*y-408*x*z-233*z
+end
+case eliminate circle-parametrised 0 [0]
+tool singular
+char 0
+vars t,x,y
+order grevlex
+gens x*(1+t^2)-(1-t^2);y*(1+t^2)-2*t
+eliminate 0
+elim_vars x,y
+elim_basis x^2+y^2-1
+end
+case eliminate enneper 0 [0]
+tool singular
+char 0
+vars u,v,x,y,z
+order grevlex
+gens x-3*u-3*u*v^2+u^3;y-3*v-3*u^2*v+v^3;z-3*u^2+3*v^2
+eliminate 0
+elim_vars v,x,y,z
+elim_basis 2*v^3+v*z+3*v-y;18*v^2*z^2+54*v^2*z-54*v*y*z+z^3-27*x^2+27*y^2-18*z^2+81*z;54*v^2*y*z+8*v*z^3+27*v*x^2-27*v*y^2+72*v*z^2-9*y*z^2-27*y*z;243*v^2*x^2-243*v^2*y^2-108*v*y*z^2-4*z^4-1296*v^2*z+108*x^2*z+324*v*y*z+135*y^2*z+48*z^3+648*x^2-648*y^2+108*z^2-1944*z;8*v*z^4+27*v*x^2*z+135*v*y^2*z+96*v*z^3-12*y*z^3+81*v*x^2+81*x^2*y-81*v*y^2-81*y^3+216*v*z^2-324*y*z;8*z^6-2187*v*x^2*y*z-2187*v*y^3*z-189*x^2*z^3-2592*v*y*z^3+27*y^2*z^3-72*z^5-729*x^4-2187*v*x^2*y-729*x^2*y^2+2187*v*y^3+1458*y^4-2430*x^2*z^2+972*y^2*z^2-648*z^4+2187*x^2*z+6561*y^2*z+5832*z^3;72*v*x^2*z^3+144*v*y^2*z^3+8*y*z^5+243*v*x^4-486*v*x^2*y^2+243*v*y^4+648*v*x^2*z^2-297*x^2*y*z^2-1296*v*y^2*z^2-189*y^3*z^2-96*y*z^4-1539*x^2*y*z+7776*v*y^2*z+1539*y^3*z+1152*v*z^3-360*y*z^3+3888*v*x^2+3888*x^2*y-3888*v*y^2-3888*y^3+10368*v*z^2+5184*y*z^2-15552*y*z
+end
+case eliminate tangent-surface 0 [0, 1]
+tool singular
+char 0
+vars t,u,x,y,z
+order grevlex
+gens x-t-u;y-t^2-2*t*u;z-t^3-3*t^2*u
+eliminate 0,1
+elim_vars x,y,z
+elim_basis 3*x^2*y^2-4*x^3*z-4*y^3+6*x*y*z-z^2
+end
+case eliminate katsura-3 0 [0, 1]
+tool singular
+char 0
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+eliminate 0,1
+elim_vars c,d
+elim_basis 594*c^2*d+216*c*d^2-90*d^3-93*c^2-262*c*d-51*d^2+20*c+27*d;462*c^3+162*c*d^2-216*d^3-45*c^2+128*c*d+135*d^2-40*c-21*d;4356*d^4-524*c*d^2-2352*d^3-105*c^2+130*c*d+183*d^2-9*c+39*d;235224*c*d^3-7236*c*d^2+35388*d^3+5145*c^2-7822*c*d-10419*d^2+1046*c-459*d
+end
+case eliminate katsura-3 32003 [1, 3]
+tool singular
+char 32003
+vars a,b,c,d
+order grevlex
+gens d*d+c*c+b*b+a*a+b*b+c*c+d*d-a;c*d+b*c+a*b+b*a+c*b+d*c-b;b*d+a*c+b*b+c*a+d*b-c;d+c+b+a+b+c+d-1
+eliminate 1,3
+elim_vars a,c
+elim_basis a^2*c-4*a*c^2+10665*c^3-14224*a*c+3559*c^2-3556*c;a^3+24*a*c^2+10681*c^3+5332*a^2-10671*a*c-10685*c^2+a+2*c-5334;c^4-4227*a*c^2-12193*c^3-11014*a^2+1986*a*c+7644*c^2-6650*a-1374*c-14339;a*c^3+4711*a*c^2-254*c^3+2195*a^2-7414*a*c+15443*c^2+7741*a-4135*c-9936
+end
+case eliminate cyclic-4 65521 [2]
+tool singular
+char 65521
+vars a,b,c,d
+order grevlex
+gens a+b+c+d;a*b+b*c+c*d+d*a;a*b*c+b*c*d+c*d*a+d*a*b;a*b*c*d-1
+eliminate 2
+elim_vars a,b,d
+elim_basis b^2+2*b*d+d^2;a^2*b+a^2*d-b*d^2-d^3;a^2*d^2+a*b*d^2+a*d^3-b*d^3-d^4-1;b*d^4+d^5-b-d
+end
+case eliminate eco-4 2147483647 [0, 3]
+tool singular
+char 2147483647
+vars a,b,c,d
+order grevlex
+gens (a+a*b+b*c)*d-1;(b+a*c)*d-2;(c)*d-3;a+b+c+1
+eliminate 0,3
+elim_vars b,c
+elim_basis b*c+c^2-b+715827884*c;b^2+2*b-715827881*c+1;c^3+715827886*c^2-715827885*b+477218589*c-1
+end
+case eliminate noon-3 3 [1]
+tool singular
+char 3
+vars a,b,c
+order grevlex
+gens 10*a*(b^2+c^2)-11*a+10;10*b*(a^2+c^2)-11*b+10;10*c*(a^2+b^2)-11*c+10
+eliminate 1
+elim_vars a,c
+elim_basis a^3*c-a*c^3+a-c;a^6-c^6+a^5-c^5-a^4+c^4-a^3+c^3+a-c;c^7-a*c^5+c^6-a^2*c^3+a^4+a^3-a^2*c+a*c^2+c^3+a^2-a+1;a*c^6+a^5+a*c^4+a^4-a*c^3+c^4-a^3-a^2-a*c-c+1;a^2*c^5+a^2*c^3+c^5-a^2*c^2+a*c^3+c^4-c^3-a^2-c^2-a+1
+end
+case eliminate katsura-2 2 [0]
+tool singular
+char 2
+vars a,b,c
+order grevlex
+gens c*c+b*b+a*a+b*b+c*c-a;b*c+a*b+b*a+c*b-b;c+b+a+b+c-1
+eliminate 0
+elim_vars b,c
+elim_basis b
+end
+case eliminate hypersurface 0 [1]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2*y-z^3+1
+eliminate 1
+elim_vars x,z
+elim_basis 0
+end
+case eliminate whole-ring-no-zero 0 [0]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*y-1;x;z^2-y
+eliminate 0
+elim_vars y,z
+elim_basis 1
+end
+case eliminate line-and-points 0 [0, 1, 2]
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+eliminate 0,1,2
+elim_vars 
+elim_basis 0
+end
+case eliminate line-and-points 0 []
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+eliminate 
+elim_vars x,y,z
+elim_basis 2*x-y;y*z;y^2-2*y
+end
+case operations monomial 0
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x^2*y
+other x*y^2
+by x
+intersect x^2*y^2
+sum x*y^2;x^2*y
+product x^3*y^3
+quotient x*y
+saturation y
+end
+case operations monomial-2 0
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x^2*y;y^3
+other x^3;x*y^2
+by x*y
+intersect x*y^3;x^2*y^2;x^3*y
+sum y^3;x*y^2;x^2*y;x^3
+product x*y^5;x^3*y^3;x^5*y
+quotient x;y^2
+saturation 1
+end
+case operations points 0
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x;y;z
+other x-1;y-2;z-3
+by x-1
+intersect 3*y-2*z;3*x-z;z^2-3*z
+sum 1
+product 3*y-2*z;3*x-z;z^2-3*z
+quotient z;y;x
+saturation z;y;x
+end
+case operations line-and-points 0
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*(x-1);x*(y-2);x*z;y*(x-1);y*(y-2);y*z
+other x-y;z^2-1
+by x
+intersect x*z-y*z;x*y-y^2-2*x+2*y;x^2-y^2-3*x+3*y;y*z^2-2*x+y
+sum y;x;z^2-1
+product 2*x^2-3*x*y+y^2;y*z^2-x*y+y^2-y;2*x*z^2-x*y+y^2-2*x;x*y*z-y^2*z;x*y^2-y^3-2*x*y+2*y^2
+quotient z;y-2;x-1
+saturation z;y-2;x-1
+end
+case operations embedded 0
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x^2;x*y
+other y^2-z;x*z
+by y
+intersect x*y*z;x^2*z;x*y^2
+sum x*z;y^2-z;x*y;x^2
+product x^2*z^2;x^2*y*z;x^3*z;x*y^3-x*y*z;x^2*y^2-x^2*z
+quotient x
+saturation x
+end
+case operations cusp 0
+tool singular
+char 0
+vars x,y,z
+order grevlex
+gens x*z-y^2;x^3-z^2
+other x-1;y*z
+by x
+intersect x*y^2-x^2*z-y^2+x*z;y^3*z-x*y*z^2;x^4-x^3-x*z^2+z^2;x^3*z^2-y^2*z^3+x*z^4-z^4+y^2*z-x*z^2;x^3*y*z-y*z^3
+sum 1
+product x*y^2-x^2*z-y^2+x*z;y^3*z-x*y*z^2;x^4-x^3-x*z^2+z^2;x^3*z^2-y^2*z^3+x*z^4-z^4+y^2*z-x*z^2;x^3*y*z-y*z^3
+quotient y^2-x*z;x^3-z^2
+saturation y^2-x*z;x^3-z^2
+end
+case operations nodal 32003
+tool singular
+char 32003
+vars x,y
+order grevlex
+gens y^2-x^2*(x+1)
+other x-1;y^2-2
+by x+1
+intersect x^3+x^2-y^2
+sum x-1;y^2-2
+product x^4-x*y^2-x^2+y^2;x^3*y^2+x^2*y^2-y^4-2*x^3-2*x^2+2*y^2
+quotient x^3+x^2-y^2
+saturation x^3+x^2-y^2
+end
+case operations three 3
+tool singular
+char 3
+vars x,y,z
+order grevlex
+gens x^2*y-z;y^3
+other x+y+z
+by y+z
+intersect x*z^3+y*z^3+z^4;x*y*z^2+y^2*z^2+y*z^3;x*y^2*z+y^3*z+y^2*z^2;x*y^3+y^4+y^3*z;x^3*y+x^2*y^2+x^2*y*z-x*z-y*z-z^2
+sum z;x+y;y^3
+product x*z^3+y*z^3+z^4;x*y*z^2+y^2*z^2+y*z^3;x*y^2*z+y^3*z+y^2*z^2;x*y^3+y^4+y^3*z;x^3*y+x^2*y^2+x^2*y*z-x*z-y*z-z^2
+quotient z^2;y*z;y^2;x^2*y-z
+saturation 1
+end
+case operations two 2
+tool singular
+char 2
+vars x,y,z
+order grevlex
+gens x*y+z;x^2+y
+other x*z;y+1
+by x+1
+intersect x^2*z+y^2*z+x*z^2+y*z;y^3+x*y*z+y^2+x*z;x*y^2+x*y+y*z+z;x^2*y+x^2+y^2+y;y^2*z^2+x*z^3+x*y*z+z^2
+sum 1
+product x^2*z+y^2*z+x*z^2+y*z;y^3+x*y*z+y^2+x*z;x*y^2+x*y+y*z+z;x^2*y+x^2+y^2+y;y^2*z^2+x*z^3+x*y*z+z^2
+quotient y^2+x*z;x*y+z;x^2+y
+saturation y^2+x*z;x*y+z;x^2+y
+end
+case operations whole 0
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x*y-1
+other 1
+by x
+intersect x*y-1
+sum 1
+product x*y-1
+quotient x*y-1
+saturation x*y-1
+end
+case operations zero 0
+tool singular
+char 0
+vars x,y
+order grevlex
+gens x*y
+other 0
+by x-y
+intersect 0
+sum x*y
+product 0
+quotient x*y
+saturation x*y
+end

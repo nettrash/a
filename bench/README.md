@@ -50,8 +50,17 @@ that are within 1.05 there.
   repeated identical inputs; a warm-up first. One thread on both sides unless an operation is
   defined as parallel; the BLAS-based references run with `OPENBLAS_NUM_THREADS=1`,
   `OMP_NUM_THREADS=1` and `VECLIB_MAXIMUM_THREADS=1`. The SciPy rows of numerics/lp are timed in a
-  separate process (not interleaved, said in their notes); those of special and sparse alternate
-  with ours through a C ABI of the crate loaded by ctypes.
+  separate process (not interleaved, said in their notes); those of special, sparse and stats
+  alternate with ours through a C ABI of the crate loaded by ctypes.
+- **Tools that are processes** (mpoly: msolve, Singular, SymPy). A run of the tool is one sample,
+  taken between samples of ours, each run under a time limit (a run that passes it leaves a row
+  that says so, without a figure). Singular is timed by its own timer around the computation,
+  repeated in its script until 50 ms have passed; msolve prints its time to 0.01 s only, so the
+  elapsed time of its process is taken, less that of an empty run (a system it does not rise
+  above by a fifth has no figure); SymPy is timed inside a Python process of its own. Each
+  tool's answer is compared with ours first (a basis term by term; of msolve's solving the
+  number of the solutions, its polynomial where it took our linear form, and the number of the
+  real solutions), and a tool whose answer differs gets no row.
 - **One timing process at a time.** Every timed command goes through `bench/slot.sh`, which lets
   one timed process run on the machine at a time (`BENCH_SLOTS=n` allows n); compiles need no slot.
   The workflow runs one shard per runner and times directly.
@@ -82,7 +91,7 @@ progress on stderr; its raw parts and logs go to `bench/work/<area>/`.
 
 ```sh
 brew install gmp mpfr libmpc flint ntl pari fftw gsl boost primesieve primecount gmp-ecm msieve \
-  m4ri fplll openssl@3 openssl@4 suite-sparse openblas
+  m4ri fplll openssl@3 openssl@4 suite-sparse openblas singular msolve
 python3 -m pip install numpy scipy mpmath sympy
 ```
 
@@ -96,6 +105,7 @@ sudo apt-get install build-essential pkg-config git m4 libgmp-dev libmpfr-dev li
   libflint-dev libntl-dev libpari-dev pari-gp libfftw3-dev libgsl-dev libboost-dev \
   libprimesieve-dev libprimecount-dev libecm-dev libm4ri-dev libfplll-dev libssl-dev \
   libsuitesparse-dev libopenblas-dev liblapack-dev        # optional: msieve libmetis-dev
+sudo apt-get install singular msolve                       # mpoly's Gröbner bases and solving
 python3 -m pip install numpy scipy mpmath sympy
 ```
 
@@ -158,6 +168,8 @@ area), `CARGO_BUILD_JOBS` (default every core), `BENCH_SLOT` (the timing wrapper
 | `fields` | prime fields, extension fields, towers, binary fields, GF(2⁸)/GF(2¹²⁸)/GHASH (#24) | FLINT, NTL, GMP, OpenSSL, mcl, arkworks, blst, bls12_381, ghash, polyval | `prime ext tower binary gf2` |
 | `lattice` | LLL, deep insertions, BKZ, enumeration, PSLQ, normal forms, exact linear algebra, `ModMatrix`, `BitMatrix` (#23) | FLINT, fplll, NTL, M4RI, PARI, mpmath | jobs `group[:filter]` (see `run.sh`); `LATBENCH_PROFILE=fat` |
 | `sparse` | sparse storage and operations, Matrix Market I/O, orderings, Cholesky, LU, QR, Krylov, eigenvalues (#22) | SuiteSparse (*required*), Accelerate (macOS), faer, sprs, nalgebra-sparse, SciPy | `ops io ordering chol lu qr iter eigen py-…`; `QUICK=1`, `BENCH_MEM_GB` |
+| `stats` | distributions (densities, distribution functions, quantiles, f64 and f32), samplers, descriptive statistics, regression, hypothesis tests, the generators of `a::math::random`, `a::sort::select_nth` (#57) | statrs, rand, rand_distr, rand_xoshiro, rand_pcg, Boost (Math, Random, Accumulators), GSL, the C++ standard library, NumPy, SciPy | `[--quick] [GROUP…]` (`random continuous discrete sampling describe regression tests select scipy`) |
+| `mpoly` | polynomials in several variables over ℤ, ℚ and prime fields of one word and of any size: products, divisions, powers, values, greatest common divisors, resultants, discriminants, square-free factorisation; Gröbner bases, their change to the lexicographic order, rational parametrisations and real solutions of systems (#58) | FLINT, msolve, Singular, SymPy | `[--quick] [--long] [GROUP…]` (`arith gcd groebner solve`); `MB_FILTER`, `MB_TIMEOUT` |
 
 Every `run.sh` also takes `-o FILE` (the scoreboard's path).
 
@@ -168,7 +180,8 @@ GMP 6.3.0, MPFR 4.2.2, MPC 1.4.1, FLINT 3.6.0, NTL 11.6.0, PARI/GP 2.19.1, FFTW 
 Boost 1.92.0, primesieve 12.18, primecount 9.0, GMP-ECM 7.0.7, msieve 1.53, M4RI 20260122,
 fplll 5.5.0, OpenSSL 3.5.9 and 4.1.0, SuiteSparse 7.14.1 with OpenBLAS 0.3.34; mcl at commit
 `a1c4e29e` (2026-11-18); Python 3.13 with NumPy 2.3.3, SciPy 1.18.0 (HiGHS 1.12.0), mpmath 1.3.0
-and SymPy 1.14.0; the Rust references as pinned in each probe's `Cargo.toml` and `Cargo.lock`.
+and SymPy 1.14.0; Singular 4.4.1 and msolve 0.11.0 (for `mpoly`); the Rust references as pinned in each probe's `Cargo.toml` and `Cargo.lock`
+(for `stats`: statrs 0.18.0, rand 0.9.2, rand_distr 0.5.1, rand_xoshiro 0.7.0, rand_pcg 0.9.0).
 The machine's state during each campaign (load, date) is stated with each page's tables.
 
 ## What is not here

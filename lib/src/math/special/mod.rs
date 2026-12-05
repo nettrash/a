@@ -45,11 +45,11 @@
 
 mod airy;
 mod bessel;
-mod dd;
+pub(crate) mod dd;
 mod elliptic;
-mod erf;
+pub(crate) mod erf;
 mod expint;
-mod gamma;
+pub(crate) mod gamma;
 mod lambert;
 mod orthopoly;
 mod zeta;

@@ -8,7 +8,7 @@
 # Each area's own options (groups, filters, sampling) are in its run.sh and in README.md.
 set -uo pipefail
 BENCH_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ALL="nt numbers numerics lp float curves special rational fft poly numtypes fields lattice sparse"
+ALL="nt numbers numerics lp float curves special rational fft poly numtypes fields lattice sparse stats mpoly"
 ARGS=()
 while [ $# -gt 0 ]; do
   case $1 in

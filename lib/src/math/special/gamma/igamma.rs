@@ -21,7 +21,8 @@
 
 use super::super::dd::{Dd, fast_two_sum, two_prod, two_sum};
 use super::ddm::{
-    FMA, exp_parts, fma, ln_dd, ln_of_dd, poly, pow2i, prod_err, rem, round_int, scale,
+    FMA, exp_parts, fma, ln_acc_of_dd, ln_dd, ln_of_dd, poly, pow2i, prod_err, rem, round_int,
+    scale,
 };
 use super::igamma_tab::*;
 use super::real::{STIRLING_X, rgamma1p};
@@ -234,6 +235,70 @@ fn prefix_p(a: f64, x: f64) -> Scaled {
     }
 }
 
+/// The exponent and the factor of the prefix in Stirling's form, for `a ≥ STIRLING_X`:
+/// `x^a e^(−x)/Γ(a + 1) = e^E · F` with `E = a ln(x/a) + a − x − S(a)` and `F = 1/√(2πa)`.
+///
+/// It is [`prefix_p`]'s with the logarithm to `2⁻¹⁰⁰` in place of `2⁻⁷²`: the logarithm's error
+/// reaches the result times `a`, which the incomplete gamma functions' own range of `a` keeps
+/// small and a Poisson mean of `10⁹` does not.
+#[inline]
+fn stirling_parts(a: f64, x: f64) -> (Dd, Dd) {
+    let ia = 1.0 / a;
+    let ial = rem(ia, a, 1.0) * ia;
+    let (qh, qe) = tp(x, ia);
+    let (qh, ql) = fast_two_sum(qh, fma(x, ial, qe));
+    let q = Dd { hi: qh, lo: ql };
+    let u = ia * ia;
+    let [c0, rest @ ..] = STIRLING;
+    let st = ia * (fma(u, poly(u, &rest), c0) + STIRLING_C0_LO);
+    let l = if q.hi >= f64::MIN_POSITIVE {
+        ln_acc_of_dd(q)
+    } else {
+        ln_of_dd(q)
+    };
+    // a·l + (a − x), the product and the difference exactly.
+    let (ph, pe) = tp(l.hi, a);
+    let pl = fma(l.lo, a, pe);
+    let (dh, dl) = two_sum(a, -x);
+    let (s, e) = two_sum(ph, dh);
+    let (hi, lo) = fast_two_sum(s, e + (pl + dl));
+    (Dd { hi, lo }.add_f64(-st), rsqrt_2pi_a(a))
+}
+
+/// The prefix of `P` as an `f64`, for `a::math::stats`: `x^a e^(−x)/Γ(a + 1)`, the Poisson
+/// probability of `a` at the mean `x`, for `a > 0` and finite `x > 0`.
+#[inline]
+pub(super) fn prefix_f64(a: f64, x: f64) -> f64 {
+    if a < STIRLING_X {
+        let s = prefix_p(a, x);
+        return scale(s.d, s.m);
+    }
+    let (e, f) = stirling_parts(a, x);
+    let s = exp_scaled(e);
+    scale(s.d.mul(f), s.m)
+}
+
+/// The logarithm of the prefix of `P`, `a ln x − x − ln Γ(a + 1)`, as a double-double, for
+/// `a > 0` and finite `x > 0`: the exponents and factors of the prefix, summed where it takes
+/// their exponential, so that it holds where the prefix itself underflows.
+pub(super) fn ln_prefix_dd(a: f64, x: f64) -> Dd {
+    if a >= STIRLING_X {
+        let (e, f) = stirling_parts(a, x);
+        return e.add(ln_of_dd(f));
+    }
+    if a <= 170.0 && a == a.floor() {
+        let f = Dd {
+            hi: FACT_HI[a as usize],
+            lo: FACT_LO[a as usize],
+        };
+        return ln_dd(x).mul_f64(a).add_f64(-x).sub(ln_of_dd(f));
+    }
+    ln_dd(x)
+        .mul_f64(a)
+        .add_f64(-x)
+        .add(ln_of_dd(rgamma1p_any(a)))
+}
+
 /// `Σ x^k/((a + 1)…(a + k))`, `k ≥ 0`, as a double-double: the terms are carried with their
 /// rounding errors (`t·(1 + e)`) and summed in double-double while they matter, then plainly.
 fn p_sum(a: f64, x: f64) -> Dd {
@@ -444,7 +509,7 @@ fn q_half(a: f64, x: f64) -> Scaled {
 /// series with the cube's tail in `f64` (`v⁴/24` below `2⁻⁴⁵`; from `|v|` a tenth or so the
 /// tail's rounding, about `2⁻⁵³ v³/6`, would be the result's largest error).
 #[inline]
-fn expm1_dd(v: Dd) -> Dd {
+pub(super) fn expm1_dd(v: Dd) -> Dd {
     if v.hi.abs() > EXPM1_SERIES {
         let (d, m) = exp_parts(v);
         let s = pow2i(m);

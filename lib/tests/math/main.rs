@@ -18,6 +18,8 @@ mod float;
 mod lattice;
 #[cfg(feature = "matrix")]
 mod matrix;
+#[cfg(feature = "mpoly")]
+mod mpoly;
 #[cfg(feature = "numbers")]
 mod numbers;
 #[cfg(feature = "numerics")]
@@ -28,11 +30,15 @@ mod pairing;
 mod poly;
 #[cfg(feature = "quaternion")]
 mod quaternion;
+#[cfg(feature = "random")]
+mod random;
 #[cfg(feature = "rational")]
 mod rational;
 #[cfg(feature = "sparse")]
 mod sparse;
 #[cfg(feature = "special")]
 mod special;
+#[cfg(feature = "stats")]
+mod stats;
 #[cfg(feature = "uint")]
 mod uint;

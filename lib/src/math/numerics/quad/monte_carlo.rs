@@ -1,9 +1,8 @@
 //! Monte Carlo and quasi-Monte Carlo integration over a box.
 //!
 //! * Plain Monte Carlo: the mean of the integrand at points drawn uniformly from the box by
-//!   xoshiro256** (Blackman and Vigna, "Scrambled linear pseudorandom number generators", ACM
-//!   TOMS 47, 2021), seeded through SplitMix64, times the volume; its error is the standard error
-//!   of that mean, from the sample variance.
+//!   xoshiro256** ([`Xoshiro256`], seeded through SplitMix64), times the volume; its error is the
+//!   standard error of that mean, from the sample variance.
 //! * Quasi-Monte Carlo: the same mean over the points of the Sobol' sequence (Sobol' 1967, in the
 //!   Gray code order of Antonov and Saleev, with Joe and Kuo's direction numbers), whose error
 //!   falls nearly as `1/N` for a smooth integrand where the plain mean's falls as `1/√N`. The
@@ -18,6 +17,7 @@
 use super::sobol_table::{DIMENSIONS, TABLE};
 use super::{QuadResult, in_type};
 use crate::math::numerics::Real;
+use crate::math::random::{Rng, Xoshiro256};
 
 /// The most dimensions [`Sobol`] and [`quasi_monte_carlo`](super::quasi_monte_carlo) take: the
 /// dimensions of the table of direction numbers.
@@ -26,62 +26,6 @@ pub const SOBOL_MAX_DIMENSION: usize = DIMENSIONS;
 /// The bits of the points of the sequence: points are multiples of `2^−32`, and there are `2^32`
 /// of them.
 const BITS: usize = 32;
-
-/// The SplitMix64 generator of Steele, Lea and Flood (2014), which seeds xoshiro256** as its
-/// authors recommend.
-fn splitmix64(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    let mut z = *state;
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
-}
-
-/// The xoshiro256** generator, 256 bits of state, period `2^256 − 1`.
-struct Xoshiro256 {
-    s: [u64; 4],
-}
-
-impl Xoshiro256 {
-    fn new(seed: u64) -> Self {
-        let mut sm = seed;
-        let s = [
-            splitmix64(&mut sm),
-            splitmix64(&mut sm),
-            splitmix64(&mut sm),
-            splitmix64(&mut sm),
-        ];
-        // An all-zero state is the one state the generator cannot leave; SplitMix64 cannot give
-        // four zeros in a row, but the guard costs nothing.
-        let s = if s == [0; 4] { [1, 0, 0, 0] } else { s };
-        Self { s }
-    }
-
-    fn next_u64(&mut self) -> u64 {
-        let s = &mut self.s;
-        let result = s[1].wrapping_mul(5).rotate_left(7).wrapping_mul(9);
-        let t = s[1] << 17;
-        s[2] ^= s[0];
-        s[3] ^= s[1];
-        s[1] ^= s[2];
-        s[0] ^= s[3];
-        s[2] ^= t;
-        s[3] = s[3].rotate_left(45);
-        result
-    }
-
-    /// A uniform number in the open `(0, 1)`: the 52 leading bits and half a unit more, which is
-    /// exact (with 53 bits the half unit would round, and could give 1), from `2^−53` to
-    /// `1 − 2^−53`.
-    fn open(&mut self) -> f64 {
-        ((self.next_u64() >> 12) as f64 + 0.5) * (1.0 / (1u64 << 52) as f64)
-    }
-
-    /// A uniform number in `[0, 1)`, on the grid of `2^−53`.
-    fn half_open(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-}
 
 /// The Sobol' sequence of up to [`SOBOL_MAX_DIMENSION`] dimensions, unscrambled, in the Gray
 /// code order: the points of `scipy.stats.qmc.Sobol(d, scramble=False)`, the first one the
@@ -455,12 +399,12 @@ pub fn monte_carlo_with<T: Real>(
     let (mut mean, mut m2) = (0.0f64, 0.0f64);
     for i in 0..n {
         for (((xj, &lo), &s), &(from, to)) in x.iter_mut().zip(&lower).zip(&side).zip(&faces) {
-            let mut v = T::from_f64(lo + s * rng.open());
+            let mut v = T::from_f64(lo + s * rng.open_f64());
             for _ in 0..8 {
                 if v > from && v < to {
                     break;
                 }
-                v = T::from_f64(lo + s * rng.open());
+                v = T::from_f64(lo + s * rng.open_f64());
             }
             *xj = v;
         }
@@ -599,7 +543,7 @@ pub fn quasi_monte_carlo_with<T: Real>(
     let mut x = vec![T::ZERO; d];
     let mut evaluations = 0;
     for _ in 0..r {
-        let shift: Vec<f64> = (0..d).map(|_| rng.half_open()).collect();
+        let shift: Vec<f64> = (0..d).map(|_| rng.f64()).collect();
         let mut sobol = Sobol::new(d).expect("the dimension was checked");
         // Neumaier's compensated sum of the values.
         let (mut sum, mut c) = (0.0f64, 0.0f64);

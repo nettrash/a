@@ -14,6 +14,10 @@ struct SortingDefault;
 struct SortingBubble;
 
 #[cfg(feature = "sort")]
+#[doc = include_str!("../docs/sorting/select.md")]
+struct SortingSelect;
+
+#[cfg(feature = "sort")]
 #[doc = include_str!("../docs/sorting/selection.md")]
 struct SortingSelection;
 
@@ -196,6 +200,30 @@ struct MathComplex;
 #[doc = include_str!("../docs/math/poly.md")]
 struct MathPoly;
 
+#[cfg(feature = "mpoly")]
+#[doc = include_str!("../docs/math/mpoly.md")]
+struct MathMpoly;
+
+#[cfg(feature = "mpoly")]
+#[doc = include_str!("../docs/math/mpoly_arith.md")]
+struct MathMpolyArith;
+
+#[cfg(feature = "mpoly")]
+#[doc = include_str!("../docs/math/mpoly_gcd.md")]
+struct MathMpolyGcd;
+
+#[cfg(feature = "mpoly")]
+#[doc = include_str!("../docs/math/mpoly_groebner.md")]
+struct MathMpolyGroebner;
+
+#[cfg(feature = "mpoly")]
+#[doc = include_str!("../docs/math/mpoly_f4.md")]
+struct MathMpolyF4;
+
+#[cfg(all(feature = "float", feature = "mpoly"))]
+#[doc = include_str!("../docs/math/mpoly_solve.md")]
+struct MathMpolySolve;
+
 #[cfg(feature = "fft")]
 #[doc = include_str!("../docs/math/fft.md")]
 struct MathFft;
@@ -243,6 +271,50 @@ struct MathSparse;
 #[cfg(all(feature = "matrix", feature = "quaternion"))]
 #[doc = include_str!("../docs/math/quaternion.md")]
 struct MathQuaternion;
+
+#[cfg(feature = "random")]
+#[doc = include_str!("../docs/math/random.md")]
+struct MathRandom;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats.md")]
+struct MathStats;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_continuous.md")]
+struct MathStatsContinuous;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_gamma_beta.md")]
+struct MathStatsGammaBeta;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_discrete.md")]
+struct MathStatsDiscrete;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_describe.md")]
+struct MathStatsDescribe;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_sampling_continuous.md")]
+struct MathStatsSamplingContinuous;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_sampling_discrete.md")]
+struct MathStatsSamplingDiscrete;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_regression.md")]
+struct MathStatsRegression;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_intervals.md")]
+struct MathStatsIntervals;
+
+#[cfg(feature = "stats")]
+#[doc = include_str!("../docs/math/stats_tests.md")]
+struct MathStatsTests;
 
 #[cfg(feature = "dual")]
 #[doc = include_str!("../docs/math/dual.md")]

@@ -6,13 +6,13 @@
 //! Both are dense: a vector of the coefficients, the constant first, without zeros at the top, so
 //! that the zero polynomial has none and every other its leading coefficient last.
 
-mod arith;
+pub(crate) mod arith;
 mod basic;
 mod coeff;
 mod div;
 mod eval;
 mod factor;
-mod gcd;
+pub(crate) mod gcd;
 mod modular;
 mod ops;
 mod roots;

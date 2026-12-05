@@ -1,8 +1,8 @@
 [package]
 name = "nettrash-a"
-version = "0.3.1"
+version = "0.3.6"
 edition = "2024"
-description = "Pure-Rust algorithms, no dependencies: 23 sorts; big integers: fast products and division, roots, GCDs, primes, factorisation, modular arithmetic; fixed-width integers with Montgomery pow_mod; rationals; correctly rounded real and complex floats of any precision; quaternions; dual numbers (automatic differentiation); polynomials with fast products, GCDs, certified roots, factorisation; FFTs of any length; prime, extension, binary, AES and GCM finite fields; elliptic curves (secp256k1, P-256, P-384, P-521, Curve25519, Ed25519, SEC 2's binary curves); BN254 and BLS12-381 pairings; hashing to curves (RFC 9380); SHA-2; matrices: LAPACK's decompositions, exact determinants and solutions, Hermite and Smith forms, GF(p) and GF(2); lattices: LLL, L², BKZ, shortest and closest vectors, PSLQ; sparse matrices: direct and Krylov solvers, eigenvalues; numerics: roots, quadrature, ODEs, optimisation, linear programming, interpolation; special functions with stated ulp bounds. Not constant-time."
+description = "Pure-Rust algorithms, no dependencies: 23 sorts; big integers: fast products and division, roots, GCDs, primes, factorisation, modular arithmetic; fixed-width integers with Montgomery pow_mod; rationals; correctly rounded real and complex floats of any precision; quaternions; dual numbers (automatic differentiation); polynomials with fast products, GCDs, certified roots, factorisation; multivariate polynomials: GCDs, resultants, Gröbner bases (F4), solving systems; FFTs of any length; prime, extension, binary, AES and GCM finite fields; elliptic curves (secp256k1, P-256, P-384, P-521, Curve25519, Ed25519, SEC 2's binary curves); BN254 and BLS12-381 pairings; hashing to curves (RFC 9380); SHA-2; matrices: LAPACK's decompositions, exact determinants and solutions, Hermite and Smith forms, GF(p) and GF(2); lattices: LLL, L², BKZ, shortest and closest vectors, PSLQ; sparse matrices: direct and Krylov solvers, eigenvalues; numerics: roots, quadrature, ODEs, optimisation, linear programming, interpolation; special functions with stated ulp bounds. Not constant-time."
 license = "MIT"
 repository = "https://github.com/nettrash/a"
 readme = "../README.md"
@@ -23,8 +23,8 @@ name = "a"
 [features]
 default = ["full"]
 full = [
-    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "numbers", "numerics",
-    "pairing", "poly", "quaternion", "rational", "sort", "sparse", "special", "uint",
+    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "mpoly", "numbers", "numerics",
+    "pairing", "poly", "quaternion", "random", "rational", "sort", "sparse", "special", "stats", "uint",
 ]
 dual = ["matrix", "numerics"]
 ec = ["field", "hash", "numbers", "poly"]
@@ -34,15 +34,18 @@ float = ["numbers", "rational"]
 hash = []
 lattice = ["float", "matrix", "numbers", "rational"]
 matrix = []
+mpoly = ["matrix", "numbers", "poly", "rational"]
 numbers = []
-numerics = ["fft", "matrix"]
+numerics = ["fft", "matrix", "random"]
 pairing = ["ec", "field", "hash", "numbers"]
 poly = ["fft", "numbers", "rational"]
 quaternion = []
+random = []
 rational = ["numbers"]
 sort = []
 sparse = ["matrix"]
 special = []
+stats = ["matrix", "random", "sort", "special"]
 uint = ["numbers"]
 
 # docs.rs documents the whole library and marks each item with the feature it needs.

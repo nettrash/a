@@ -184,7 +184,7 @@ pub(super) fn lgamma_of_dd(c: Dd) -> Dd {
 /// `S(z) = ln Γ(z) − ((z − 1/2) ln z − z + ln √(2π))`, the Stirling remainder, as a
 /// double-double.
 #[inline]
-pub(super) fn stirling_rem(z: f64) -> Dd {
+pub(crate) fn stirling_rem(z: f64) -> Dd {
     if z >= STIRLING_X {
         let r = 1.0 / z;
         let u = r * r;
@@ -1363,6 +1363,20 @@ fn inverse(a: f64, b: f64, t: f64, upper: bool) -> f64 {
     if a.min(b) >= NARROW {
         return narrow(a, b, t, upper);
     }
+    match inverse_side(a, b, t, upper) {
+        // Not converged: no root to report.
+        None => f64::NAN,
+        Some((s, true)) => {
+            let (sh, _) = two_sum(1.0, -s);
+            sh
+        }
+        Some((s, false)) => s,
+    }
+}
+
+/// The iteration of [`inverse`], below `NARROW`: the smaller of the root `x` and `1 − x`, and
+/// whether it is `1 − x`; `None` where the iteration has not converged.
+fn inverse_side(a: f64, b: f64, t: f64, upper: bool) -> Option<(f64, bool)> {
     let ltd = ln_dd(t);
     let lt = ltd.hi;
     // ln(1 − t) (1 − t exact as a double-double), for an iterate where T passes ½: computed
@@ -1559,19 +1573,13 @@ fn inverse(a: f64, b: f64, t: f64, upper: bool) -> f64 {
         }
     }
     if !done {
-        // Not converged: no root to report.
-        return f64::NAN;
+        return None;
     }
     if lo == 0.0 && hi <= f64::from_bits(1) {
         // The root is below the least subnormal.
         s = 0.0;
     }
-    if on_y {
-        let (sh, _) = two_sum(1.0, -s);
-        sh
-    } else {
-        s
-    }
+    Some((s, on_y))
 }
 
 /// The inverse of `I` (`upper` false) or of `1 − I` (`upper` true) at `t`.
@@ -1622,4 +1630,120 @@ pub(super) fn beta_inc_inv_f64(a: f64, b: f64, p: f64) -> f64 {
 /// The `x` with `1 − I_x(a, b) = q`.
 pub(super) fn beta_inc_c_inv_f64(a: f64, b: f64, q: f64) -> f64 {
     inverse_of(a, b, q, true)
+}
+
+// ------------------------------------------------------------------ for `a::math::stats`
+
+/// [`power_exponent`] with the logarithms away from the mean taken to `2⁻¹⁰⁰` in place of `2⁻⁷²`:
+/// their error reaches the exponent times the parameter, which the incomplete beta function's
+/// own results bear (a sum of the terms follows) and a density of parameters of `10⁶` does not.
+#[cfg(feature = "stats")]
+fn power_exponent_acc(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
+    let (ch, cl) = two_sum(a, b);
+    let c = Dd { hi: ch, lo: cl };
+    let d = if x.hi <= y.hi {
+        prod_minus(x, c, a)
+    } else {
+        prod_minus(y, c, b).neg()
+    };
+    let r = d.div_f64(a);
+    let s = d.neg().div_f64(b);
+    // ln v to 2⁻¹⁰⁰ for a normal v.
+    let ln = |v: Dd| {
+        if v.hi >= f64::MIN_POSITIVE {
+            ln_acc_of_dd(v)
+        } else {
+            ln_of_dd(v)
+        }
+    };
+    let pr = if r.hi.abs() < PHI_SERIES {
+        phi_small(r)
+    } else if x.hi >= TINY {
+        ln(x.mul(c).div_f64(a)).sub(r)
+    } else {
+        ln(x).add(ln(c.div_f64(a))).sub(r)
+    };
+    let ps = if s.hi.abs() < PHI_SERIES {
+        phi_small(s)
+    } else if y.hi >= TINY {
+        ln(y.mul(c).div_f64(b)).sub(s)
+    } else {
+        ln(y).add(ln(c.div_f64(b))).sub(s)
+    };
+    pr.mul_f64(a).add(ps.mul_f64(b))
+}
+
+/// `ln(x^a y^b / B(a, b))` as a double-double, for finite `a, b > 0` below `2⁹⁹⁶` and the
+/// arguments as double-doubles in `(0, 1)` with `x + y = 1`: the power terms of `I_x(a, b)`, as
+/// the sum of their exponent and the logarithm of their factor, so that it holds where they
+/// underflow. With `density`, `ln(x^(a−1) y^(b−1) / B(a, b))`, the logarithm of the beta
+/// density: for parameters below 8 with `a − 1` and `b − 1` exact, so that a parameter of 1
+/// leaves no term of its argument.
+#[cfg(feature = "stats")]
+pub(super) fn ln_power_terms_dd(a: f64, b: f64, x: Dd, y: Dd, density: bool) -> Dd {
+    let pre = Pre::new(a, b);
+    let (lx, ly) = (ln_of_dd(x), ln_of_dd(y));
+    if pre.small {
+        let mut e = if density {
+            let (ah, al) = two_sum(a, -1.0);
+            let (bh, bl) = two_sum(b, -1.0);
+            lx.mul(Dd { hi: ah, lo: al })
+                .add(ly.mul(Dd { hi: bh, lo: bl }))
+        } else {
+            lx.mul_f64(a).add(ly.mul_f64(b))
+        };
+        if pre.ds.hi != 0.0 {
+            e = e.add(pre.ds);
+        }
+        return e.add(ln_of_dd(pre.m));
+    }
+    let e = power_exponent_acc(a, b, x, y)
+        .add(pre.ds)
+        .add(ln_of_dd(pre.m));
+    if density { e.sub(lx).sub(ly) } else { e }
+}
+
+/// `(I_x(a, b), 1 − I_x(a, b))` as double-doubles, for finite `a, b > 0` below `2⁹⁹⁶` and the
+/// arguments as double-doubles in `(0, 1)` with `x + y = 1`: [`beta_inc_f64`] and
+/// [`beta_inc_c_f64`] of an argument that is not a float, before their rounding.
+#[cfg(feature = "stats")]
+pub(super) fn beta_inc_pair_dd(a: f64, b: f64, x: Dd, y: Dd) -> (Dd, Dd) {
+    if a == 1.0 || b == 1.0 {
+        // I_x(a, 1) = x^a and 1 − I_x(1, b) = y^b: the power and its complement, each as such
+        // (`ibeta_core` gives the one that was asked for).
+        let e = if b == 1.0 {
+            ln_of_dd(x).mul_f64(a)
+        } else {
+            ln_of_dd(y).mul_f64(b)
+        };
+        let p = Scaled { e, m: Dd::new(1.0) }.value();
+        let c = expm1_dd(e).neg();
+        return if b == 1.0 { (p, c) } else { (c, p) };
+    }
+    let (v, comp) = ibeta_core(a, b, x, y, false, &Pre::new(a, b));
+    let v = v.value();
+    let c = Dd::new(1.0).sub(v);
+    if comp { (c, v) } else { (v, c) }
+}
+
+/// `(x, 1 − x)` of the root `x` of `I_x(a, b) = t` (of `1 − I_x(a, b) = t` with `upper`): the
+/// smaller of the two is the iteration's own variable, and the other its complement rounded, so
+/// that a root beside 1 keeps its distance from it. As [`beta_inc_inv_f64`] elsewhere.
+#[cfg(feature = "stats")]
+pub(super) fn beta_inc_inv_pair(a: f64, b: f64, t: f64, upper: bool) -> (f64, f64) {
+    let ordinary = a > 0.0 && b > 0.0 && a.max(b) < HUGE && a.min(b) < NARROW && t > 0.0 && t < 1.0;
+    if !ordinary {
+        let x = inverse_of(a, b, t, upper);
+        return (x, 1.0 - x);
+    }
+    let (t, upper) = if t <= 0.5 {
+        (t, upper)
+    } else {
+        (1.0 - t, !upper)
+    };
+    match inverse_side(a, b, t, upper) {
+        None => (f64::NAN, f64::NAN),
+        Some((s, true)) => (1.0 - s, s),
+        Some((s, false)) => (s, 1.0 - s),
+    }
 }

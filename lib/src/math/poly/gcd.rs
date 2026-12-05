@@ -14,7 +14,7 @@ mod limbs;
 mod modpoly;
 mod nmod;
 mod subres;
-mod zz;
+pub(crate) mod zz;
 
 use super::Polynomial;
 use super::coeff::Field;
