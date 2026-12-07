@@ -18,7 +18,7 @@ const BIG: i32 = 600;
 const HUGE_N: u32 = 10_000_000;
 
 /// `(sin(x − nπ/2), cos(x − nπ/2))` as double-doubles.
-#[inline]
+#[inline(always)]
 fn sin_cos_shift(x: f64, n: u32) -> (Dd, Dd) {
     let (q, r) = rem_pio2(x);
     sin_cos_quadrant_dd(q.wrapping_sub(n as i64), r)
@@ -36,8 +36,11 @@ fn combine(a: Dd, s: Dd, b: Dd, c: Dd, x: f64) -> f64 {
     qt + (((v - p) - pe) + lo) / x
 }
 
+fma_fn!(fn hankel_pq(n: u32, x: f64) -> (Dd, Dd) = hankel_pq_k);
+
 /// The terminating Hankel sums `(P, Q)` of the order `n + 1/2` at `x`.
-fn hankel_pq(n: u32, x: f64) -> (Dd, Dd) {
+#[inline(always)]
+fn hankel_pq_k(n: u32, x: f64) -> (Dd, Dd) {
     let xi = 1.0 / x;
     let mut p = Dd::new(1.0);
     let mut q = Dd::new(0.0);
@@ -57,8 +60,11 @@ fn hankel_pq(n: u32, x: f64) -> (Dd, Dd) {
     (p, q)
 }
 
+fma_fn!(fn series_prefactor(n: u32, x: f64) -> (Dd, i32) = series_prefactor_k);
+
 /// `x^n/(2n + 1)!!` as `m·2^e`.
-fn series_prefactor(n: u32, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn series_prefactor_k(n: u32, x: f64) -> (Dd, i32) {
     if n <= 40 {
         // Π x/(2k + 1), compensated (the running product with its error to first order, each
         // factor a double-double from one division and its remainder).
@@ -96,10 +102,13 @@ fn series_prefactor(n: u32, x: f64) -> (Dd, i32) {
     exp_parts(a.hi, a.lo)
 }
 
+fma_fn!(fn series_sum(n: u32, x: f64, minus: bool) -> Dd = series_sum_k);
+
 /// `Σ (∓x²/2)^k/(k!·(2n + 3)(2n + 5)…(2n + 2k + 1))` (`−` for `j`), compensated: each term and
 /// the sum with their errors to first order, the ratio of two terms a double-double from one
 /// division and its remainder, off the chain (the double-double run's accuracy).
-fn series_sum(n: u32, x: f64, minus: bool) -> Dd {
+#[inline(always)]
+fn series_sum_k(n: u32, x: f64, minus: bool) -> Dd {
     let (qh, ql) = super::dd::two_prod(x, x);
     let (qh, ql) = if minus {
         (-0.5 * qh, -0.5 * ql)
@@ -133,13 +142,17 @@ fn quot(h: f64, l: f64, d: f64) -> (f64, f64) {
     (q, (((h - p) - pe) + l) / d)
 }
 
+#[inline(always)]
 fn series(n: u32, x: f64, minus: bool) -> f64 {
     let (m, e) = series_prefactor(n, x);
     ldexp(m.mul(series_sum(n, x, minus)).value(), e)
 }
 
+fma_entry!(bessel::sph, pub(crate) fn sph_j(n: u32, x: f64) -> f64 = sph_j_k);
+
 /// `jₙ(x)`.
-pub(crate) fn sph_j(n: u32, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn sph_j_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -228,8 +241,11 @@ pub(crate) fn sph_j(n: u32, x: f64) -> f64 {
     ldexp(scale.value(), -e)
 }
 
+fma_entry!(bessel::sph, pub(crate) fn sph_y(n: u32, x: f64) -> f64 = sph_y_k);
+
 /// `yₙ(x)` (`−∞` at 0; `yₙ(−x) = (−1)^(n+1) yₙ(x)`).
-pub(crate) fn sph_y(n: u32, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn sph_y_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -291,6 +307,7 @@ pub(crate) fn sph_y(n: u32, x: f64) -> f64 {
 const TINY_X: f64 = 3.054_936_363_499_605e-151; // 2⁻⁵⁰⁰
 
 /// `x = f·2^e`, `f` in `[1, 2)`, for a positive finite `x` (the subnormals too).
+#[inline(always)]
 fn frexp(x: f64) -> (f64, i32) {
     let (x, e0) = if x < f64::MIN_POSITIVE {
         (x * pow2i(64), -64)
@@ -308,6 +325,7 @@ fn frexp(x: f64) -> (f64, i32) {
 /// `(2n − 1)!!/x^(n+1)` as `m·2^e` for `x < 2⁻⁵⁰⁰`, the leading term of `−yₙ(x)` and of
 /// `(2/π)·kₙ(x)` (the next is `x²/2` of it), for `n ≤ 1`; `None` for `n ≥ 2`, where it is beyond
 /// `3·2¹⁵⁰⁰`.
+#[inline(always)]
 fn tiny_lead(n: u32, x: f64) -> Option<(Dd, i32)> {
     if n >= 2 {
         return None;
@@ -321,8 +339,11 @@ fn tiny_lead(n: u32, x: f64) -> Option<(Dd, i32)> {
     })
 }
 
+fma_entry!(bessel::sph, pub(crate) fn sph_i(n: u32, x: f64) -> f64 = sph_i_k);
+
 /// `iₙ(x)` (`iₙ(−x) = (−1)ⁿ iₙ(x)`).
-pub(crate) fn sph_i(n: u32, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn sph_i_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -397,11 +418,14 @@ const PIO2_DD: Dd = Dd {
     lo: 6.123_233_995_736_766e-17,
 };
 
+fma_fn!(fn i_closed(n: u32, x: f64) -> f64 = i_closed_k);
+
 /// `iₙ(x) = (e^x·Σ(−1)ᵏ aₖ/xᵏ − (−1)ⁿ e^(−x)·Σ aₖ/xᵏ)/(2x)`, `aₖ = (n + k)!/(k!(n − k)!·2ᵏ)`, both
 /// sums and their terms in double-double, for `n < I_DEBYE_N` from the end of the series on, where
 /// the terms cancel by `2⁴⁰` at most (the error of a term, about `2⁻⁹⁸` of it, stays below `2⁻⁵⁸`
 /// of the value); both exponentials are kept.
-fn i_closed(n: u32, x: f64) -> f64 {
+#[inline(always)]
+fn i_closed_k(n: u32, x: f64) -> f64 {
     let nf = n as f64;
     // Compensated: the terms and both sums with their errors to first order (the double-double
     // run's accuracy); 1/x a double-double once, each ratio (n + k)(n − k + 1)/(2k)·(1/x) formed
@@ -446,8 +470,11 @@ fn i_closed(n: u32, x: f64) -> f64 {
     ldexp(s.div(Dd::new(2.0 * x)).value(), kp)
 }
 
+fma_entry!(bessel::sph, pub(crate) fn sph_k(n: u32, x: f64) -> f64 = sph_k_k);
+
 /// `kₙ(x) = √(π/(2x))·K_(n+1/2)(x)` (`∞` at 0, NaN for `x < 0`).
-pub(crate) fn sph_k(n: u32, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn sph_k_k(n: u32, x: f64) -> f64 {
     if x.is_nan() || x < 0.0 {
         return f64::NAN;
     }

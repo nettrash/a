@@ -45,7 +45,7 @@ fn is_int(x: f64) -> bool {
 
 /// `B(a, b)` for `10⁻¹⁰⁰ < a, b < 8` as a double-double: `R(a + b)/(R(a)R(b))`, `R = 1/Γ` in
 /// double-double, the low part of `a + b` through `ψ`.
-#[inline]
+#[inline(always)]
 fn beta_small_dd(a: f64, b: f64) -> Dd {
     let (ch, cl) = two_sum(a, b);
     let mut rc = rgamma_dd(ch);
@@ -55,8 +55,11 @@ fn beta_small_dd(a: f64, b: f64) -> Dd {
     rc.div(rgamma_dd(a).mul(rgamma_dd(b)))
 }
 
+fma_fn!(pub(super) fn lbeta_pos_dd(a: f64, b: f64) -> Dd = lbeta_pos_dd_k);
+
 /// `ln B(a, b)` for finite `a, b > 0`, as a double-double.
-pub(super) fn lbeta_pos_dd(a: f64, b: f64) -> Dd {
+#[inline(always)]
+fn lbeta_pos_dd_k(a: f64, b: f64) -> Dd {
     let (a, b) = if a <= b { (a, b) } else { (b, a) };
     if b < STIRLING_HALF {
         let (ch, cl) = two_sum(a, b);
@@ -104,7 +107,7 @@ pub(super) fn lbeta_pos_dd(a: f64, b: f64) -> Dd {
 const STIRLING_HALF: f64 = 8.0;
 
 /// The sign of `Γ(x)` of a non-pole `x`.
-#[inline]
+#[inline(always)]
 fn gamma_sign(x: f64) -> f64 {
     if x > 0.0 || (x.floor() as i64) % 2 == 0 {
         1.0
@@ -121,20 +124,20 @@ fn sum(x: f64, y: f64) -> Dd {
 }
 
 /// A double-double is a pole of `Γ` (a non-positive integer, exactly).
-#[inline]
+#[inline(always)]
 fn is_pole(d: Dd) -> bool {
     d.lo == 0.0 && d.hi <= 0.0 && is_int(d.hi)
 }
 
 /// `1 − x` of a double-double.
-#[inline]
+#[inline(always)]
 fn one_minus(x: Dd) -> Dd {
     let (hi, lo) = two_sum(1.0, -x.hi);
     Dd { hi, lo }.add_f64(-x.lo)
 }
 
 /// `ln |sin(πx)|` and the sign of `sin(πx)`, for a double-double `x` that is not an integer.
-#[inline]
+#[inline(always)]
 fn ln_sin_pi(x: Dd) -> (Dd, f64) {
     let s = sin_pi_of_dd(x);
     if s.hi < 0.0 {
@@ -145,7 +148,7 @@ fn ln_sin_pi(x: Dd) -> (Dd, f64) {
 }
 
 /// The sign of `Γ(x)` of a non-pole double-double (that of `sin(πx)` for `x < 0`).
-#[inline]
+#[inline(always)]
 fn gamma_sign_of_dd(x: Dd) -> f64 {
     if x.hi > 0.0 || x.lo == 0.0 {
         gamma_sign(x.hi)
@@ -156,6 +159,7 @@ fn gamma_sign_of_dd(x: Dd) -> f64 {
 
 /// `ln Γ(x)` of a positive double-double, the low part through `ψ` (to first order: `x.lo` is
 /// below half an ulp of `x.hi`, so the second order is below `2⁻¹⁰⁷(1 + x)`).
+#[inline(always)]
 fn lgamma_pos_of_dd(x: Dd) -> Dd {
     if x.hi >= INT {
         // (ψ = ln x to far below an ulp here.)
@@ -172,6 +176,7 @@ fn lgamma_pos_of_dd(x: Dd) -> Dd {
 /// `ln Γ(x) − ln Γ(x + d)` for positive double-doubles `x` and `x + d`: a Stirling difference
 /// where either is at least 8 (the difference of two logarithms of gamma functions would lose
 /// their size in absolute error), else the difference of the two.
+#[inline(always)]
 fn lgamma_ratio(x: Dd, d: Dd) -> Dd {
     let y = x.add(d);
     if x.hi >= STIRLING_HALF {
@@ -184,6 +189,7 @@ fn lgamma_ratio(x: Dd, d: Dd) -> Dd {
 }
 
 /// `ln B(p, q)` of positive double-doubles (`lbeta_pos_dd` where both are `f64`s).
+#[inline(always)]
 fn lbeta_pos_of_dd(p: Dd, q: Dd) -> Dd {
     if p.lo == 0.0 && q.lo == 0.0 {
         return lbeta_pos_dd(p.hi, q.hi);
@@ -200,6 +206,8 @@ fn lbeta_pos_of_dd(p: Dd, q: Dd) -> Dd {
     lgamma_pos_of_dd(p).add(lgamma_ratio(q, p))
 }
 
+fma_fn!(fn lbeta_reflected(a: Dd, b: Dd, c: Dd) -> (Dd, f64) = lbeta_reflected_k);
+
 /// `ln |B(a, b)|` and the sign of `B(a, b)` for double-doubles `a`, `b` and `c = a + b` none of
 /// which is a pole, `a` or `b` negative: the reflection formula makes of `B` a beta function of
 /// positive arguments and sines (with `a ≤ b`),
@@ -207,7 +215,8 @@ fn lbeta_pos_of_dd(p: Dd, q: Dd) -> Dd {
 /// * `a, b < 0`: `B = π sin(πc)/(sin(πa) sin(πb)) / ((1 − c) B(1 − a, 1 − b))`,
 /// * `a < 0 < b`, `c < 0`: `B = (sin(πc)/sin(πa)) B(b, 1 − c)`,
 /// * `a < 0 < b`, `c > 0`: `B = π/(sin(πa) · b · B(c, 1 − a))`.
-fn lbeta_reflected(a: Dd, b: Dd, c: Dd) -> (Dd, f64) {
+#[inline(always)]
+fn lbeta_reflected_k(a: Dd, b: Dd, c: Dd) -> (Dd, f64) {
     let (a, b) = if a.hi <= b.hi { (a, b) } else { (b, a) };
     let (la, sa) = ln_sin_pi(a);
     if b.hi < 0.0 {
@@ -233,7 +242,7 @@ fn lbeta_reflected(a: Dd, b: Dd, c: Dd) -> (Dd, f64) {
 }
 
 /// `ln |B(a, b)|` and its sign for non-pole double-doubles, `c = a + b` not a pole either.
-#[inline]
+#[inline(always)]
 fn lbeta_signed(a: Dd, b: Dd, c: Dd) -> (Dd, f64) {
     if a.hi > 0.0 && b.hi > 0.0 {
         (lbeta_pos_of_dd(a, b), 1.0)
@@ -242,8 +251,11 @@ fn lbeta_signed(a: Dd, b: Dd, c: Dd) -> (Dd, f64) {
     }
 }
 
+fma_entry!(gamma::beta, pub(crate) fn beta_f64(a: f64, b: f64) -> f64 = beta_f64_k);
+
 /// `B(a, b)` of `f64`s.
-pub(super) fn beta_f64(a: f64, b: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn beta_f64_k(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         return a + b;
     }
@@ -279,8 +291,11 @@ pub(super) fn beta_f64(a: f64, b: f64) -> f64 {
     s * exp_f64(l)
 }
 
+fma_entry!(gamma::beta, pub(crate) fn lbeta_f64(a: f64, b: f64) -> f64 = lbeta_f64_k);
+
 /// `ln |B(a, b)|` of `f64`s.
-pub(super) fn lbeta_f64(a: f64, b: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn lbeta_f64_k(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         return a + b;
     }
@@ -306,9 +321,11 @@ pub(super) fn lbeta_f64(a: f64, b: f64) -> f64 {
     }
 }
 
+fma_entry!(gamma::beta, #[inline] pub(crate) fn factorial_f64(x: f64) -> f64 = factorial_f64_k);
+
 /// `x! = Γ(x + 1)` of an `f64` (NaN at the negative integers).
-#[inline]
-pub(super) fn factorial_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn factorial_f64_k(x: f64) -> f64 {
     if (0.0..=170.0).contains(&x) && is_int(x) {
         return FACT_HI[x as usize];
     }
@@ -328,7 +345,7 @@ fn fact_dd(n: f64) -> Dd {
 /// `Π (x + start + step·i)` for `i` in `0..m`, every factor an exact double-double `h + l`,
 /// compensated: `p` with the sum `e` of the rounding errors (`p·l` per factor, and the error of
 /// each product).
-#[inline]
+#[inline(always)]
 fn product(x: f64, start: f64, step: f64, m: u32) -> Dd {
     let mut p = 1.0;
     let mut e = 0.0;
@@ -343,7 +360,7 @@ fn product(x: f64, start: f64, step: f64, m: u32) -> Dd {
 }
 
 /// `m!` as a double-double for `m ≤ 32`.
-#[inline]
+#[inline(always)]
 fn factorial_dd(m: u32) -> Dd {
     let mut p = Dd::new(1.0);
     for i in 2..=m {
@@ -352,9 +369,15 @@ fn factorial_dd(m: u32) -> Dd {
     p
 }
 
+fma_entry!(
+    gamma::beta,
+    #[inline]
+    pub(crate) fn binomial_f64(n: f64, k: f64) -> f64 = binomial_f64_k
+);
+
 /// `C(n, k)` of `f64`s.
-#[inline]
-pub(super) fn binomial_f64(n: f64, k: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn binomial_f64_k(n: f64, k: f64) -> f64 {
     // Integers 0 ≤ k ≤ n ≤ 170 from the tables, inlined; the rest out of line.
     if (0.0..=170.0).contains(&n) && is_int(n) && is_int(k) && (0.0..=n).contains(&k) {
         let k = k.min(n - k);
@@ -369,9 +392,11 @@ pub(super) fn binomial_f64(n: f64, k: f64) -> f64 {
     binomial_rest(n, k)
 }
 
+fma_fn!(#[inline(never)] fn binomial_rest(n: f64, k: f64) -> f64 = binomial_rest_k);
+
 /// `binomial_f64` but for the integers in the table.
-#[inline(never)]
-fn binomial_rest(n: f64, k: f64) -> f64 {
+#[inline(always)]
+fn binomial_rest_k(n: f64, k: f64) -> f64 {
     if n.is_nan() || k.is_nan() {
         return n + k;
     }
@@ -436,8 +461,11 @@ fn binomial_rest(n: f64, k: f64) -> f64 {
     su * sb * exp_f64(ln_of_dd(au).add(lb).neg())
 }
 
+fma_entry!(gamma::beta, pub(crate) fn pochhammer_f64(x: f64, n: f64) -> f64 = pochhammer_f64_k);
+
 /// `(x)ₙ = Γ(x + n)/Γ(x)` of `f64`s.
-pub(super) fn pochhammer_f64(x: f64, n: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn pochhammer_f64_k(x: f64, n: f64) -> f64 {
     if x.is_nan() || n.is_nan() {
         return x + n;
     }
@@ -489,13 +517,16 @@ pub(super) fn pochhammer_f64(x: f64, n: f64) -> f64 {
     s * exp_f64(l)
 }
 
+fma_fn!(fn lpoch_reflected(x: f64, n: f64, c: Dd) -> (Dd, f64) = lpoch_reflected_k);
+
 /// `ln |(x)ₙ|` and the sign of `(x)ₙ` for `x` or `c = x + n` negative (neither a pole), by the
 /// reflection formula: Pochhammer symbols (or products) of positive arguments and sines,
 ///
 /// * `x, c < 0`: `(x)ₙ = (sin(πx)/sin(πc)) Γ(1 − x)/Γ(1 − c)`, with `1 − c = (1 − x) − n`,
 /// * `x < 0 < c`: `(x)ₙ = Γ(c) Γ(1 − x) sin(πx)/π`,
 /// * `c < 0 < x`: `(x)ₙ = π/(sin(πc) Γ(1 − c) Γ(x))`.
-fn lpoch_reflected(x: f64, n: f64, c: Dd) -> (Dd, f64) {
+#[inline(always)]
+fn lpoch_reflected_k(x: f64, n: f64, c: Dd) -> (Dd, f64) {
     let xd = Dd::new(x);
     if x < 0.0 && c.hi < 0.0 {
         let (lx, sx) = ln_sin_pi(xd);

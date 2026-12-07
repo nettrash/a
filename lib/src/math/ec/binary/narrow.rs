@@ -459,6 +459,19 @@ impl<R: Reduce> Arith<R> {
     /// levels (nine) for four, the six of its three-term form for three; the schoolbook otherwise.
     #[inline(always)]
     fn wide(&self, x: &W, y: &W) -> D {
+        // The field's own fixed products of `PCLMULQDQ`, compiled with the instruction enabled
+        // and the words in vector registers: one call a product, where the public `Clmul::mul`
+        // would be one a product of words.
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if self.clmul == Clmul::Pclmulqdq {
+            let mut t = [0u64; 8];
+            // SAFETY: the kernel is the field's, which holds `PCLMULQDQ` only when the CPU has
+            // it (`BinaryField::with_clmul` checks); `n ≤ 4`, so that the product is made.
+            unsafe {
+                crate::math::field::small_pclmulqdq(&x[..self.n], &y[..self.n], &mut t);
+            }
+            return t;
+        }
         let c = Word(self.clmul);
         // The 256-bit product of two words each, by three products.
         let two = |a0: u64, a1: u64, b0: u64, b1: u64| -> [u64; 4] {
@@ -517,6 +530,12 @@ impl<R: Reduce> Arith<R> {
     #[inline]
     fn square(&self, x: &W) -> W {
         let mut t = [0u64; 8];
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if self.clmul == Clmul::Pclmulqdq {
+            // SAFETY: as in `wide`, the field holds `PCLMULQDQ` only when the CPU has it.
+            unsafe { crate::math::field::square_pclmulqdq(&x[..self.n], &mut t) };
+            return self.reduce(t);
+        }
         let spread = self.clmul == Clmul::Portable;
         for i in 0..self.n {
             let p = if spread {

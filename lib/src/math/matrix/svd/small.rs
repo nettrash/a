@@ -4,7 +4,9 @@
 //! rotations applied straight to them; the singular values alone by dqds. No allocation but the
 //! results': the scratch is on the stack.
 
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
 use super::super::hermitian::small::{make_column, reflect_columns, reflect_columns2};
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
 use super::super::hermitian::{dotc, fma, fma_conj, lanes, lanes_of};
 use super::super::{Matrix, Scalar};
 use super::bidiagonal::reflector;
@@ -96,6 +98,13 @@ fn solve<T: Scalar, const N: usize, const M: usize>(
     )
 }
 
+// The kernels below are a macro so that x86-64 can compile them twice: as they are, and for
+// AVX2 and FMA with the multiply-adds fused, for a processor found to have both when the
+// program runs. `$fma` is whether the multiply-adds are fused, and `$feature` the features the
+// functions are compiled for; the functions marked `#[inline(always)]` take those of their
+// callers.
+macro_rules! kernels {
+    ($fma:expr $(, $feature:literal)?) => {
 /// Reduces the `m × n` column-major `a`, `m ≥ n`, to the real upper bidiagonal `B = Q*·A·P`,
 /// one column and row at a time, the reflections of LAPACK's `gebd2`: `Q = H₀·H₁·…·H_{n-1}`, the
 /// vector of `H_j`
@@ -110,7 +119,8 @@ fn solve<T: Scalar, const N: usize, const M: usize>(
 /// `f_k = τ_p·conj(w_k)` from the right reflection not yet applied, and `v` the left one's
 /// vector, the products `v*·(x_k - f_k·t) = v*·x_k - f_k·(v*·t)` come from the columns as held,
 /// and the row the next right reflection is made of from them alone.
-fn bidiagonalize<T: Scalar, const N: usize, const M: usize>(
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::svd::small) fn bidiagonalize<T: Scalar, const N: usize, const M: usize>(
     a: &mut [T],
     m: usize,
     n: usize,
@@ -192,6 +202,7 @@ fn bidiagonalize<T: Scalar, const N: usize, const M: usize>(
 /// `p_j = (1, v)*·x_j` for the `k` columns `x_j` of `c` (leading dimension `ld`), each of
 /// `v.len() + 1` elements: four columns a pass, in lanes of two vector registers each, so that
 /// the products' additions don't wait on one another.
+$(#[target_feature(enable = $feature)])?
 fn products<T: Scalar>(v: &[T], c: &[T], ld: usize, k: usize, p: &mut [T]) {
     match size_of::<T>() {
         4 => products_by::<T, 8>(v, c, ld, k, p),
@@ -201,6 +212,7 @@ fn products<T: Scalar>(v: &[T], c: &[T], ld: usize, k: usize, p: &mut [T]) {
 }
 
 /// [`products`] with `L` lanes.
+$(#[target_feature(enable = $feature)])?
 fn products_by<T: Scalar, const L: usize>(v: &[T], c: &[T], ld: usize, k: usize, p: &mut [T]) {
     let len = v.len() + 1;
     let col = |j: usize| &c[j * ld..j * ld + len];
@@ -238,6 +250,7 @@ fn products_by<T: Scalar, const L: usize>(v: &[T], c: &[T], ld: usize, k: usize,
 /// `x_j -= f_j·t + g_j·v` for the `k = g.len()` columns `x_j` of `c` (leading dimension `ld`)
 /// of `v.len()` elements, and with `accumulate`, `y = Σ w_j·x_j` of the results: four columns a
 /// pass, each element of `t`, `v` and `y` loaded once for the four.
+$(#[target_feature(enable = $feature)])?
 fn update<T: Scalar>(
     v: &[T],
     (t, f): (&[T], &[T]),
@@ -256,6 +269,7 @@ fn update<T: Scalar>(
 }
 
 /// [`update`], the sums with `ACCUMULATE`.
+$(#[target_feature(enable = $feature)])?
 fn update_by<T: Scalar, const ACCUMULATE: bool>(
     v: &[T],
     (t, f): (&[T], &[T]),
@@ -330,7 +344,8 @@ fn columns4<T: Scalar, const ACCUMULATE: bool>(
 /// `V = P = G₀·G₁·…·G_{n-2}`, `n × n`, from the right reflections [`bidiagonalize`] left in the
 /// rows of `a`, as LAPACK's `ungbr`: from the last, two at a time, each pair applied to the
 /// columns it changes, then turned into its own two columns.
-fn form_v<T: Scalar, const N: usize>(a: &[T], m: usize, n: usize, taus: &[T]) -> Vec<T> {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::svd::small) fn form_v<T: Scalar, const N: usize>(a: &[T], m: usize, n: usize, taus: &[T]) -> Vec<T> {
     let mut v = vec![T::zero(); n * n];
     if n == 0 {
         return v;
@@ -380,7 +395,8 @@ fn form_v<T: Scalar, const N: usize>(a: &[T], m: usize, n: usize, taus: &[T]) ->
 /// [`bidiagonalize`] left below the diagonal of `a`, as LAPACK's `ung2r`: from the last, two at
 /// a time, each pair applied to the columns of `U` it changes, then turned into its own two
 /// columns.
-fn form_u<T: Scalar>(a: &mut [T], m: usize, n: usize, taus: &[T]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::svd::small) fn form_u<T: Scalar>(a: &mut [T], m: usize, n: usize, taus: &[T]) {
     // `H_j` acts on the rows from `j`, its vector after the leading one in column `j` below the
     // diagonal, and makes column `j`.
     let mut j = n;
@@ -411,6 +427,7 @@ fn form_u<T: Scalar>(a: &mut [T], m: usize, n: usize, taus: &[T]) {
 }
 
 /// [`make_column`] with the vector already in place below the diagonal of `col`.
+$(#[target_feature(enable = $feature)])?
 fn in_place_column<T: Scalar>(col: &mut [T], c: usize, tau: T) {
     col[..c].fill(T::zero());
     col[c] = T::one() - tau;
@@ -418,6 +435,51 @@ fn in_place_column<T: Scalar>(col: &mut [T], c: usize, tau: T) {
     for x in &mut col[c + 1..] {
         *x *= minus;
     }
+}
+    };
+}
+
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
+kernels!(cfg!(any(target_arch = "aarch64", target_feature = "fma")));
+
+/// The kernels as the crate is built.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod base {
+    use super::super::super::hermitian::base::{dotc, fma, fma_conj, lanes, lanes_of};
+    use super::super::super::hermitian::small::base::{
+        make_column, reflect_columns, reflect_columns2,
+    };
+    use super::*;
+    kernels!(cfg!(target_feature = "fma"));
+}
+
+/// The kernels compiled for AVX2 and FMA, to run on a processor that has both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod avx2 {
+    use super::super::super::hermitian::avx2::{dotc, fma, fma_conj, lanes, lanes_of};
+    use super::super::super::hermitian::small::avx2::{
+        make_column, reflect_columns, reflect_columns2,
+    };
+    use super::*;
+    kernels!(true, "avx2,fma");
+}
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+avx2_fma_choice! {
+    /// [`base::bidiagonalize`], or [`avx2::bidiagonalize`] on a processor that has AVX2 and FMA.
+    fn bidiagonalize<T: Scalar, const N: usize, const M: usize>(
+        a: &mut [T],
+        m: usize,
+        n: usize,
+        d: &mut [T::Real],
+        e: &mut [T::Real],
+        tauq: &mut [T],
+        taup: &mut [T],
+    );
+    /// [`base::form_v`], or [`avx2::form_v`] on a processor that has AVX2 and FMA.
+    fn form_v<T: Scalar, const N: usize>(a: &[T], m: usize, n: usize, taus: &[T]) -> Vec<T>;
+    /// [`base::form_u`], or [`avx2::form_u`] on a processor that has AVX2 and FMA.
+    fn form_u<T: Scalar>(a: &mut [T], m: usize, n: usize, taus: &[T]);
 }
 
 /// Columns of a column-major block of any element type that the QR algorithm's rotations, real,
@@ -457,7 +519,26 @@ impl<T: Scalar> qr::Vectors<T::Real> for Cols<'_, T> {
 /// `(x, y) = (c·x + s·y, c·y - s·x)`, the parts alike. Kept out of line, as the real one is.
 #[inline(never)]
 fn rotate<T: Scalar>(x: &mut [T], y: &mut [T], c: T::Real, s: T::Real) {
-    let fma = qr::fma::<T::Real>;
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if crate::math::matrix::x86::avx2_fma() {
+        // SAFETY: the processor has AVX2 and FMA.
+        return unsafe { rotate_avx2(x, y, c, s) };
+    }
+    rotate_by::<T, { qr::FMA }>(x, y, c, s)
+}
+
+/// [`rotate`] compiled for AVX2 and FMA, its multiply-adds fused, to run on a processor found
+/// to have both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "avx2,fma")]
+fn rotate_avx2<T: Scalar>(x: &mut [T], y: &mut [T], c: T::Real, s: T::Real) {
+    rotate_by::<T, true>(x, y, c, s)
+}
+
+/// [`rotate`], its multiply-adds fused when `F` is set.
+#[inline(always)]
+fn rotate_by<T: Scalar, const F: bool>(x: &mut [T], y: &mut [T], c: T::Real, s: T::Real) {
+    let fma = |a: T::Real, b: T::Real, c: T::Real| if F { a.mul_add(b, c) } else { a * b + c };
     for (x, y) in x.iter_mut().zip(y.iter_mut()) {
         let (a, b) = (*x, *y);
         *x = T::from_parts(fma(c, a.re(), s * b.re()), fma(c, a.im(), s * b.im()));

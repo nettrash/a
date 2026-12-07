@@ -7,14 +7,14 @@
 //! The tables are printed by `gen_util.py` in this directory (with `gen_fit.py`), but
 //! `ATAN_EIGHTHS` and `STIRLING`, which `gen_complex.py` prints.
 
-use crate::math::special::dd::Dd;
+use super::super::dd::Dd;
 
 /// Whether the target fuses multiply-adds in hardware; elsewhere `mul_add` is a library call.
-const FMA: bool = cfg!(any(target_arch = "aarch64", target_feature = "fma"));
+const FMA: bool = super::super::FUSED || cfg!(any(target_arch = "aarch64", target_feature = "fma"));
 
 /// `a·b + c`, rounded once where the target fuses multiply-adds.
 #[inline(always)]
-pub(in crate::math::special) fn mla(a: f64, b: f64, c: f64) -> f64 {
+pub(in super::super) fn mla(a: f64, b: f64, c: f64) -> f64 {
     if FMA { a.mul_add(b, c) } else { a * b + c }
 }
 
@@ -22,7 +22,7 @@ pub(in crate::math::special) fn mla(a: f64, b: f64, c: f64) -> f64 {
 /// the hardware has it, else Dekker's product `p + e` and `p + (e + c)`, so that the result is
 /// rounded about once either way (`mla` without the hardware rounds twice).
 #[inline(always)]
-pub(in crate::math::special) fn mla_exact(a: f64, b: f64, c: f64) -> f64 {
+pub(in super::super) fn mla_exact(a: f64, b: f64, c: f64) -> f64 {
     if FMA && !cfg!(miri) {
         a.mul_add(b, c)
     } else {
@@ -33,7 +33,7 @@ pub(in crate::math::special) fn mla_exact(a: f64, b: f64, c: f64) -> f64 {
 
 /// `Σ c[k] uᵏ` by Horner's rule.
 #[inline(always)]
-pub(in crate::math::special) fn horner(u: f64, c: &[f64]) -> f64 {
+pub(in super::super) fn horner(u: f64, c: &[f64]) -> f64 {
     let mut s = c[c.len() - 1];
     for &k in c[..c.len() - 1].iter().rev() {
         s = mla(s, u, k);
@@ -45,7 +45,7 @@ pub(in crate::math::special) fn horner(u: f64, c: &[f64]) -> f64 {
 /// coefficient that dominates is rounded once. Two Horner chains, the even and the odd
 /// coefficients, for the latency.
 #[inline(always)]
-pub(in crate::math::special) fn poly_tail(u: f64, c: &[f64]) -> f64 {
+pub(in super::super) fn poly_tail(u: f64, c: &[f64]) -> f64 {
     let n = c.len();
     if n <= 8 {
         return u * horner(u, &c[1..]);
@@ -71,7 +71,7 @@ pub(in crate::math::special) fn poly_tail(u: f64, c: &[f64]) -> f64 {
 
 /// `a + b = s + e` exactly.
 #[inline(always)]
-pub(in crate::math::special) fn two_sum(a: f64, b: f64) -> (f64, f64) {
+pub(in super::super) fn two_sum(a: f64, b: f64) -> (f64, f64) {
     let s = a + b;
     let bb = s - a;
     (s, (a - (s - bb)) + (b - bb))
@@ -80,7 +80,7 @@ pub(in crate::math::special) fn two_sum(a: f64, b: f64) -> (f64, f64) {
 /// `a·b = p + e` exactly (barring overflow and underflow): by a fused multiply-add where the
 /// hardware has one, else by Dekker's product of Veltkamp's halves.
 #[inline(always)]
-pub(in crate::math::special) fn two_prod(a: f64, b: f64) -> (f64, f64) {
+pub(in super::super) fn two_prod(a: f64, b: f64) -> (f64, f64) {
     let p = a * b;
     if FMA && !cfg!(miri) {
         (p, a.mul_add(b, -p))
@@ -118,7 +118,7 @@ pub(in crate::math::special) fn two_prod(a: f64, b: f64) -> (f64, f64) {
 /// residual of a quotient or a square root, by a fused multiply-add where the hardware has one,
 /// else by Dekker's product.
 #[inline(always)]
-pub(in crate::math::special) fn residual(a: f64, b: f64, c: f64) -> f64 {
+pub(in super::super) fn residual(a: f64, b: f64, c: f64) -> f64 {
     if FMA && !cfg!(miri) {
         (-a).mul_add(b, c)
     } else {
@@ -128,8 +128,8 @@ pub(in crate::math::special) fn residual(a: f64, b: f64, c: f64) -> f64 {
 }
 
 /// `π` as a double-double.
-pub(in crate::math::special) const PI_HI: f64 = core::f64::consts::PI;
-pub(in crate::math::special) const PI_LO: f64 = 1.224_646_799_147_353_2e-16;
+pub(in super::super) const PI_HI: f64 = core::f64::consts::PI;
+pub(in super::super) const PI_LO: f64 = 1.224_646_799_147_353_2e-16;
 
 /// `sin(πr)/r − π` in `r²`, minimax on `|r| ≤ 1/4` (relative error `2·10⁻²¹`).
 const SIN_PI: [f64; 8] = [
@@ -169,10 +169,12 @@ fn cos_pi_kernel(r: f64) -> f64 {
     1.0 + z * horner(z, &COS_PI)
 }
 
+fma_fn!(#[inline] pub(in super::super) fn sincos_pi(x: f64) -> (f64, f64) = sincos_pi_k);
+
 /// `(sin(πx), cos(πx))`, the argument reduced exactly: exact zeros at the integers (`sin`) and
 /// the half-integers (`cos`), and an error of about half a unit elsewhere. NaN for `±∞`.
-#[inline]
-pub(in crate::math::special) fn sincos_pi(x: f64) -> (f64, f64) {
+#[inline(always)]
+fn sincos_pi_k(x: f64) -> (f64, f64) {
     if !x.is_finite() {
         return (f64::NAN, f64::NAN);
     }
@@ -230,12 +232,14 @@ const EXP2_32: [(f64, f64); 32] = [
 const LN2_32_HI: f64 = 0.021_660_849_392_446_835;
 const LN2_32_LO: f64 = 5.145_609_244_655_338e-14;
 
+fma_fn!(#[inline] pub(in super::super) fn exp_parts(x: f64) -> (f64, f64, i32) = exp_parts_k);
+
 /// `eˣ = 2^q (e + el)` to about `2⁻⁷⁴` relative: a table of `2^(j/32)` as double-doubles and a
 /// polynomial of degree 9 on `|r| ≤ ln 2/64`, its quadratic part exact (the cubic part, below
 /// `2.2·10⁻⁷`, is rounded in double; [`exp_parts_acc`] is the slower form good to `2⁻¹⁰²`). For
 /// `|x| ≤ 760` (past it the reduction is no longer exact: [`exp_mul`] splits such an `x`).
-#[inline]
-pub(in crate::math::special) fn exp_parts(x: f64) -> (f64, f64, i32) {
+#[inline(always)]
+fn exp_parts_k(x: f64) -> (f64, f64, i32) {
     debug_assert!(
         x.abs() <= 761.0 || x.is_nan(),
         "exp_parts({x}) is outside |x| ≤ 760"
@@ -279,8 +283,8 @@ pub(in crate::math::special) fn exp_parts(x: f64) -> (f64, f64, i32) {
 /// of two last, so that the result overflows and underflows (to subnormals) correctly, for any
 /// `x` (a large `g` may bring an `eˣ` below the range back into it, and a small one an `eˣ`
 /// above it).
-#[inline]
-pub(in crate::math::special) fn exp_mul(x: f64, g: f64, gl: f64) -> f64 {
+#[inline(always)]
+pub(in super::super) fn exp_mul(x: f64, g: f64, gl: f64) -> f64 {
     if x.abs() > 760.0 || x.is_nan() {
         return exp_mul_far(x, g, gl, 0);
     }
@@ -291,8 +295,8 @@ pub(in crate::math::special) fn exp_mul(x: f64, g: f64, gl: f64) -> f64 {
 
 /// `eˣ · (g + gl) · 2ᵏ`, rounded once: [`exp_mul`] with a scaling by a power of two inside, so
 /// that a result in the range is not lost to an overflow or an underflow of `eˣ g` alone.
-#[inline]
-pub(in crate::math::special) fn exp_mul_k(x: f64, g: f64, gl: f64, k: i32) -> f64 {
+#[inline(always)]
+pub(in super::super) fn exp_mul_k(x: f64, g: f64, gl: f64, k: i32) -> f64 {
     if x.abs() > 760.0 || x.is_nan() {
         return exp_mul_far(x, g, gl, k);
     }
@@ -304,8 +308,8 @@ pub(in crate::math::special) fn exp_mul_k(x: f64, g: f64, gl: f64, k: i32) -> f6
 /// `e^(x + xl)` as a double-double `(h, l)` (`xl` the low part of the exponent, to first order):
 /// from [`exp_parts`], to about `2⁻⁷⁴` relative, for `|x| ≤ 708`; past it [`exp_mul`] rounded once
 /// (an infinity, or a result so small that its low part is lost to the subnormals anyway).
-#[inline]
-pub(in crate::math::special) fn exp_dd(x: f64, xl: f64) -> (f64, f64) {
+#[inline(always)]
+pub(in super::super) fn exp_dd(x: f64, xl: f64) -> (f64, f64) {
     if x.abs() > 708.0 || x.is_nan() {
         return (exp_mul(x, 1.0, xl), 0.0);
     }
@@ -313,11 +317,16 @@ pub(in crate::math::special) fn exp_dd(x: f64, xl: f64) -> (f64, f64) {
     (scale(e, q), scale(el + e * xl, q))
 }
 
+fma_fn!(
+    #[cold]
+    #[inline(never)]
+    fn exp_mul_far(x: f64, g: f64, gl: f64, k: i32) -> f64 = exp_mul_far_k
+);
+
 /// [`exp_mul_k`] past `|x| = 760`: `eˣ = e^(x − jc) (e^c)ʲ`, `c = ±750`, the products as
 /// double-doubles and one scaling.
-#[cold]
-#[inline(never)]
-fn exp_mul_far(x: f64, g: f64, gl: f64, k: i32) -> f64 {
+#[inline(always)]
+fn exp_mul_far_k(x: f64, g: f64, gl: f64, k: i32) -> f64 {
     if x.is_nan() || g.is_nan() {
         return f64::NAN;
     }
@@ -356,8 +365,8 @@ fn exp_mul_far(x: f64, g: f64, gl: f64, k: i32) -> f64 {
 /// `ln x` as a double-double, for a finite `x > 0`: `l = ln x` corrected by
 /// `x e⁻ˡ − 1` (with `e⁻ˡ` from [`exp_parts`], whose cubic part in double leaves an absolute
 /// error of about `2⁻⁷⁵`; [`ln_dd_acc`] is the slower form good to `2⁻¹⁰⁰`).
-#[inline]
-pub(in crate::math::special) fn ln_dd(x: f64) -> (f64, f64) {
+#[inline(always)]
+pub(in super::super) fn ln_dd(x: f64) -> (f64, f64) {
     let l = x.ln();
     let (e, el, q) = exp_parts(-l);
     let xs = scale(x, q);
@@ -955,6 +964,8 @@ const LN_TAB: [(f64, f64, f64); 129] = [
     (0.5, core::f64::consts::LN_2, 2.3190468138462996e-17),
 ];
 
+fma_fn!(#[inline] pub(in super::super) fn ln_dd_tab(x: f64) -> (f64, f64) = ln_dd_tab_k);
+
 /// `ln x` as a double-double, for a finite `x > 0`, from a table: `x = 2ᵏ m`, `1 ≤ m < 2`,
 /// `j = 128(m − 1)` rounded (so that `c = 1` about 1 and `c = 1/2` just below 2, where `k ln 2`
 /// and `−ln c` cancel exactly: near `x = 1` the result is relative to itself), `r = m cⱼ − 1`
@@ -966,8 +977,8 @@ const LN_TAB: [(f64, f64, f64); 129] = [
 /// `2⁻⁷²·⁸`) and, near 1, relative to the result,
 /// with no call of the system's logarithm or exponential. The same role
 /// as [`ln_dd`], about twice as fast.
-#[inline]
-pub(in crate::math::special) fn ln_dd_tab(x: f64) -> (f64, f64) {
+#[inline(always)]
+fn ln_dd_tab_k(x: f64) -> (f64, f64) {
     let (x, k0) = if x < f64::MIN_POSITIVE {
         (x * 18_446_744_073_709_551_616.0, -64)
     } else {
@@ -1036,10 +1047,13 @@ const EXP_TAIL: [f64; 5] = [
     2.505210838544172e-08,
 ];
 
+fma_fn!(pub(in super::super) fn exp_parts_acc(x: f64) -> (f64, f64, i32) = exp_parts_acc_k);
+
 /// `eˣ = 2^q (e + el)` to about `2⁻¹⁰²`, for `|x| ≤ 700`: [`exp_parts`] with the reduction
 /// carried in three parts and `e^r − 1 = r Σ rᵏ/(k + 1)!` to `k = 10`, its terms to the fifth in
 /// double-double (for the phases `t ln n` of the zeta function at large `t`).
-pub(in crate::math::special) fn exp_parts_acc(x: f64) -> (f64, f64, i32) {
+#[inline(always)]
+fn exp_parts_acc_k(x: f64) -> (f64, f64, i32) {
     let kf = (x * 46.166_241_308_446_83).round();
     let k = kf as i64;
     // r = x − kf·ln2/32 as a double-double: kf·HI exact, kf·LO by an exact product
@@ -1060,7 +1074,8 @@ pub(in crate::math::special) fn exp_parts_acc(x: f64) -> (f64, f64, i32) {
 
 /// `ln x` as a double-double to about `2⁻¹⁰⁰`, for a finite `x > 0`: [`ln_dd`] with `e⁻ˡ` from
 /// [`exp_parts_acc`].
-pub(in crate::math::special) fn ln_dd_acc(x: f64) -> (f64, f64) {
+#[inline(always)]
+pub(in super::super) fn ln_dd_acc(x: f64) -> (f64, f64) {
     let l = x.ln();
     let (e, el, q) = exp_parts_acc(-l);
     let xs = scale(x, q);
@@ -1073,7 +1088,7 @@ pub(in crate::math::special) fn ln_dd_acc(x: f64) -> (f64, f64) {
 /// `y · 2^q`, rounded once, for any `q` (a zero or an infinity of the sign of `y` past the
 /// range).
 #[inline(always)]
-pub(in crate::math::special) fn scale(y: f64, q: i32) -> f64 {
+pub(in super::super) fn scale(y: f64, q: i32) -> f64 {
     let pow2 = |e: i32| f64::from_bits(((e + 1023) as u64) << 52);
     if (-1000..=1000).contains(&q) {
         y * pow2(q)
@@ -1082,11 +1097,12 @@ pub(in crate::math::special) fn scale(y: f64, q: i32) -> f64 {
     }
 }
 
+fma_fn!(#[cold] #[inline(never)] fn scale_far(y: f64, q: i32) -> f64 = scale_far_k);
+
 /// [`scale`] past `|q| = 1000`: `y = m·2ᵉ` with `1 ≤ |m| < 2` first, so that no step leaves the
 /// range before the last.
-#[cold]
-#[inline(never)]
-fn scale_far(y: f64, q: i32) -> f64 {
+#[inline(always)]
+fn scale_far_k(y: f64, q: i32) -> f64 {
     let pow2 = |e: i32| f64::from_bits(((e + 1023) as u64) << 52);
     if y == 0.0 || !y.is_finite() {
         return y;
@@ -1127,7 +1143,7 @@ const ATAN_EIGHTHS: [(f64, f64); 9] = [
 ];
 
 /// `B₂ₖ/(2k(2k − 1))`, `k = 1, …, 10`: Stirling's series of `ln Γ`.
-pub(in crate::math::special) const STIRLING: [f64; 10] = [
+pub(in super::super) const STIRLING: [f64; 10] = [
     0.08333333333333333,
     -0.002777777777777778,
     0.0007936507936507937,
@@ -1146,12 +1162,15 @@ const PI_2_DD: Dd = Dd {
     lo: 6.123_233_995_736_766e-17,
 };
 
+fma_fn!(pub(in super::super) fn atan_dd(r: Dd) -> Dd = atan_dd_k);
+
 /// `atan r` of a double-double: `atan(k/8) + atan(δ)`, `δ = (r − k/8)/(1 + r k/8)` on `[0, 1]`
 /// (`|δ| ≤ 1/16`), `π/2 − atan(1/r)` past 1; `atan δ = δ (1 − δ²/3 + δ⁴ P(δ²))` with `δ` and
 /// `δ²/3` in double-double and `P` in double, so that `atan δ` is good to about `2⁻⁷⁰` of
 /// itself at `|δ| = 1/16` (`δ⁴ P` is below `2⁻¹⁸` of it; far better for smaller `δ`), and the
 /// series' truncation is below `2⁻¹⁰⁸`.
-pub(in crate::math::special) fn atan_dd(r: Dd) -> Dd {
+#[inline(always)]
+fn atan_dd_k(r: Dd) -> Dd {
     let neg = r.hi < 0.0;
     let x = if neg { r.neg() } else { r };
     let inv = x.hi > 1.0;

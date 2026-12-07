@@ -12,6 +12,17 @@ mod yun;
 
 use super::Polynomial;
 use crate::math::complex::Complex;
+
+/// For the tests: the kernels of the roots beside their portable forms.
+#[doc(hidden)]
+pub mod roots_testing {
+    /// One pass of the Taylor shift by 1 on `n + 1` coefficients of `w ≥ 3` limbs each in `d`
+    /// (two's complement, wrapping): `a[j] += a[j + 1]` for `j` from `n − 1` down to `i`, by the
+    /// kernel of the target or, with `portable`, by the portable loop.
+    pub fn taylor_pass(d: &mut [u64], w: usize, i: usize, n: usize, portable: bool) {
+        super::flat::pass_wide_for_tests(d, w, i, n, portable);
+    }
+}
 #[cfg(feature = "float")]
 use crate::math::float::{BigComplex, BigFloat};
 #[cfg(feature = "matrix")]

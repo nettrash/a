@@ -844,6 +844,30 @@ fn kernels_store_at_every_offset() {
 }
 
 #[test]
+fn shifts_every_length_through_blocks_of_32_bytes() {
+    // The kernels of 32-byte blocks (AVX2) take one block more at every multiple of 32 bytes of
+    // the operand (a left shift) or of the quotient (a right shift), and the block at the far end
+    // lies over the last regular one by every amount: every length from 60 to 164 bytes, with
+    // bits and with and without whole bytes, each form, sign and byte order.
+    let mut state = 0x6A09_E667_F3BC_C908;
+    for len in 60..=size(164, 70) {
+        let magnitudes = [random_magnitude(&mut state, len), vec![0xFF; len]];
+        for magnitude in &magnitudes {
+            for q in [0, 1, 2, 9, 31, 32, 33] {
+                if cfg!(miri) && below(&mut state, 8) != 0 {
+                    continue;
+                }
+                let r = 1 + below(&mut state, 7);
+                for order in ORDERS {
+                    let negative = below(&mut state, 2) == 0;
+                    assert_shifts(&number(magnitude, negative, order), 8 * q + r);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn left_shifts_in_registers_up_to_32_bytes() {
     // 17 to 32 bytes shifted left by fewer than 64 bits are computed in registers: every length
     // and every amount, results from 17 to 40 bytes, with the top byte of each size.

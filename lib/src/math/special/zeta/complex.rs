@@ -47,6 +47,8 @@
 //! The tables are printed by `gen_util.py` (its Bernoulli numbers live in `hurwitz.rs`) and
 //! `gen_complex.py` in this directory.
 
+use super::super::dd::{Dd, fast_two_sum};
+use super::super::gamma::gamma_c64;
 use super::hurwitz::BERNOULLI_2K as BERNOULLI;
 use super::real::zeta_f64;
 use super::util::{
@@ -54,8 +56,6 @@ use super::util::{
     scale, sincos_pi, two_prod, two_sum,
 };
 use crate::math::complex::Complex;
-use crate::math::special::dd::{Dd, fast_two_sum};
-use crate::math::special::gamma::gamma_c64;
 
 /// `sin(πj/32)` and `cos(πj/32)`, `j = 0, …, 8`, as double-doubles (`gen_complex.py`).
 const SINCOS_PI_32: [(f64, f64, f64, f64); 9] = [
@@ -390,6 +390,7 @@ struct Acc {
 }
 
 impl Acc {
+    #[inline(always)]
     fn new(v: C) -> Acc {
         Acc {
             rh: v.0,
@@ -420,6 +421,7 @@ impl Acc {
         self.il += e + v.3;
     }
 
+    #[inline(always)]
     fn value(self) -> C {
         (self.rh + self.rl, self.ih + self.il)
     }
@@ -427,6 +429,7 @@ impl Acc {
 
 /// `Σ_{n=2}^{m} n^(−s)` from the smallest term, added to `acc`, then the term 1; each term a
 /// double-double where `precise`.
+#[inline(always)]
 fn dirichlet_sum(acc: &mut Acc, m: f64, sigma: f64, sl: f64, t: f64, precise: bool) {
     let mut n = m;
     if precise {
@@ -443,9 +446,12 @@ fn dirichlet_sum(acc: &mut Acc, m: f64, sigma: f64, sl: f64, t: f64, precise: bo
     acc.add((1.0, 0.0));
 }
 
+fma_fn!(fn zeta_em(sigma: f64, sl: f64, t: f64) -> C = zeta_em_k);
+
 /// `ζ(s)` for `σ ≥ 1/2`, `t > 0`, by the Euler–Maclaurin formula (`s = σ + σl + it`); in the
 /// strip, where the bound is absolute near the zeros, its direct terms as double-doubles.
-fn zeta_em(sigma: f64, sl: f64, t: f64) -> C {
+#[inline(always)]
+fn zeta_em_k(sigma: f64, sl: f64, t: f64) -> C {
     let abs_s = sigma.hypot(t);
     let big_n = ((abs_s + 40.0) / 2.83).ceil();
     // The remainder at N: P = N^(−s), N P/(s − 1) + P/2 + Σ B₂ₖ/(2k)! (s)₂ₖ₋₁ N^(1−2k) P.
@@ -476,6 +482,8 @@ fn zeta_em(sigma: f64, sl: f64, t: f64) -> C {
     sum.value()
 }
 
+fma_fn!(fn zeta_disk(sigma: f64, t: f64) -> C = zeta_disk_k);
+
 /// `ζ(s)` for `|s − 1| ≤ 3`, `t > 0`, by the Taylor series about the pole:
 /// `1/(s − 1) + Σ (−1)ⁿγₙ/n! (s − 1)ⁿ`, the polynomial by complex Horner's rule (its terms all
 /// below its constant), the reciprocal of the exact `s − 1` as a double-double (the low part of
@@ -483,7 +491,8 @@ fn zeta_em(sigma: f64, sl: f64, t: f64) -> C {
 /// real axis, where the Euler–Maclaurin terms cancel against the pole and the reflection's
 /// factors are each a few ulps off. (`dr² + t²` stays normal: `|σ − 1| ≥ 2⁻⁵³` but at `σ = 1`,
 /// where `zeta_upper` takes `t < 2⁻⁵⁰⁰` itself.)
-fn zeta_disk(sigma: f64, t: f64) -> C {
+#[inline(always)]
+fn zeta_disk_k(sigma: f64, t: f64) -> C {
     let (dr, drl) = two_sum(sigma, -1.0);
     let n = STIELTJES.len();
     let mut q = (STIELTJES[n - 1], 0.0);
@@ -509,6 +518,7 @@ fn zeta_disk(sigma: f64, t: f64) -> C {
 
 /// `ζ(s)` for `10 ≤ σ < 56` by the Dirichlet series, whose tail past `N` is below
 /// `N^(1−σ)/(σ − 1) < 2⁻⁶⁰` (at any `t`).
+#[inline(always)]
 fn zeta_direct(sigma: f64, sl: f64, t: f64) -> C {
     let sm1 = sigma - 1.0;
     let big_n = ((60.0 * core::f64::consts::LN_2 - sm1.ln()) / sm1)
@@ -521,6 +531,7 @@ fn zeta_direct(sigma: f64, sl: f64, t: f64) -> C {
 
 /// Stirling's series `Σ_{k≤10} B₂ₖ/(2k(2k − 1)) w^(1−2k)` at `w = u − it`, `|w| ≥ 13` (its
 /// remainder below `10⁻²⁰`).
+#[inline(always)]
 fn stirling_tail(u: f64, t: f64) -> C {
     let r = div((1.0, 0.0), (u, -t));
     let r2 = mul(r, r);
@@ -531,6 +542,8 @@ fn stirling_tail(u: f64, t: f64) -> C {
     }
     mul(acc, r)
 }
+
+fma_fn!(fn ln_chi(sigma: f64, sl: f64, t: f64, with_sin: bool) -> (Dd, Dd) = ln_chi_k);
 
 /// `ln χ(s)`, `χ(s) = 2ˢ π^(s−1) sin(πs/2) Γ(1 − s)`, for `t > 0` with `|1 − s| ≥ 13`: its real
 /// part and its imaginary part in turns, as double-doubles. With `with_sin` false the factor
@@ -546,7 +559,8 @@ fn stirling_tail(u: f64, t: f64) -> C {
 /// so that the phase, of the order of `t`, keeps its digits for any `t` (at a trivial zero the
 /// real part of `ζ`, of the order of `t²`, is that phase times the imaginary part). `σl` is the
 /// low part of a `σ` that is not a double.
-fn ln_chi(sigma: f64, sl: f64, t: f64, with_sin: bool) -> (Dd, Dd) {
+#[inline(always)]
+fn ln_chi_k(sigma: f64, sl: f64, t: f64, with_sin: bool) -> (Dd, Dd) {
     // u = 1 − σ exactly
     let (uh, ul) = two_sum(1.0, -sigma);
     let u = Dd {
@@ -618,6 +632,7 @@ fn scale_dd(d: Dd, q: i32) -> Dd {
 /// double-double `m`, the phase and its products as double-doubles and each part rounded once
 /// (an infinity in the direction of the phase past the range; the scalings inside, so that a
 /// part in the range is not lost to an overflow of `e^E m` alone).
+#[inline(always)]
 fn exp_polar_mul(e: Dd, ph: Dd, m: Cd, k: (i32, i32)) -> C {
     // m scaled to about 1 first, its exponent back in the last scalings: near a trivial zero with
     // a tiny t, m (of the order of t) times the sine of the phase (also of the order of t) would
@@ -636,6 +651,7 @@ fn exp_polar_mul(e: Dd, ph: Dd, m: Cd, k: (i32, i32)) -> C {
 
 /// `e^(E + 2πiΦ) · (mr + i mi)` of the double-doubles `E` (`|E| ≤ 708`), `Φ` (turns), `mr` and
 /// `mi`, as a complex double-double `(re, rl, im, il)`.
+#[inline(always)]
 fn exp_polar_mul_dd(e: Dd, ph: Dd, mr: Dd, mi: Dd) -> (f64, f64, f64, f64) {
     let (c, s) = turn_dd(ph.hi, ph.lo);
     let pr = c.mul(mr).sub(s.mul(mi));
@@ -646,9 +662,12 @@ fn exp_polar_mul_dd(e: Dd, ph: Dd, mr: Dd, mi: Dd) -> (f64, f64, f64, f64) {
     (r.hi, r.lo, i.hi, i.lo)
 }
 
+fma_fn!(fn zeta_reflect_log(sigma: f64, t: f64, k: (i32, i32)) -> C = zeta_reflect_log_k);
+
 /// `ζ(s)` for `σ < 1/2`, `t > 0`, by the reflection with `χ(s)` in its logarithmic form
 /// (`|1 − s| ≥ 13`), each part scaled by `2^k₀`, `2^k₁` before it is rounded.
-fn zeta_reflect_log(sigma: f64, t: f64, k: (i32, i32)) -> C {
+#[inline(always)]
+fn zeta_reflect_log_k(sigma: f64, t: f64, k: (i32, i32)) -> C {
     let with_sin = t >= 13.5;
     let (e, ph) = ln_chi(sigma, 0.0, t, with_sin);
     // ζ(1 − s) = conj ζ(1 − σ + it), 1 − σ > 1/2 as an exact pair: it rounds (up to 2⁻⁵⁴ near
@@ -671,9 +690,12 @@ fn zeta_reflect_log(sigma: f64, t: f64, k: (i32, i32)) -> C {
     exp_polar_mul(e, ph, m, (k.0 + q, k.1 + q))
 }
 
+fma_fn!(fn rs_d(sigma: f64) -> [[f64; 13]; RS_TERMS] = rs_d_k);
+
 /// The d coefficients of the Riemann–Siegel correction, `d[k][ℓ]` for `k < 9`, `ℓ ≤ ⌊3k/2⌋`,
 /// by Arias de Reyna's recurrence in `1 − 2σ`.
-fn rs_d(sigma: f64) -> [[f64; 13]; RS_TERMS] {
+#[inline(always)]
+fn rs_d_k(sigma: f64) -> [[f64; 13]; RS_TERMS] {
     let mut d = [[0.0f64; 13]; RS_TERMS];
     d[0][0] = 1.0;
     let ps = 1.0 - 2.0 * sigma;
@@ -712,9 +734,12 @@ fn rs_d(sigma: f64) -> [[f64; 13]; RS_TERMS] {
     d
 }
 
+fma_fn!(fn rs_fderivs(p: f64) -> [C; 3 * RS_TERMS - 2] = rs_fderivs_k);
+
 /// `F⁽ᵐ⁾(p)`, `m = 0, …, 24`, of the Riemann–Siegel function, by repeated synthetic division of
 /// its Taylor polynomial by `z − p`.
-fn rs_fderivs(p: f64) -> [C; 3 * RS_TERMS - 2] {
+#[inline(always)]
+fn rs_fderivs_k(p: f64) -> [C; 3 * RS_TERMS - 2] {
     let mut a = [(0.0f64, 0.0f64); 101];
     for (j, &c) in RS_F.iter().enumerate() {
         a[2 * j] = c;
@@ -736,10 +761,15 @@ fn rs_fderivs(p: f64) -> [C; 3 * RS_TERMS - 2] {
     out
 }
 
+fma_fn!(
+    fn rs_part(sigma: f64, sl: f64, t: f64, nn: f64, ln_a: Dd, fp: &[C], u: C) -> Acc = rs_part_k
+);
+
 /// `R(σ + σl + it)` of the Riemann–Siegel formula: the direct sum to `N`, each term a
 /// double-double, as a double-double, and the correction `(−1)^(N−1) U a^(−σ) Σ_k a^(−k) C_k`
 /// (`ln a` a double-double; `σl` changes it by far less than an ulp).
-fn rs_part(sigma: f64, sl: f64, t: f64, nn: f64, ln_a: Dd, fp: &[C], u: C) -> Acc {
+#[inline(always)]
+fn rs_part_k(sigma: f64, sl: f64, t: f64, nn: f64, ln_a: Dd, fp: &[C], u: C) -> Acc {
     let d = rs_d(sigma);
     let mut pinv = [1.0f64; 2 * RS_TERMS];
     for j in 1..pinv.len() {
@@ -773,10 +803,13 @@ fn rs_part(sigma: f64, sl: f64, t: f64, nn: f64, ln_a: Dd, fp: &[C], u: C) -> Ac
     acc
 }
 
+fma_fn!(fn zeta_rs(sigma: f64, sl: f64, t: f64) -> C = zeta_rs_k);
+
 /// `ζ(s)` for `0 ≤ σ < 10`, `t > 10⁴`, by the Riemann–Siegel formula (`s = σ + σl + it`): the
 /// second part `χ(s) conj R(1 − σ + it)` as a double-double, and on the critical line one sum
 /// for both.
-fn zeta_rs(sigma: f64, sl: f64, t: f64) -> C {
+#[inline(always)]
+fn zeta_rs_k(sigma: f64, sl: f64, t: f64) -> C {
     // a = √(t/2π) as a double-double, N = ⌊a⌋ and p = 1 − 2(a − N) (a − N exact)
     let (q, qe) = two_prod(t, INV_2PI_HI);
     let a = Dd {
@@ -819,6 +852,7 @@ fn zeta_rs(sigma: f64, sl: f64, t: f64) -> C {
 
 /// `ψ(w)` to a few digits for `Re w ≥ 1`: the recurrence to `|w| ≥ 6`, then three terms of
 /// the asymptotic series.
+#[inline(always)]
 fn digamma_rough_c(w: C) -> C {
     let (mut w, mut acc) = (w, (0.0, 0.0));
     while w.0 * w.0 + w.1 * w.1 < 36.0 {
@@ -849,6 +883,7 @@ pub(super) fn cmul_dd(a: Cd, b: Cd) -> Cd {
 
 /// `(cosh a, sinh a)` of `a = πt/2` as double-doubles: below `|a| = 2⁻⁶` their series (the
 /// terms past the first in double), else from `e^(±a)` as double-doubles.
+#[inline(always)]
 fn cosh_sinh_half_pi_dd(t: f64) -> (Dd, Dd) {
     let (h, e) = two_prod(0.5 * PI_HI, t);
     let (h, l) = fast_two_sum(h, e + 0.5 * PI_LO * t);
@@ -865,11 +900,14 @@ fn cosh_sinh_half_pi_dd(t: f64) -> (Dd, Dd) {
     (ep.add(em).mul_f64(0.5), ep.sub(em).mul_f64(0.5))
 }
 
+fma_fn!(fn zeta_reflect(sigma: f64, t: f64) -> C = zeta_reflect_k);
+
 /// `ζ(s)` for `−12 < σ < 1/2`, `t > 0` small (`t < 13.5`), by the reflection formula with
 /// `Γ(1 − s)` from `gamma_c64`: `2(2π)^(s−1)`, `sin(πs/2)` and the products as double-doubles,
 /// so that only `Γ(1 − s)`, `ζ(1 − s)` and the result are rounded (in double, the four factors
 /// and three products reached 2.8 ε).
-fn zeta_reflect(sigma: f64, t: f64) -> C {
+#[inline(always)]
+fn zeta_reflect_k(sigma: f64, t: f64) -> C {
     // 2 (2π)^(s−1): modulus e^((σ − 1) ln 2π) (doubled), phase t ln 2π / 2π turns.
     let (sm1, sm1l) = two_sum(sigma, -1.0);
     let (a, ae) = two_prod(sm1, LN_2PI_HI);
@@ -912,9 +950,12 @@ fn zeta_reflect(sigma: f64, t: f64) -> C {
     (r.0.value(), r.1.value())
 }
 
+fma_fn!(fn zeta_upper(sigma: f64, sl: f64, t: f64) -> C = zeta_upper_k);
+
 /// `ζ(s)` for `t > 0`, `s = σ + σl + it` (`σl` nonzero only from the reflection, for an exact
 /// `1 − σ`).
-fn zeta_upper(sigma: f64, sl: f64, t: f64) -> C {
+#[inline(always)]
+fn zeta_upper_k(sigma: f64, sl: f64, t: f64) -> C {
     if !t.is_finite() {
         return (f64::NAN, f64::NAN);
     }
@@ -991,8 +1032,11 @@ fn zeta_upper(sigma: f64, sl: f64, t: f64) -> C {
     zeta_reflect(sigma, t)
 }
 
+fma_entry!(zeta::complex, pub(crate) fn zeta_c64(s: Complex<f64>) -> Complex<f64> = zeta_c64_k);
+
 /// `ζ(s)` of a `Complex<f64>`.
-pub(crate) fn zeta_c64(s: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn zeta_c64_k(s: Complex<f64>) -> Complex<f64> {
     let (sigma, t) = (s.re, s.im);
     if sigma.is_nan() || t.is_nan() {
         return Complex::new(f64::NAN, f64::NAN);

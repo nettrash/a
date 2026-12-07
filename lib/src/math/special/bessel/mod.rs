@@ -1,14 +1,14 @@
 //! The Bessel functions of any real order, scaled and spherical.
 
-mod general;
-mod ik01;
-mod int01;
+pub(crate) mod general;
+pub(crate) mod ik01;
+pub(crate) mod int01;
 pub(crate) mod kernels;
-mod sph;
-mod tables01;
-mod tables_f32;
-mod tables_ik;
-mod tables_olver;
+pub(crate) mod sph;
+pub(crate) mod tables01;
+pub(crate) mod tables_f32;
+pub(crate) mod tables_ik;
+pub(crate) mod tables_olver;
 
 use super::Real;
 use super::dd;
@@ -18,16 +18,18 @@ pub(crate) use int01::{about_zero, dd2, horner, poly_dd3};
 use tables_f32::{J0_F32, J1_F32, Y0_F32, Y0_F32_LOG, Y1_F32, Y1_F32_LOG};
 
 /// Whether `v` is an integer, and whether it is odd.
-#[inline]
+#[inline(always)]
 fn int_parity(v: f64) -> (bool, bool) {
     let is = v == v.floor();
     let h = 0.5 * v;
     (is, is && h != h.floor())
 }
 
+fma_entry!(bessel, #[inline] pub(crate) fn j_f64(nu: f64, x: f64) -> f64 = j_f64_k);
+
 /// `J_ν(x)` of `f64`s (the dispatch to the orders 0 and 1 inlined into the caller).
-#[inline]
-pub(crate) fn j_f64(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn j_f64_k(nu: f64, x: f64) -> f64 {
     if nu == 0.0 {
         return int01::j0(x);
     }
@@ -50,10 +52,13 @@ fn j01_f32_piece(a: f64, rows: &[[f64; 18]; 25]) -> f64 {
     p * f
 }
 
+fma_entry!(bessel, pub(crate) fn j_f32(nu: f64, x: f64) -> f64 = j_f32_k);
+
 /// `J_ν(x)` for the `f32` form: `J₀` and `J₁` on `|x| < 25` from polynomials of `f32` grade
 /// (`2⁻⁴⁵` relative, in `f64`, then rounded once to the `f32`), integer orders `2 ≤ n ≤ 400` by
 /// `jy_int_f32` for `x > n` and `j_series_f32` for `x² ≤ 4(n + 1)`, elsewhere `j_f64`.
-fn j_f32(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn j_f32_k(nu: f64, x: f64) -> f64 {
     let a = x.abs();
     if a < 25.0 {
         if nu == 0.0 {
@@ -76,9 +81,11 @@ fn j_f32(nu: f64, x: f64) -> f64 {
     j_f64(nu, x)
 }
 
+fma_fn!(#[inline(never)] fn j_rest(nu: f64, x: f64) -> f64 = j_rest_k);
+
 /// `j_f64` for the orders other than 0 and 1.
-#[inline(never)]
-fn j_rest(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+fn j_rest_k(nu: f64, x: f64) -> f64 {
     // The orders 0 and 1 first: their own functions handle every x.
     if nu == 0.0 {
         return int01::j0(x);
@@ -137,9 +144,11 @@ fn j_rest(nu: f64, x: f64) -> f64 {
     general::jy(nu, x, true, false).0
 }
 
+fma_entry!(bessel, #[inline] pub(crate) fn y_f64(nu: f64, x: f64) -> f64 = y_f64_k);
+
 /// `Y_ν(x)` of `f64`s (the dispatch to the orders 0 and 1 inlined into the caller).
-#[inline]
-pub(crate) fn y_f64(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn y_f64_k(nu: f64, x: f64) -> f64 {
     if nu == 0.0 {
         return int01::y0(x);
     }
@@ -177,11 +186,14 @@ fn y01_f32_piece(a: f64, rows: &[[f64; 19]; 27]) -> f64 {
     p * f
 }
 
+fma_entry!(bessel, pub(crate) fn y_f32(nu: f64, x: f64) -> f64 = y_f32_k);
+
 /// `Y_ν(x)` for the `f32` form: `Y₀` and `Y₁` on `0 < x < 25` from polynomials of `f32` grade
 /// (`2⁻⁴⁵` relative, in `f64`, then rounded once to the `f32`): on `[1/2, 25)` the pieces of
 /// `Y0_F32`/`Y1_F32`, below `(2/π) ln(x) J(x) + P(x²)` (over `x` for `Y₁`) with `J` from the
 /// pieces of `J0_F32`/`J1_F32`; integer orders `2 ≤ n ≤ 400` by `jy_int_f32`; elsewhere `y_f64`.
-fn y_f32(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn y_f32_k(nu: f64, x: f64) -> f64 {
     if x > 0.0 && x < 25.0 && (nu == 0.0 || nu == 1.0) {
         return y01_f32(x, nu == 1.0);
     }
@@ -206,12 +218,15 @@ fn y01_f32(x: f64, one: bool) -> f64 {
     }
 }
 
+fma_fn!(fn j_series_f32(n: u32, x: f64) -> f64 = j_series_f32_k);
+
 /// `J_n(x)` for the `f32` form, `2 ≤ n ≤ 400`, `0 < x ≤ 2√(n + 1)`: the power series
 /// `(x/2)ⁿ/n! · Σ (−x²/4)ᵏ/(k! (n + 1)ₖ)` in plain `f64`, whose terms decrease from the first
 /// (their sum is at least about `e⁻¹`, so that it cancels by less than a factor of 10); the
 /// prefactor by products of four factors `x/2k` at a time, so that it neither overflows nor
 /// divides once a factor. Its error is a few `n` ulps of the value in `f64`.
-fn j_series_f32(n: u32, x: f64) -> f64 {
+#[inline(always)]
+fn j_series_f32_k(n: u32, x: f64) -> f64 {
     let h = 0.5 * x;
     let h2 = h * h;
     let h4 = h2 * h2;
@@ -245,12 +260,15 @@ fn f32_int_order(nu: f64) -> bool {
     (2.0..=400.0).contains(&nu) && nu == nu.round()
 }
 
+fma_fn!(fn jy_int_f32(n: u32, x: f64, want_j: bool) -> f64 = jy_int_f32_k);
+
 /// `J_n(x)` (`want_j`) or `Y_n(x)` for the `f32` forms, `2 ≤ n ≤ 400`, `0 < x < ∞` (`x > n` for
 /// `J`, where the forward recurrence is stable in units of the modulus `M`): the plain forward
 /// recurrence `c_(k+1) = (2k/x) c_k − c_(k−1)` in `f64` from the `f32`-grade `J₀`, `J₁` or `Y₀`,
 /// `Y₁` below 25 and the modulus-phase forms from 25 on. Its error is a few `n` ulps of `M` in
 /// `f64`, far below the `f32`'s rounding.
-fn jy_int_f32(n: u32, x: f64, want_j: bool) -> f64 {
+#[inline(always)]
+fn jy_int_f32_k(n: u32, x: f64, want_j: bool) -> f64 {
     let (a, b) = if x < 25.0 {
         if want_j {
             (j01_f32_piece(x, &J0_F32), j01_f32_piece(x, &J1_F32))
@@ -276,9 +294,11 @@ fn jy_int_f32(n: u32, x: f64, want_j: bool) -> f64 {
     p
 }
 
+fma_fn!(#[inline(never)] fn y_rest(nu: f64, x: f64) -> f64 = y_rest_k);
+
 /// `y_f64` for the orders other than 0 and 1.
-#[inline(never)]
-fn y_rest(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+fn y_rest_k(nu: f64, x: f64) -> f64 {
     if nu == 0.0 {
         return int01::y0(x);
     }
@@ -329,10 +349,12 @@ fn y_rest(nu: f64, x: f64) -> f64 {
     general::jy(nu, x, false, true).1
 }
 
+fma_entry!(bessel, #[inline] pub(crate) fn i_f64(nu: f64, x: f64, scaled: bool) -> f64 = i_f64_k);
+
 /// `I_ν(x)` of `f64`s, times `e^(−|x|)` when `scaled` (the dispatch to the orders 0 and 1
 /// inlined into the caller).
-#[inline]
-pub(crate) fn i_f64(nu: f64, x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+pub(crate) fn i_f64_k(nu: f64, x: f64, scaled: bool) -> f64 {
     if nu == 0.0 {
         return ik01::i0(x, scaled);
     }
@@ -342,9 +364,11 @@ pub(crate) fn i_f64(nu: f64, x: f64, scaled: bool) -> f64 {
     i_rest(nu, x, scaled)
 }
 
+fma_fn!(#[inline(never)] fn i_rest(nu: f64, x: f64, scaled: bool) -> f64 = i_rest_k);
+
 /// `i_f64` for the orders other than 0 and 1.
-#[inline(never)]
-fn i_rest(nu: f64, x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn i_rest_k(nu: f64, x: f64, scaled: bool) -> f64 {
     if nu == 0.0 {
         return ik01::i0(x, scaled);
     }
@@ -411,10 +435,12 @@ fn i_rest(nu: f64, x: f64, scaled: bool) -> f64 {
     general::i(nu, x, scaled)
 }
 
+fma_entry!(bessel, #[inline] pub(crate) fn k_f64(nu: f64, x: f64, scaled: bool) -> f64 = k_f64_k);
+
 /// `K_ν(x)` of `f64`s, times `e^x` when `scaled` (the dispatch to the orders 0 and ±1 inlined into
 /// the caller).
-#[inline]
-pub(crate) fn k_f64(nu: f64, x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+pub(crate) fn k_f64_k(nu: f64, x: f64, scaled: bool) -> f64 {
     if nu == 0.0 {
         return ik01::k0(x, scaled);
     }
@@ -424,9 +450,11 @@ pub(crate) fn k_f64(nu: f64, x: f64, scaled: bool) -> f64 {
     k_rest(nu, x, scaled)
 }
 
+fma_fn!(#[inline(never)] fn k_rest(nu: f64, x: f64, scaled: bool) -> f64 = k_rest_k);
+
 /// `k_f64` for the orders other than 0 and ±1.
-#[inline(never)]
-fn k_rest(nu: f64, x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn k_rest_k(nu: f64, x: f64, scaled: bool) -> f64 {
     if nu == 0.0 {
         return ik01::k0(x, scaled);
     }

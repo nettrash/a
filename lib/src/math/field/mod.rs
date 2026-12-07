@@ -61,6 +61,8 @@ mod ext_maps;
 mod ext_roots;
 mod ext_zech;
 mod gf2_128;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod gf2_128_pclmul;
 #[cfg(all(target_arch = "aarch64", target_feature = "aes", not(miri)))]
 mod gf2_128_pmull;
 mod gf2_8;
@@ -78,7 +80,11 @@ mod tower_fp2;
 mod tower_fp6;
 mod typed;
 
+#[doc(hidden)]
+pub use arith::testing as kernels_testing;
 pub use binary::{BinaryField, Clmul, F2m};
+#[cfg(all(feature = "ec", target_arch = "x86_64", not(miri)))]
+pub(crate) use binary_clmul::{small_pclmulqdq, square_pclmulqdq};
 #[cfg(feature = "matrix")]
 pub use binary_normal::{BasisConversion, NormalBasis, NormalElement};
 pub use ext::{ExtensionField, Fpk};

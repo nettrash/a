@@ -10,11 +10,11 @@
 //!   the textbook forms cancel.
 //! * The Jacobi functions by the descending Landen transformation of their values (`jacobi`).
 
-mod carlson;
-pub(in crate::math::special) mod eft;
-mod jacobi;
-mod tables;
-mod wide;
+pub(crate) mod carlson;
+pub(super) mod eft;
+pub(crate) mod jacobi;
+pub(crate) mod tables;
+pub(crate) mod wide;
 
 use super::Real;
 use super::dd::Dd;
@@ -164,9 +164,11 @@ fn m_prime(m: f64) -> (Dd, Dd) {
     (Dd::new(-m).div(d), d)
 }
 
+fma_fn!(#[inline] pub(super) fn k_dd(m: f64) -> Dd = k_dd_k);
+
 /// `K(m)` of a finite `m < 1`, as a double-double (about 0.6 ulp).
-#[inline]
-pub(super) fn k_dd(m: f64) -> Dd {
+#[inline(always)]
+fn k_dd_k(m: f64) -> Dd {
     if m >= 0.8 {
         let m1 = 1.0 - m;
         return k_log(m1, ln_split(m1).neg());
@@ -189,13 +191,16 @@ pub(super) fn k_dd(m: f64) -> Dd {
 
 /// `K(m + dm)` of `m` in `[−1, 0.8)` and `dm` within a rounding of `m`, to first order in `dm`, as a
 /// double-double: for the Jacobi functions at a transformed parameter, which is a double-double.
+#[inline(always)]
 pub(super) fn k_dd_at(m: f64, dm: f64) -> Dd {
     row_at(&K_LO, &K_HI, m, dm)
 }
 
+fma_fn!(#[inline] fn e_dd(m: f64) -> Dd = e_dd_k);
+
 /// `E(m)` of a finite `m ≤ 1`, as a double-double.
-#[inline]
-fn e_dd(m: f64) -> Dd {
+#[inline(always)]
+fn e_dd_k(m: f64) -> Dd {
     if m >= 0.8 {
         let m1 = 1.0 - m;
         if m1 == 0.0 {
@@ -217,9 +222,11 @@ fn e_dd(m: f64) -> Dd {
     ep.mul(d.sqrt())
 }
 
+fma_entry!(elliptic, #[inline] pub(crate) fn ellip_k_f64(m: f64) -> f64 = ellip_k_f64_k);
+
 /// `K(m)` of an `f64`.
-#[inline]
-pub(crate) fn ellip_k_f64(m: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ellip_k_f64_k(m: f64) -> f64 {
     if m.is_nan() || m > 1.0 {
         return f64::NAN;
     }
@@ -232,9 +239,11 @@ pub(crate) fn ellip_k_f64(m: f64) -> f64 {
     k_dd(m).value()
 }
 
+fma_entry!(elliptic, #[inline] pub(crate) fn ellip_e_f64(m: f64) -> f64 = ellip_e_f64_k);
+
 /// `E(m)` of an `f64`.
-#[inline]
-pub(crate) fn ellip_e_f64(m: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ellip_e_f64_k(m: f64) -> f64 {
     if m.is_nan() || m > 1.0 {
         return f64::NAN;
     }
@@ -261,14 +270,15 @@ fn delta2(s: f64, c: f64, m: f64) -> f64 {
     }
 }
 
+fma_fn!(#[cold] #[inline(never)] fn delta2_cos(c: f64, m: f64) -> f64 = delta2_cos_k);
+
 /// `1 − m s² = m c² − (m − 1)` of `m > 1` past `φ = π/4` (so `m < 2` in the real domain, and
 /// `1 − m` exact), from the cosine. Next to the edge `Δ = 0` both forms cancel, but the rounding
 /// of `c` moves the angle they describe by `ε/tan φ`, that of `s` by `ε tan φ`: `F` and `Π`, whose
 /// condition number `1/Δ` is unbounded there, would lose `tan φ` times their `1 + κ` as `m → 1+`
 /// (11.6 (1 + κ) of `F` at `(1.558, 1.00016)`) from the sine.
-#[cold]
-#[inline(never)]
-fn delta2_cos(c: f64, m: f64) -> f64 {
+#[inline(always)]
+fn delta2_cos_k(c: f64, m: f64) -> f64 {
     let (c2, e2) = two_prod(c, c);
     fma(m, c2, 1.0 - m) + m * e2
 }
@@ -296,7 +306,7 @@ fn reduce(phi: f64) -> (f64, f64, f64) {
 /// `Δ²` is negative but within the rounding of `s` (`|Δ²| ≤ 4ε m s²`, where the condition number
 /// of `F` and `Π` in `φ` is unbounded); `None` beyond. (The point itself with `Δ² = 0` would not
 /// be the edge where `m − 1` is a few ulps: `F(π/2, 1 + 2^−52)` twice its value at the edge.)
-#[inline]
+#[inline(always)]
 fn domain_gt1(s: f64, c: f64, m: f64) -> Option<(f64, f64, f64)> {
     let d2 = delta2(s, c, m);
     if d2 >= 0.0 {
@@ -320,7 +330,7 @@ const PHI_J: f64 = 4.503_599_627_370_496e15;
 
 /// `g φ + (v_r − g r)` for `|φ| > 2^52`, `g = 2C/π` of a finite complete integral `C`, `v_r` the
 /// integral over `r = atan2(sr, cr)` in `[−π/2, π/2]`.
-#[inline]
+#[inline(always)]
 fn huge_phi(g: Dd, phi: f64, sr: f64, cr: f64, vr: f64) -> f64 {
     let b = vr - g.value() * sr.atan2(cr);
     if (g.hi * phi).is_finite() {
@@ -366,13 +376,15 @@ fn e_kernel_d(s: f64, c: f64, m: f64, d2: f64) -> f64 {
     }
 }
 
+fma_fn!(#[inline(never)] fn e_neg(s: f64, c: f64, m: f64, d2: f64) -> f64 = e_neg_k);
+
 /// `E` of `m < 0`: `s R_F(c², Δ², 1) + (−m/3) s³ R_D(c², Δ², 1)`, two positive terms, the second
 /// the larger for large `−m s²`. Its factor `(−m/3) s³` (formed as `((−m s) s) s`, which does not
 /// underflow where `−m s²` is large) is a double-double and the sum is rounded once: rounded step
 /// by step, the factor and the products cost up to 3 ulps of `E` (4.56 in all at
 /// `(0.553, −43155)`).
-#[inline(never)]
-fn e_neg(s: f64, c: f64, m: f64, d2: f64) -> f64 {
+#[inline(always)]
+fn e_neg_k(s: f64, c: f64, m: f64, d2: f64) -> f64 {
     let c2 = c * c;
     let t1 = s * carlson::rf(c2, d2, 1.0);
     let rd = carlson::rd(c2, d2, 1.0);
@@ -380,6 +392,8 @@ fn e_neg(s: f64, c: f64, m: f64, d2: f64) -> f64 {
     let f = Dd { hi: p, lo: pe }.mul_f64(s).mul_f64(s).div(Dd::new(3.0));
     f.mul_f64(rd).add_f64(t1).value()
 }
+
+fma_fn!(fn e_gt1(s: f64, c: f64, m: f64) -> f64 = e_gt1_k);
 
 /// `E(φ, m)` of `m > 1` in the real domain, `s, c = sin φ, cos φ ≥ 0`, by DLMF 19.25.11,
 /// `E = s Δ/c + ((m − 1)/3) s³ R_D(Δ², 1, c²)`: two positive terms, where
@@ -389,7 +403,8 @@ fn e_neg(s: f64, c: f64, m: f64, d2: f64) -> f64 {
 /// `s` may round to 1), at which `E` differs from `E(φ)` by `Δ tan φ` times the rounding of `s`
 /// (or `Δ/tan φ` times that of `c`), below half an ulp (`E` is well conditioned at the edge,
 /// `Δ → 0`). `s Δ/c` and the factor of `R_D` in double-double, the sum rounded once.
-fn e_gt1(s: f64, c: f64, m: f64) -> f64 {
+#[inline(always)]
+fn e_gt1_k(s: f64, c: f64, m: f64) -> f64 {
     if s == 0.0 {
         return s;
     }
@@ -436,6 +451,8 @@ fn ln_dd(x: Dd) -> Dd {
     ln_split(x.hi).add_f64(x.lo / x.hi)
 }
 
+fma_fn!(#[inline(never)] fn f_one(s: f64, c: f64) -> f64 = f_one_k);
+
 /// `F(φ, 1) = atanh(sin φ) = ½ ln((1 + sin φ)/(1 − sin φ))` of `s = |sin φ|` and `c = cos φ > 0`
 /// (`|φ| < π/2`), from the one of the two whose rounding moves it least: the rounded sine moves
 /// `F` by `δs/c²`, the cosine by `δc/(s c)`, equal at `π/4` (an ulp of `F` there for an ulp of
@@ -443,8 +460,8 @@ fn ln_dd(x: Dd) -> Dd {
 /// `π/2`, where `1 − s` of the rounded sine is not. In double-double, rounded once: `s R_C(1, c²)`
 /// (or `s R_F(c², c², 1)`) adds the error of `R_C` (or of `R_F`), of the product and of `c²` as
 /// `1 − s²` to that of the sine, up to 3.10 ulps (2.32) at `|φ|` near 0.45.
-#[inline(never)]
-fn f_one(s: f64, c: f64) -> f64 {
+#[inline(always)]
+fn f_one_k(s: f64, c: f64) -> f64 {
     if s < 3.725_290_298_461_914e-9 {
         // 2^−28: atanh s = s (1 + s²/3 + …), s²/3 below 0.04 ulp.
         return s;
@@ -464,8 +481,11 @@ fn f_one(s: f64, c: f64) -> f64 {
     0.5 * ln_dd(q).value()
 }
 
+fma_entry!(elliptic, pub(crate) fn ellip_f_f64(phi: f64, m: f64) -> f64 = ellip_f_f64_k);
+
 /// `F(φ, m)` of `f64`s.
-pub(crate) fn ellip_f_f64(phi: f64, m: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ellip_f_f64_k(phi: f64, m: f64) -> f64 {
     if phi.is_nan() || m.is_nan() {
         return f64::NAN;
     }
@@ -523,8 +543,11 @@ pub(crate) fn ellip_f_f64(phi: f64, m: f64) -> f64 {
     fma(2.0 * j, k, sg * f_kernel(a, cr, m))
 }
 
+fma_entry!(elliptic, pub(crate) fn ellip_e_inc_f64(phi: f64, m: f64) -> f64 = ellip_e_inc_f64_k);
+
 /// `E(φ, m)` of `f64`s.
-pub(crate) fn ellip_e_inc_f64(phi: f64, m: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ellip_e_inc_f64_k(phi: f64, m: f64) -> f64 {
     if phi.is_nan() || m.is_nan() {
         return f64::NAN;
     }
@@ -576,6 +599,7 @@ pub(crate) fn ellip_e_inc_f64(phi: f64, m: f64) -> f64 {
 
 /// `Π(n; r, m)` of `s = sin r ≥ 0`, `c = cos r ≥ 0` and `m ≤ 1` (`c > 0` if `m = 1`): the principal
 /// value past a pole.
+#[inline(always)]
 fn pi_kernel(n: f64, s: f64, c: f64, m: f64) -> f64 {
     pi_kernel_d(n, s, c, m, 1.0 - m, delta2(s, c, m), 1.0 - n)
 }
@@ -660,6 +684,11 @@ fn pi_kernel_d(n: f64, s: f64, c: f64, m: f64, m1: f64, d2: f64, n1: f64) -> f64
     s * carlson::rf(c2, d2, 1.0) + (n / 3.0) * s3 * carlson::rj(c2, d2, 1.0, p)
 }
 
+fma_fn!(
+    #[inline(never)]
+    fn pi_gt1_pole(n: f64, s: f64, c: f64, m: f64, d2: f64) -> f64 = pi_gt1_pole_k
+);
+
 /// `Π(n; φ, m)` of `m > 1` and a finite `n > m` (the pole `n s² = 1` inside the real domain) for
 /// `s = sin φ ≥ 0`, `c = cos φ`, `Δ² = 1 − m s²`: the reciprocal-modulus transformation (DLMF
 /// 19.7.4) and A&S 17.7.7 at `N = n/m > 1`, `μ = 1/m`, written in the original variables,
@@ -670,8 +699,8 @@ fn pi_kernel_d(n: f64, s: f64, c: f64, m: f64, m1: f64, d2: f64, n1: f64) -> f64
 /// pole: 903 (1 + κ) at `(1 + 1.6e−8; 1.5707, 1 + 1.0e−8)`, κ the condition number in `φ` only.
 /// Here `n − m` and `n − 1` are exact (next to 1), `n s² − 1` is formed from the smaller of `s`
 /// and `c`, and `P` is a sum of two positive terms.
-#[inline(never)]
-fn pi_gt1_pole(n: f64, s: f64, c: f64, m: f64, d2: f64) -> f64 {
+#[inline(always)]
+fn pi_gt1_pole_k(n: f64, s: f64, c: f64, m: f64, d2: f64) -> f64 {
     if s == 0.0 {
         return s;
     }
@@ -696,6 +725,7 @@ fn pi_gt1_pole(n: f64, s: f64, c: f64, m: f64, d2: f64) -> f64 {
 /// `m′ = −m/(1 − m)` in `(0, 1)`, whose terms `K(m′) + (n''/3) R_J` are positive; by
 /// homogeneity, `K(m)/(1 − n) + (n''/3) √ρ R_J(0, ρ, 1 − n, 1)` with `ρ = (1 − n)/(1 − m) ≤ 1`,
 /// whose `R_J` is of the order of `(1 − n)^(−1/2)` and cannot underflow.
+#[inline(always)]
 fn pi_complete_neg(n: f64, m: f64) -> f64 {
     // 1 − n, 1 − m, ρ, the factor (n''/3) √ρ = (−n/(3(1 − n))) √ρ and K/(1 − n) in double-double,
     // rounded once at the end: R_J is the only error of more than an ulp.
@@ -710,6 +740,7 @@ fn pi_complete_neg(n: f64, m: f64) -> f64 {
 
 /// `Π(n; r, m)` for `m ≤ n < 0` and `−n s² > 4`: the complete integral less the tail
 /// `∫_r^(π/2)` (`pi_tail`), below half the complete integral there.
+#[inline(always)]
 fn pi_neg_tail(n: f64, s: f64, c: f64, m: f64) -> f64 {
     pi_complete_neg(n, m) - pi_tail(n, s, c, m)
 }
@@ -719,6 +750,7 @@ fn pi_neg_tail(n: f64, s: f64, c: f64, m: f64) -> f64 {
 /// `pi_complete_neg`), scaled by homogeneity to
 /// `[c √ρ R_F(a, b, 1 − n)/(1 − n) + (n''/3) c³ √ρ R_J(a, b, 1 − n, a + c²)]`,
 /// `a = (1 − n) s²`, `b = a + ρc²`, `ρ = (1 − n)/(1 − m)`: all positive.
+#[inline(always)]
 fn pi_tail(n: f64, s: f64, c: f64, m: f64) -> f64 {
     let n1 = 1.0 - n;
     let rho = n1 / (1.0 - m);
@@ -730,12 +762,15 @@ fn pi_tail(n: f64, s: f64, c: f64, m: f64) -> f64 {
         + (-n / n1 / 3.0) * (c2 * c) * sr * carlson::rj(a, b, n1, a + c2)
 }
 
+fma_fn!(fn pole_log(n: f64, s: f64, c: f64, m: f64, num: f64, den: f64) -> f64 = pole_log_k);
+
 /// `atanh(min/max)` of `num = p₁ s`, `den = c Δ`, the logarithmic term
 /// `½ ln|(Δ + p₁ tan φ)/(Δ − p₁ tan φ)|` of A&S 17.7.7 (`n > 1`). Next to the pole `n s² = 1` the
 /// quotient `v` is near 1 and `1 − v` of the rounded quotient is not the true one (it may even be
 /// 0 far from the pole, where `n s² ≫ 1` and `m ≪ 0`): there `atanh v = ln(1 + v) − ½ ln(1 − v²)`
 /// with `1 − v² = |num² − den²|/max²` from the identity `num² − den² = (n s² − 1)(n − m s²)/n`.
-fn pole_log(n: f64, s: f64, c: f64, m: f64, num: f64, den: f64) -> f64 {
+#[inline(always)]
+fn pole_log_k(n: f64, s: f64, c: f64, m: f64, num: f64, den: f64) -> f64 {
     pole_atanh(num, den, || {
         // n s² − 1 and (n − m s²)/n = 1 − N s², N = m/n, from the smaller of s and c, whose
         // square is accurate where 1 − s² or 1 − c² of the other is not: with c, (n − 1) − n c²
@@ -779,8 +814,11 @@ fn pole_atanh(num: f64, den: f64, factors: impl FnOnce() -> (f64, f64)) -> f64 {
     v.ln_1p() - 0.5 * (f1.abs().ln() + f2.abs().ln() - 2.0 * hi.ln())
 }
 
+fma_entry!(elliptic, pub(crate) fn ellip_pi_f64(n: f64, m: f64) -> f64 = ellip_pi_f64_k);
+
 /// `Π(n, m)` of `f64`s (the principal value for `n > 1`).
-pub(crate) fn ellip_pi_f64(n: f64, m: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ellip_pi_f64_k(n: f64, m: f64) -> f64 {
     if n.is_nan() || m.is_nan() || m > 1.0 {
         return f64::NAN;
     }
@@ -835,8 +873,14 @@ pub(crate) fn ellip_pi_f64(n: f64, m: f64) -> f64 {
     k + (n / 3.0) * carlson::rj(0.0, m1, 1.0, 1.0 - n)
 }
 
+fma_entry!(
+    elliptic,
+    pub(crate) fn ellip_pi_inc_f64(n: f64, phi: f64, m: f64) -> f64 = ellip_pi_inc_f64_k
+);
+
 /// `Π(n; φ, m)` of `f64`s.
-pub(crate) fn ellip_pi_inc_f64(n: f64, phi: f64, m: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ellip_pi_inc_f64_k(n: f64, phi: f64, m: f64) -> f64 {
     if n.is_nan() || phi.is_nan() || m.is_nan() {
         return f64::NAN;
     }
@@ -913,8 +957,14 @@ pub(crate) fn ellip_pi_inc_f64(n: f64, phi: f64, m: f64) -> f64 {
 // ---------------------------------------------------------------------------------------------
 // Carlson's integrals of `f64`s.
 
+fma_entry!(
+    elliptic,
+    pub(crate) fn carlson_rf_f64(x: f64, y: f64, z: f64) -> f64 = carlson_rf_f64_k
+);
+
 /// `R_F(x, y, z)` of `f64`s.
-pub(crate) fn carlson_rf_f64(x: f64, y: f64, z: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn carlson_rf_f64_k(x: f64, y: f64, z: f64) -> f64 {
     if x.is_nan() || y.is_nan() || z.is_nan() || x < 0.0 || y < 0.0 || z < 0.0 {
         return f64::NAN;
     }
@@ -928,8 +978,14 @@ pub(crate) fn carlson_rf_f64(x: f64, y: f64, z: f64) -> f64 {
     carlson::rf(x, y, z)
 }
 
+fma_entry!(
+    elliptic,
+    pub(crate) fn carlson_rd_f64(x: f64, y: f64, z: f64) -> f64 = carlson_rd_f64_k
+);
+
 /// `R_D(x, y, z)` of `f64`s.
-pub(crate) fn carlson_rd_f64(x: f64, y: f64, z: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn carlson_rd_f64_k(x: f64, y: f64, z: f64) -> f64 {
     if x.is_nan() || y.is_nan() || z.is_nan() || x < 0.0 || y < 0.0 || z < 0.0 {
         return f64::NAN;
     }
@@ -942,8 +998,14 @@ pub(crate) fn carlson_rd_f64(x: f64, y: f64, z: f64) -> f64 {
     carlson::rd(x, y, z)
 }
 
+fma_entry!(
+    elliptic,
+    pub(crate) fn carlson_rj_f64(x: f64, y: f64, z: f64, p: f64) -> f64 = carlson_rj_f64_k
+);
+
 /// `R_J(x, y, z, p)` of `f64`s.
-pub(crate) fn carlson_rj_f64(x: f64, y: f64, z: f64, p: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn carlson_rj_f64_k(x: f64, y: f64, z: f64, p: f64) -> f64 {
     if x.is_nan() || y.is_nan() || z.is_nan() || p.is_nan() || x < 0.0 || y < 0.0 || z < 0.0 {
         return f64::NAN;
     }
@@ -960,9 +1022,15 @@ pub(crate) fn carlson_rj_f64(x: f64, y: f64, z: f64, p: f64) -> f64 {
     carlson::rj(x, y, z, p)
 }
 
+fma_entry!(
+    elliptic,
+    #[inline]
+    pub(crate) fn carlson_rc_f64(x: f64, y: f64) -> f64 = carlson_rc_f64_k
+);
+
 /// `R_C(x, y)` of `f64`s.
-#[inline]
-pub(crate) fn carlson_rc_f64(x: f64, y: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn carlson_rc_f64_k(x: f64, y: f64) -> f64 {
     if x.is_nan() || y.is_nan() || x < 0.0 {
         return f64::NAN;
     }

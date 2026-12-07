@@ -170,11 +170,19 @@ fn her2k_lower<T: Scalar>(m: usize, k: usize, x: &[T], y: &[T], c: &mut [T], ldc
     }
 }
 
+// The kernels below are a macro so that x86-64 can compile them twice: as they are, and for
+// AVX2 and FMA with the multiply-adds fused, for a processor found to have both when the
+// program runs. `$fma` is whether the multiply-adds are fused, and `$feature` the features the
+// functions are compiled for; the functions marked `#[inline(always)]` take those of their
+// callers.
+macro_rules! kernels {
+    ($fma:expr $(, $feature:literal)?) => {
 /// Reduces the [`NB`] columns from `p0` of `h`, as LAPACK's `latrd`: the columns are updated by
 /// the reflections before them in the panel as they come, and `w` (`m × NB`, `m = n - p0`) gets
 /// the `W` of the update `A -= V·W* + W·V*` of the trailing matrix. The reflection vectors are
 /// left in `h` with their leading ones.
-fn panel<T: Scalar>(
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::hermitian) fn panel<T: Scalar>(
     h: &mut [T],
     n: usize,
     p0: usize,
@@ -251,7 +259,8 @@ fn panel<T: Scalar>(
 /// Reduces the columns from `p0` on one at a time, as LAPACK's `hetd2`: each reflection is
 /// applied to the trailing matrix by the rank-two update `A -= v·w* + w·v*`, `w` of length `n`
 /// the room for its `w`.
-fn unblocked<T: Scalar>(
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::hermitian) fn unblocked<T: Scalar>(
     h: &mut [T],
     n: usize,
     p0: usize,
@@ -305,6 +314,7 @@ fn unblocked<T: Scalar>(
 /// [`reflector`] with the norm of `x` from one pass of sums of squares in lanes when that sum is
 /// in the range where no square can have overflowed or underflowed to matter, as is usual; from
 /// the scaled norm otherwise.
+$(#[target_feature(enable = $feature)])?
 fn reflect<T: Scalar>(alpha: T, x: &mut [T]) -> (T, T) {
     let mut s = [T::Real::ZERO; 4];
     let (quads, rest) = x.as_chunks::<4>();
@@ -325,11 +335,11 @@ fn reflect<T: Scalar>(alpha: T, x: &mut [T]) -> (T, T) {
 }
 
 /// Whether the target fuses multiply-adds in hardware; elsewhere `mul_add` is a library call.
-const FMA: bool = cfg!(any(target_arch = "aarch64", target_feature = "fma"));
+const FMA: bool = $fma;
 
 /// `c + a·b`, rounded once where the target fuses multiply-adds.
 #[inline(always)]
-pub(super) fn fma<T: Scalar>(a: T, b: T, c: T) -> T {
+pub(in crate::math::matrix) fn fma<T: Scalar>(a: T, b: T, c: T) -> T {
     if !FMA {
         c + a * b
     } else if T::IS_COMPLEX {
@@ -344,7 +354,7 @@ pub(super) fn fma<T: Scalar>(a: T, b: T, c: T) -> T {
 
 /// `c + conj(a)·b`, rounded once where the target fuses multiply-adds.
 #[inline(always)]
-pub(super) fn fma_conj<T: Scalar>(a: T, b: T, c: T) -> T {
+pub(in crate::math::matrix) fn fma_conj<T: Scalar>(a: T, b: T, c: T) -> T {
     if !FMA {
         c + a.conj() * b
     } else if T::IS_COMPLEX {
@@ -359,7 +369,7 @@ pub(super) fn fma_conj<T: Scalar>(a: T, b: T, c: T) -> T {
 
 /// The sum of the lanes of an accumulator.
 #[inline(always)]
-pub(super) fn lanes<T: Scalar, const L: usize>(s: [T; L]) -> T {
+pub(in crate::math::matrix) fn lanes<T: Scalar, const L: usize>(s: [T; L]) -> T {
     let mut t = T::zero();
     for x in s {
         t += x;
@@ -368,13 +378,15 @@ pub(super) fn lanes<T: Scalar, const L: usize>(s: [T; L]) -> T {
 }
 
 /// `x*·y`.
-pub(super) fn dotc<T: Scalar>(x: &[T], y: &[T]) -> T {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix) fn dotc<T: Scalar>(x: &[T], y: &[T]) -> T {
     let mut t = [T::zero()];
     dot_columns(&[x], y, &mut t);
     t[0]
 }
 
 /// `t_j = c_j*·v` for the columns `c_j`, each at least as long as `v`: four at a time, in lanes.
+$(#[target_feature(enable = $feature)])?
 fn dot_columns<T: Scalar>(cols: &[&[T]], v: &[T], t: &mut [T]) {
     if T::IS_COMPLEX {
         dot_columns_by::<T, 2>(cols, v, t);
@@ -384,6 +396,7 @@ fn dot_columns<T: Scalar>(cols: &[&[T]], v: &[T], t: &mut [T]) {
 }
 
 /// [`dot_columns`] with `L` lanes.
+$(#[target_feature(enable = $feature)])?
 fn dot_columns_by<T: Scalar, const L: usize>(cols: &[&[T]], v: &[T], t: &mut [T]) {
     let len = v.len();
     let (vb, vt) = v.as_chunks::<L>();
@@ -432,11 +445,12 @@ fn dot_columns_by<T: Scalar, const L: usize>(cols: &[&[T]], v: &[T], t: &mut [T]
 
 /// The whole chunks of `L` of `x`.
 #[inline(always)]
-pub(super) fn lanes_of<T, const L: usize>(x: &[T]) -> &[[T; L]] {
+pub(in crate::math::matrix) fn lanes_of<T, const L: usize>(x: &[T]) -> &[[T; L]] {
     x.as_chunks::<L>().0
 }
 
 /// `y += Σ_j c_j·a_j` for the columns `a_j`, each at least as long as `y`: four at a time.
+$(#[target_feature(enable = $feature)])?
 fn add_columns<T: Scalar>(y: &mut [T], cols: &[&[T]], c: &[T]) {
     let len = y.len();
     let (quads, rest) = cols.as_chunks::<4>();
@@ -458,6 +472,7 @@ fn add_columns<T: Scalar>(y: &mut [T], cols: &[&[T]], c: &[T]) {
 /// `y = A·x` for the Hermitian `m × m` block `a` held in its lower triangle, the imaginary parts
 /// of its diagonal taken as zeros: each element below the diagonal read once, for both the
 /// column and the row it is in, four columns at a time.
+$(#[target_feature(enable = $feature)])?
 fn hemv<T: Scalar>(m: usize, a: &[T], lda: usize, x: &[T], y: &mut [T]) {
     if T::IS_COMPLEX {
         hemv_by::<T, 2>(m, a, lda, x, y);
@@ -467,6 +482,7 @@ fn hemv<T: Scalar>(m: usize, a: &[T], lda: usize, x: &[T], y: &mut [T]) {
 }
 
 /// [`hemv`] with `L` rows a step, the rows' sums for the columns in `L` lanes.
+$(#[target_feature(enable = $feature)])?
 fn hemv_by<T: Scalar, const L: usize>(m: usize, a: &[T], lda: usize, x: &[T], y: &mut [T]) {
     let y = &mut y[..m];
     y.fill(T::zero());
@@ -543,7 +559,8 @@ fn hemv_by<T: Scalar, const L: usize>(m: usize, a: &[T], lda: usize, x: &[T], y:
 /// [`tridiagonalize`] left in `h`, as LAPACK's `ormtr`: blocks of [`BACK`] of them, from the
 /// last, each `I - Y·T·Y*` applied by three products of blocks, `Y*` copied out so that every
 /// product takes its blocks as they are.
-fn back_transform<T: Scalar>(h: &[T], n: usize, taus: &[T], v: &mut [T]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::hermitian) fn back_transform<T: Scalar>(h: &[T], n: usize, taus: &[T], v: &mut [T]) {
     if n < 2 {
         return;
     }
@@ -591,4 +608,49 @@ fn back_transform<T: Scalar>(h: &[T], n: usize, taus: &[T], v: &mut [T]) {
         gemm(m, n, k, -one, &block.v, m, Op::N, &tw, k, Op::N, one, c, n);
         end = start;
     }
+}
+    };
+}
+
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
+kernels!(cfg!(any(target_arch = "aarch64", target_feature = "fma")));
+
+/// The kernels as the crate is built.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(in crate::math::matrix) mod base {
+    use super::*;
+    kernels!(cfg!(target_feature = "fma"));
+}
+
+/// The kernels compiled for AVX2 and FMA, to run on a processor that has both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(in crate::math::matrix) mod avx2 {
+    use super::*;
+    kernels!(true, "avx2,fma");
+}
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+avx2_fma_choice! {
+    /// [`base::panel`], or [`avx2::panel`] on a processor that has AVX2 and FMA.
+    fn panel<T: Scalar>(
+        h: &mut [T],
+        n: usize,
+        p0: usize,
+        w: &mut [T],
+        d: &mut [T::Real],
+        e: &mut [T::Real],
+        taus: &mut [T],
+    );
+    /// [`base::unblocked`], or [`avx2::unblocked`] on a processor that has AVX2 and FMA.
+    fn unblocked<T: Scalar>(
+        h: &mut [T],
+        n: usize,
+        p0: usize,
+        d: &mut [T::Real],
+        e: &mut [T::Real],
+        taus: &mut [T],
+        w: &mut [T],
+    );
+    /// [`base::back_transform`], or [`avx2::back_transform`] on a processor that has AVX2 and FMA.
+    fn back_transform<T: Scalar>(h: &[T], n: usize, taus: &[T], v: &mut [T]);
 }

@@ -49,7 +49,7 @@ pub(super) mod fft;
 pub(super) mod kernels;
 #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
 #[path = "mul/x86_64.rs"]
-mod kernels;
+pub(super) mod kernels;
 #[cfg(not(any(
     all(
         target_arch = "aarch64",
@@ -147,6 +147,91 @@ pub(crate) mod basecase {
     }
 }
 mod toom;
+
+/// The schoolbook kernels behind safe signatures, for the tests of the crate: the kernels the
+/// target runs, and on `x86_64` each set of them by itself (`sets`: 0 the portable code, 1 the
+/// kernels of BMI2, 2 those of BMI2 and ADX; a function returns `false` or `None`, and does
+/// nothing, when the CPU lacks the set).
+#[doc(hidden)]
+pub mod kernels_testing {
+    use super::kernels;
+
+    /// `r = x y` for `x.len() >= y.len() >= 1` and `r` of both lengths together.
+    pub fn mul_basecase(r: &mut [u64], x: &[u64], y: &[u64]) {
+        let (nx, ny) = (x.len(), y.len());
+        assert!(nx >= ny && ny >= 1 && r.len() == nx + ny);
+        // SAFETY: the limbs of the slices, `r` a unique borrow apart from both.
+        unsafe { kernels::mul_basecase(r.as_mut_ptr(), x.as_ptr(), nx, y.as_ptr(), ny) }
+    }
+
+    /// `r = x^2` for `x` not empty and `r` twice as long.
+    pub fn sqr_basecase(r: &mut [u64], x: &[u64]) {
+        let n = x.len();
+        assert!(n >= 1 && r.len() == 2 * n);
+        // SAFETY: the limbs of the slices, `r` a unique borrow apart from `x`.
+        unsafe { kernels::sqr_basecase(r.as_mut_ptr(), x.as_ptr(), n) }
+    }
+
+    /// `r += x y` for `x` as long as `r`, not empty: the limb that carries out.
+    pub fn addmul_1(r: &mut [u64], x: &[u64], y: u64) -> u64 {
+        let n = x.len();
+        assert!(n >= 1 && r.len() == n);
+        // SAFETY: the limbs of the slices, `r` a unique borrow apart from `x`.
+        unsafe { super::basecase::addmul_1(r.as_mut_ptr(), x.as_ptr(), n, y) }
+    }
+
+    /// `r = x y` for `x` as long as `r`, not empty: the limb above.
+    pub fn mul_1(r: &mut [u64], x: &[u64], y: u64) -> u64 {
+        let n = x.len();
+        assert!(n >= 1 && r.len() == n);
+        // SAFETY: the limbs of the slices, `r` a unique borrow apart from `x`.
+        unsafe { kernels::mul_1(r.as_mut_ptr(), x.as_ptr(), n, y) }
+    }
+
+    /// REDC by the kernel: `r = u / B^n mod m`, less `m` when it returns `true`, for the odd `m`
+    /// of `n >= 1` limbs and `u` of `2n` limbs below `B^n m`, which it clobbers.
+    pub fn redc(r: &mut [u64], u: &mut [u64], m: &[u64]) -> bool {
+        use super::super::pow::montgomery::{redc_inverse, redc_limbs};
+        let n = m.len();
+        assert!(n >= 1 && m[0] & 1 == 1 && r.len() == n && u.len() == 2 * n);
+        let minv = redc_inverse(m[0], if n > 1 { m[1] } else { 0 });
+        // SAFETY: the limbs of the slices, `r` and `u` unique borrows apart from each other and
+        // from `m`.
+        unsafe { redc_limbs(r.as_mut_ptr(), u.as_mut_ptr(), m.as_ptr(), n, minv) }
+    }
+
+    /// Each set of the `x86_64` kernels by itself.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    pub mod sets {
+        use super::kernels::sets;
+
+        /// `r = x y` for `x.len() >= y.len() >= 1` and `r` of both lengths together.
+        pub fn mul_basecase(set: u8, r: &mut [u64], x: &[u64], y: &[u64]) -> bool {
+            sets::mul_basecase(set, r, x, y)
+        }
+
+        /// `r = x^2` for `x` of at least two limbs and `r` twice as long.
+        pub fn sqr_basecase(set: u8, r: &mut [u64], x: &[u64]) -> bool {
+            sets::sqr_basecase(set, r, x)
+        }
+
+        /// `r += x y` for `x` as long as `r`, not empty: the limb that carries out.
+        pub fn addmul_1(set: u8, r: &mut [u64], x: &[u64], y: u64) -> Option<u64> {
+            sets::addmul_1(set, r, x, y)
+        }
+
+        /// `r = x y` for `x` as long as `r`, not empty: the limb above.
+        pub fn mul_1(set: u8, r: &mut [u64], x: &[u64], y: u64) -> Option<u64> {
+            sets::mul_1(set, r, x, y)
+        }
+
+        /// The rows of REDC over the `2n` limbs of `u` for the `n >= 1` of `m` and
+        /// `minv = -1/m mod B`: sets 0 and 2.
+        pub fn redc_rows(set: u8, u: &mut [u64], m: &[u64], minv: u64) -> bool {
+            sets::redc_rows(set, u, m, minv)
+        }
+    }
+}
 
 pub(crate) use kernels::{addmul_1_bytes, mul_1_bytes};
 

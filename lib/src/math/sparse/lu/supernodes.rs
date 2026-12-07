@@ -46,6 +46,7 @@
 use super::{Eliminated, Elimination, NONE, Pivoting, Watch};
 use crate::math::complex::Float;
 use crate::math::matrix::Scalar;
+use crate::math::matrix::avx2_fma_copy;
 use crate::math::matrix::blas::{Op, Side, Uplo, gemm, trsm};
 
 /// The columns of a panel (SuperLU's default is 12).
@@ -439,12 +440,25 @@ struct Scratch<T> {
     u_values: Vec<Vec<T>>,
 }
 
+avx2_fma_copy! {
+    /// [`update_body`], compiled for AVX2 and FMA too on x86-64.
+    fn update<T: Scalar>(
+        source: &Source<'_, T>,
+        columns: &[(usize, usize)],
+        local: &[usize],
+        dense: &mut [T],
+        ld: usize,
+        scratch: &mut Scratch<T>,
+    ) = update_body
+}
+
 /// Applies the update of `source` to the columns `columns` of `dense` — the panel's columns by
 /// its rows, `ld` rows to a column — each given with the first step of its segment, which
 /// begins at or after `source.low`: a dense triangular solve of the segments, then the product
 /// of the block below the diagonal with them, subtracted at the rows below. The segments, final
 /// now, are added to the columns of `U`.
-fn update<T: Scalar>(
+#[inline(always)]
+fn update_body<T: Scalar>(
     source: &Source<'_, T>,
     columns: &[(usize, usize)],
     local: &[usize],

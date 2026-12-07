@@ -7,10 +7,11 @@ use super::tab::*;
 
 /// Whether `mul_add` is one fused instruction (elsewhere it is a slow call into the library, and
 /// under Miri it need not be exact): the crate's switch, as in `dd.rs`.
-pub(super) const FMA: bool = cfg!(all(
-    any(target_arch = "aarch64", target_feature = "fma"),
-    not(miri)
-));
+pub(super) const FMA: bool = super::super::FUSED
+    || cfg!(all(
+        any(target_arch = "aarch64", target_feature = "fma"),
+        not(miri)
+    ));
 
 /// `a·b + c`, fused where the hardware has it: for terms whose rounding does not matter.
 #[inline(always)]
@@ -97,10 +98,12 @@ pub(super) fn round_int(x: f64) -> f64 {
 /// The offset of the subintervals of the logarithm: `z` is reduced to `[OFF, 2·OFF)`.
 const OFF: u64 = 0x3fe6_9555_0000_0000;
 
+fma_fn!(#[inline] pub(super) fn ln_dd(x: f64) -> Dd = ln_dd_k);
+
 /// `ln x` as a double-double, for finite `x > 0`: to `2⁻⁷²` absolute (measured), so `2⁻⁶⁵` relative
 /// beside 1 (the Taylor tail is cut at `r¹⁰`; `ln_acc_of_dd` is good to `2⁻¹⁰⁰`).
-#[inline]
-pub(super) fn ln_dd(x: f64) -> Dd {
+#[inline(always)]
+fn ln_dd_k(x: f64) -> Dd {
     let mut ix = x.to_bits();
     let mut k0 = 0i64;
     if ix < 0x0010_0000_0000_0000 {
@@ -128,18 +131,20 @@ pub(super) fn ln_dd(x: f64) -> Dd {
 }
 
 /// `ln(hi + lo)` of a positive double-double.
-#[inline]
+#[inline(always)]
 pub(super) fn ln_of_dd(x: Dd) -> Dd {
     ln_dd(x.hi).add_f64(x.lo / x.hi)
 }
+
+fma_fn!(#[inline] pub(crate) fn ln_acc_of_dd(x: Dd) -> Dd = ln_acc_of_dd_k);
 
 /// `ln(hi + lo)` of a double-double with a positive normal `hi`, to about `2⁻¹⁰⁰` absolute
 /// (`ln_dd`'s Taylor tail is cut at `r¹⁰`, `2⁻⁷²` absolute): the same reduction `2^k·c·(1 + r)`
 /// with `r` exact, then `ln(1 + r) = 2 atanh(s)`, `s = r/(2 + r)`, its first three terms in
 /// double-double. For the complex logarithm of a large argument, whose error Stirling's series
 /// multiplies by `|z|`.
-#[inline]
-pub(crate) fn ln_acc_of_dd(x: Dd) -> Dd {
+#[inline(always)]
+fn ln_acc_of_dd_k(x: Dd) -> Dd {
     let ix = x.hi.to_bits();
     let tmp = ix.wrapping_sub(OFF);
     let i = ((tmp >> 46) & 63) as usize;
@@ -176,10 +181,12 @@ pub(crate) fn ln_acc_of_dd(x: Dd) -> Dd {
     .add_f64(x.lo / x.hi)
 }
 
+fma_fn!(#[inline] pub(super) fn exp_parts(x: Dd) -> (Dd, i32) = exp_parts_k);
+
 /// `e^x = d·2^m` with `d` a double-double near `[1, 2)` (relative error `2⁻⁷⁴·⁷`, measured), for
 /// `|x.hi| < 2¹⁰ · ln 2`.
-#[inline]
-pub(super) fn exp_parts(x: Dd) -> (Dd, i32) {
+#[inline(always)]
+fn exp_parts_k(x: Dd) -> (Dd, i32) {
     let kf = round_int(x.hi * EXP_INV_C);
     let k = kf as i64;
     // r = x − k·ln2/64, |r| ≤ ln2/128; the first difference is exact.
@@ -208,7 +215,7 @@ pub(super) fn pow2i(m: i32) -> f64 {
 
 /// `d·2^m` of a normalised double-double rounded to an `f64` (to ±∞ or zero beyond the range),
 /// once also where the result is subnormal.
-#[inline]
+#[inline(always)]
 pub(super) fn scale(d: Dd, m: i32) -> f64 {
     if (-1021..=1022).contains(&m) {
         let r = (d.hi + d.lo) * pow2i(m);
@@ -224,12 +231,14 @@ pub(super) fn scale(d: Dd, m: i32) -> f64 {
     }
 }
 
+fma_fn!(#[inline(never)] fn scale_tiny(d: Dd, m: i32) -> f64 = scale_tiny_k);
+
 /// `d·2^m` for `m < −1021`, where the result may be subnormal: `d.hi` scaled exactly to a normal
 /// number and rounded once into the subnormals, then that rounding corrected by the exact
 /// remainder and `d.lo` (rounding `d.hi + d.lo` first would round twice, up to a whole ulp of the
 /// subnormal off).
-#[inline(never)]
-fn scale_tiny(d: Dd, m: i32) -> f64 {
+#[inline(always)]
+fn scale_tiny_k(d: Dd, m: i32) -> f64 {
     // 2⁻¹⁰²¹, below which the spacing of the f64s is 2⁻¹⁰⁷⁴ (2⁻⁴⁷⁴ scaled by 2⁶⁰⁰).
     const TOP: f64 = f64::from_bits(2 << 52);
     const HALF: f64 = f64::from_bits(548 << 52); // 2⁻⁴⁷⁵
@@ -258,7 +267,7 @@ fn scale_tiny(d: Dd, m: i32) -> f64 {
 }
 
 /// `e^x` of a double-double, rounded to an `f64`: ∞ above about 709.78, 0 below about −745.13.
-#[inline]
+#[inline(always)]
 pub(super) fn exp_f64(x: Dd) -> f64 {
     if x.hi.is_nan() {
         return x.hi;
@@ -274,7 +283,7 @@ pub(super) fn exp_f64(x: Dd) -> f64 {
 }
 
 /// `e^x` of a double-double as a double-double, for `−708 < x < 709`.
-#[inline]
+#[inline(always)]
 pub(super) fn exp_dd(x: Dd) -> Dd {
     let (d, m) = exp_parts(x);
     let s = pow2i(m);
@@ -328,7 +337,7 @@ fn reduce_pi(x: f64) -> (i64, f64) {
 }
 
 /// `sin(πx)` as a double-double, for finite `x` (`±0` at the integers, the sign of `x`).
-#[inline]
+#[inline(always)]
 pub(super) fn sin_pi_dd(x: f64) -> Dd {
     let (q, r) = reduce_pi(x);
     let v = match q {
@@ -343,12 +352,14 @@ pub(super) fn sin_pi_dd(x: f64) -> Dd {
     v
 }
 
+fma_fn!(#[inline] pub(super) fn sin_pi_of_dd(x: Dd) -> Dd = sin_pi_of_dd_k);
+
 /// `sin(πx)` of a double-double `x` (finite, not an integer), as a double-double accurate
 /// relative to its value even where `x.hi` alone is an integer: both parts reduced exactly, the
 /// low part of the reduced sum taken to first order (it is below `2⁻⁵⁴`, so the second order is
 /// below `2⁻¹⁰⁶`).
-#[inline]
-pub(super) fn sin_pi_of_dd(x: Dd) -> Dd {
+#[inline(always)]
+fn sin_pi_of_dd_k(x: Dd) -> Dd {
     if x.lo == 0.0 {
         return sin_pi_dd(x.hi);
     }
@@ -380,10 +391,12 @@ pub(super) fn sin_pi_of_dd(x: Dd) -> Dd {
     }
 }
 
+fma_fn!(#[inline] pub(super) fn cos_pi_of_dd(x: Dd) -> Dd = cos_pi_of_dd_k);
+
 /// `cos(πx)` of a double-double `x` (finite), as `sin_pi_of_dd` with the quadrant one further
 /// (so `cos(−πx)` is `cos(πx)` bit for bit).
-#[inline]
-pub(super) fn cos_pi_of_dd(x: Dd) -> Dd {
+#[inline(always)]
+fn cos_pi_of_dd_k(x: Dd) -> Dd {
     if x.lo == 0.0 {
         return cos_pi_dd(x.hi);
     }
@@ -414,7 +427,7 @@ pub(super) fn cos_pi_of_dd(x: Dd) -> Dd {
 }
 
 /// `cos(πx)` as a double-double, for finite `x` (`+0` at the half-integers).
-#[inline]
+#[inline(always)]
 pub(super) fn cos_pi_dd(x: f64) -> Dd {
     let (q, r) = reduce_pi(x);
     let v = match q {
@@ -428,7 +441,7 @@ pub(super) fn cos_pi_dd(x: f64) -> Dd {
 
 /// `cot(πx)` as a double-double, for a finite non-integer `x`: one reduction for both the sine
 /// and the cosine, and one division.
-#[inline]
+#[inline(always)]
 pub(super) fn cot_pi_dd(x: f64) -> Dd {
     let (q, r) = reduce_pi(x);
     let (s, c) = (sin_pi_core(r), cos_pi_core(r));

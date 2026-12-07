@@ -59,7 +59,7 @@ fn scale_dj(max: f64, min: f64) -> f64 {
 
 /// `a · b · 2^e` without an overflow or underflow of `a · b` on the way: the product of the
 /// mantissas and the sum of the exponents where `a · b` alone leaves the normal range.
-#[inline]
+#[inline(always)]
 pub(super) fn mul_exp(a: f64, b: f64, e: i32) -> f64 {
     let p = a * b;
     if p.is_finite() && (p.abs() >= f64::MIN_POSITIVE || p == 0.0 && (a == 0.0 || b == 0.0)) {
@@ -72,9 +72,11 @@ pub(super) fn mul_exp(a: f64, b: f64, e: i32) -> f64 {
     scalbn(scalbn(a, -ea) * scalbn(b, -eb), ea + eb + e)
 }
 
+fma_fn!(#[inline] pub(super) fn scalbn(x: f64, e: i32) -> f64 = scalbn_k);
+
 /// `x · 2^e` for any `e`, by steps that cannot overflow or underflow on the way.
-#[inline]
-pub(super) fn scalbn(mut x: f64, mut e: i32) -> f64 {
+#[inline(always)]
+fn scalbn_k(mut x: f64, mut e: i32) -> f64 {
     while e > 1000 {
         x *= pow2(1000);
         e -= 1000;
@@ -237,6 +239,7 @@ fn over_sqrt3(t: f64, a: V) -> (f64, f64) {
 }
 
 /// `R_F(x, y, z)` of finite non-negative arguments, at most one of them zero.
+#[inline(always)]
 pub(super) fn rf(x: f64, y: f64, z: f64) -> f64 {
     let big = x.max(y).max(z);
     // Arguments that converge near f64::MAX would overflow the sum of the final mean.
@@ -319,8 +322,11 @@ fn rf_series(e2: f64, e3: f64) -> f64 {
         + (7.0 / 640.0) * e3 * e3 * e3 * e3
 }
 
+fma_fn!(pub(super) fn rd(x: f64, y: f64, z: f64) -> f64 = rd_k);
+
 /// `R_D(x, y, z)` of finite non-negative arguments, `z > 0` and at most one of `x, y` zero.
-pub(super) fn rd(x: f64, y: f64, z: f64) -> f64 {
+#[inline(always)]
+fn rd_k(x: f64, y: f64, z: f64) -> f64 {
     if z > 1.329_227_995_784_916e36 * x.max(y) {
         // z > 2^120 max(x, y): the expansion for x, y ≪ z.
         return rd_far(x, y, z);
@@ -511,6 +517,7 @@ fn div_r(n: f64, nl: f64, (s, es): (f64, f64)) -> f64 {
 /// `√(xyz)/(ab) = m·2^e` as `(m, e)`, `m` in `(1/4, 4)`, of positive finite values: the mantissas
 /// multiplied with their errors and the exponents summed apart, so that nothing leaves the range
 /// of `f64` (the value itself may); `m` is rounded about once.
+#[inline(always)]
 fn root3_over2(x: f64, y: f64, z: f64, a: f64, b: f64) -> (f64, i32) {
     let (ex, ey, ez, ea, eb) = (exp_of(x), exp_of(y), exp_of(z), exp_of(a), exp_of(b));
     let (p1, l1) = two_prod(scalbn(x, -ex), scalbn(y, -ey));
@@ -534,10 +541,13 @@ fn quot_r(a: f64, al: f64, b: f64) -> (f64, f64) {
     (q, (res(q, b, a) + al) / b)
 }
 
+fma_fn!(pub(super) fn rc_pos(x: f64, y: f64) -> f64 = rc_pos_k);
+
 /// `R_C(x, y)` for finite `x ≥ 0`, `y > 0`, its arguments and the functions of them carried with
 /// their rounding errors to first order, so that the result is rounded about once more than the
 /// elementary function it calls.
-pub(super) fn rc_pos(x: f64, y: f64) -> f64 {
+#[inline(always)]
+fn rc_pos_k(x: f64, y: f64) -> f64 {
     if x == 0.0 {
         return div_r(FRAC_PI_2, 6.123_233_995_736_766e-17, sqrt_r(y, 0.0));
     }
@@ -584,8 +594,11 @@ pub(super) fn rc_pos(x: f64, y: f64) -> f64 {
     }
 }
 
+fma_fn!(pub(super) fn rc(x: f64, y: f64) -> f64 = rc_k);
+
 /// `R_C(x, y)` for finite `x ≥ 0`, `y ≠ 0` (the principal value for `y < 0`).
-pub(super) fn rc(x: f64, y: f64) -> f64 {
+#[inline(always)]
+fn rc_k(x: f64, y: f64) -> f64 {
     let big = x.max(y.abs());
     // Near f64::MAX, x − y of the principal value would overflow: bring them down.
     let sc = if big > 1.0e300 {
@@ -622,6 +635,7 @@ pub(super) fn rc(x: f64, y: f64) -> f64 {
 }
 
 /// `R_J(x, y, z, p)` of finite non-negative `x, y, z`, at most one zero, and `p > 0`.
+#[inline(always)]
 pub(super) fn rj(x: f64, y: f64, z: f64, p: f64) -> f64 {
     let (v, e) = rj_exp(x, y, z, p);
     if e == 0 { v } else { scalbn(v, e) }
@@ -630,9 +644,12 @@ pub(super) fn rj(x: f64, y: f64, z: f64, p: f64) -> f64 {
 /// The ratio `p / max(x, y, z)` above which `R_J` goes by DLMF 19.21.10 (`rj_big_p`).
 const P_BIG: f64 = 1_099_511_627_776.0; // 2^40
 
+fma_fn!(pub(super) fn rj_exp(x: f64, y: f64, z: f64, p: f64) -> (f64, i32) = rj_exp_k);
+
 /// `R_J(x, y, z, p) = v·2^e` as `(v, e)`, of the arguments of `rj`: for the callers that
 /// multiply it by a factor far from 1, where the value itself may underflow or overflow.
-pub(super) fn rj_exp(x: f64, y: f64, z: f64, p: f64) -> (f64, i32) {
+#[inline(always)]
+fn rj_exp_k(x: f64, y: f64, z: f64, p: f64) -> (f64, i32) {
     let big = x.max(y).max(z);
     if p > P_BIG * big {
         return (rj_big_p(x, y, z, p), 0);
@@ -652,6 +669,7 @@ pub(super) fn rj_exp(x: f64, y: f64, z: f64, p: f64) -> (f64, i32) {
 
 /// `R_J(x, y, z, p)` for `p < 0`, its principal value: by DLMF 19.21.10 where `−p > 2^40 max`,
 /// else by `rj_pv`.
+#[inline(always)]
 pub(super) fn rj_pv_or_big(x: f64, y: f64, z: f64, p: f64) -> f64 {
     if -p > P_BIG * x.max(y).max(z) {
         return rj_big_p(x, y, z, p);
@@ -659,13 +677,16 @@ pub(super) fn rj_pv_or_big(x: f64, y: f64, z: f64, p: f64) -> f64 {
     rj_pv(x, y, z, p)
 }
 
+fma_fn!(fn rj_big_p(x: f64, y: f64, z: f64, p: f64) -> f64 = rj_big_p_k);
+
 /// `R_J` for `|p| > 2^40 max(x, y, z)` (either sign; `R_C` the principal value for `p < 0`) by
 /// DLMF 19.21.10,
 /// `(p − y) R_J(x, y, z, p) + (q − y) R_J(x, y, z, q) = 3 R_F(x, y, z) − 3 R_C(xz/y, pq/y)` with
 /// `y` the middle argument and `(p − y)(q − y) = (x − y)(z − y)`: `q` is within `2^−40 y` of `y`,
 /// and the terms are positive but the small `3 R_C`. The duplication of `R_J(p)` itself would take
 /// `log₄(p/max)` steps, and its terms leave the range of `f64` for spreads beyond about `2^1000`.
-fn rj_big_p(x: f64, y: f64, z: f64, p: f64) -> f64 {
+#[inline(always)]
+fn rj_big_p_k(x: f64, y: f64, z: f64, p: f64) -> f64 {
     let (mut x, mut y, mut z) = (x, y, z);
     if x > y {
         core::mem::swap(&mut x, &mut y);
@@ -813,16 +834,21 @@ fn rj_core(x0: f64, y0: f64, z0: f64, p0: f64) -> f64 {
     h + (l + (e3 + 6.0 * sl + f * ql))
 }
 
+fma_fn!(
+    #[cold]
+    #[inline(never)]
+    fn term_far(w: f64, rc: f64, inv: (f64, f64, f64), rho: f64) -> (f64, f64) = term_far_k
+);
+
 /// A term `w R_C(1, 1 + e)/d_m` of `R_J`'s sum, `1/d_m = ix·iy·iz` (`w` a power of two), where
 /// `ix·iy·iz` or its product with `R_C` leaves the range of `f64` though the term need not: two of
 /// `x, y, z` (and `p`) far below the range and the third far above it (spans beyond about
 /// `2^1600`, which no scaling brings into the range). The factors largest by smallest first, and
 /// `w` with the largest (exactly); a term beyond `f64::MAX` is one of `R_J` too. `(h, l)` with
 /// the errors to first order, `rho` the relative error of the inverses.
-#[cold]
-#[inline(never)]
-fn term_far(w: f64, rc: f64, (ix, iy, iz): (f64, f64, f64), rho: f64) -> (f64, f64) {
-    let (mut a, mut b, mut c) = (ix, iy, iz);
+#[inline(always)]
+fn term_far_k(w: f64, rc: f64, inv: (f64, f64, f64), rho: f64) -> (f64, f64) {
+    let (mut a, mut b, mut c) = inv;
     if a < b {
         core::mem::swap(&mut a, &mut b);
     }
@@ -842,6 +868,8 @@ fn term_far(w: f64, rc: f64, (ix, iy, iz): (f64, f64, f64), rho: f64) -> (f64, f
     (t, mla(t, rho, mla(rc, l2, e)))
 }
 
+fma_fn!(fn rd_far(x: f64, y: f64, z: f64) -> f64 = rd_far_k);
+
 /// `R_D(x, y, z)` for `z > 2^120 max(x, y)`: `(3/2) z^(−3/2) (ln(16z/(√x + √y)²) − 2)`, the
 /// leading terms of its expansion for `x, y ≪ z` (Carlson and Gustafson 1994), whose relative
 /// remainder is of the order of `(√x + √y)²/z` times the logarithm, below `2^−110` here. Where
@@ -850,7 +878,8 @@ fn term_far(w: f64, rc: f64, (ix, iy, iz): (f64, f64, f64), rho: f64) -> (f64, f
 /// shorter. The logarithm from the mantissas of `16z/(√x + √y)²` and its exponent apart (no
 /// cancellation of separate logarithms of large magnitude), `z^(−3/2)` with its residuals, the
 /// exponent applied last.
-fn rd_far(x: f64, y: f64, z: f64) -> f64 {
+#[inline(always)]
+fn rd_far_k(x: f64, y: f64, z: f64) -> f64 {
     let t = x.sqrt() + y.sqrt();
     let (et, ez) = (exp_of(t), exp_of(z));
     let mt = scalbn(t, -et);
@@ -878,11 +907,14 @@ fn rd_far(x: f64, y: f64, z: f64) -> f64 {
 const LN2_HI: f64 = core::f64::consts::LN_2;
 const LN2_LO: f64 = 2.319_046_813_846_299_6e-17;
 
+fma_fn!(fn ln_ratio(num: &[f64], den: &[f64]) -> f64 = ln_ratio_k);
+
 /// `ln(Π num / Π den)` of positive finite values, subnormal or not, where the quotient may leave
 /// the range of `f64`: the mantissas' quotient (an absolute error of a few `ε` in its logarithm)
 /// and the exponents summed apart, `e ln 2` in double-double, rounded once. The separate
 /// logarithms of the factors would cancel, each rounded to `ε` of its magnitude (up to 745).
-fn ln_ratio(num: &[f64], den: &[f64]) -> f64 {
+#[inline(always)]
+fn ln_ratio_k(num: &[f64], den: &[f64]) -> f64 {
     let mut m = 1.0;
     let mut e = 0i32;
     for &v in num {
@@ -902,12 +934,15 @@ fn ln_ratio(num: &[f64], den: &[f64]) -> f64 {
     h + (l + mla(k, LN2_LO, pe))
 }
 
+fma_fn!(fn rj_pv(x: f64, y: f64, z: f64, p: f64) -> f64 = rj_pv_k);
+
 /// `R_J(x, y, z, p)` for `p < 0`: its Cauchy principal value (Carlson 1995, (2.22); the form of
 /// Boost.Math), of finite non-negative `x, y, z` with at most one zero:
 /// `(z + q) R_J(x, y, z, p) = (p' − z) R_J(x, y, z, p') − 3 R_F(x, y, z) + 3 √(xyz/W) R_C(W, p'q)`,
 /// `q = −p`, `p' = (z(x + y + q) − xy)/(z + q)`, `W = xy + p'q`, `x ≤ y ≤ z`; the products are
 /// formed relative to `max(y, q)` so that they cannot overflow or underflow.
-fn rj_pv(x: f64, y: f64, z: f64, p: f64) -> f64 {
+#[inline(always)]
+fn rj_pv_k(x: f64, y: f64, z: f64, p: f64) -> f64 {
     let (mut x, mut y, mut z) = (x, y, z);
     if x > y {
         core::mem::swap(&mut x, &mut y);

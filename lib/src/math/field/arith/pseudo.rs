@@ -5,8 +5,13 @@ use super::aarch64::{
     pseudo_add_4, pseudo_add_6, pseudo_add_9, pseudo_mul_4, pseudo_sqr_4, pseudo_sub_4,
     pseudo_sub_6, pseudo_sub_9,
 };
-#[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", target_endian = "little", not(miri)),
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
+))]
 use super::same;
+#[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+use super::x86_64;
 use super::{Field, array_of, halve, number_of};
 use crate::math::numbers::{Number, basecase};
 use core::mem::MaybeUninit;
@@ -81,25 +86,13 @@ impl<const N: usize> Pseudo<N> {
     /// `a + b`, where there is no kernel.
     #[inline(always)]
     fn portable_add(&self, a: &[u64; N], b: &[u64; N]) -> [u64; N] {
-        // `2^(64 N) = f`, and a second carry leaves less than `f` to add it to.
-        let (s, carry) = add_n(a, b);
-        let (s, carry) = add_1(&s, self.f & u64::from(carry).wrapping_neg());
-        let mut r = s;
-        r[0] = r[0].wrapping_add(self.f & u64::from(carry).wrapping_neg());
-        r
+        portable_add(a, b, self.f)
     }
 
     /// `a - b`, where there is no kernel.
     #[inline(always)]
     fn portable_sub(&self, a: &[u64; N], b: &[u64; N]) -> [u64; N] {
-        // A borrow took `2^(64 N) = f` too much; a second one leaves too much to borrow a third
-        // time, but its `f` can still borrow across the low limb.
-        let mut f = [0; N];
-        let (d, borrow) = sub_n(a, b);
-        f[0] = self.f & u64::from(borrow).wrapping_neg();
-        let (d, borrow) = sub_n(&d, &f);
-        f[0] = self.f & u64::from(borrow).wrapping_neg();
-        sub_n(&d, &f).0
+        portable_sub(a, b, self.f)
     }
 
     /// `t` modulo `p`, in `N` limbs: `lo + hi f`, then the limb above it times `f` once more, whose
@@ -119,6 +112,30 @@ impl<const N: usize> Pseudo<N> {
         let (a, _) = add_2(&a, f & u64::from(carry).wrapping_neg(), 0);
         a
     }
+}
+
+/// `a + b` modulo the prime with `2^(64 N) = f`, where there is no kernel.
+#[inline(always)]
+pub(super) fn portable_add<const N: usize>(a: &[u64; N], b: &[u64; N], f: u64) -> [u64; N] {
+    // `2^(64 N) = f`, and a second carry leaves less than `f` to add it to.
+    let (s, carry) = add_n(a, b);
+    let (s, carry) = add_1(&s, f & u64::from(carry).wrapping_neg());
+    let mut r = s;
+    r[0] = r[0].wrapping_add(f & u64::from(carry).wrapping_neg());
+    r
+}
+
+/// `a - b` modulo the prime with `2^(64 N) = f`, where there is no kernel.
+#[inline(always)]
+pub(super) fn portable_sub<const N: usize>(a: &[u64; N], b: &[u64; N], f: u64) -> [u64; N] {
+    // A borrow took `2^(64 N) = f` too much; a second one leaves too much to borrow a third
+    // time, but its `f` can still borrow across the low limb.
+    let mut w = [0; N];
+    let (d, borrow) = sub_n(a, b);
+    w[0] = f & u64::from(borrow).wrapping_neg();
+    let (d, borrow) = sub_n(&d, &w);
+    w[0] = f & u64::from(borrow).wrapping_neg();
+    sub_n(&d, &w).0
 }
 
 /// The low limb of `x`, if it has no others.
@@ -296,6 +313,13 @@ where
             9 => return *same(&pseudo_add_9(same(a), same(b), self.f)),
             _ => {}
         }
+        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+        match N {
+            4 => return *same(&x86_64::pseudo_add_4(same(a), same(b), self.f)),
+            6 => return *same(&x86_64::pseudo_add_6(same(a), same(b), self.f)),
+            9 => return *same(&x86_64::pseudo_add_9(same(a), same(b), self.f)),
+            _ => {}
+        }
         self.portable_add(a, b)
     }
 
@@ -306,6 +330,13 @@ where
             4 => return *same(&pseudo_sub_4(same(a), same(b), self.f)),
             6 => return *same(&pseudo_sub_6(same(a), same(b), self.f)),
             9 => return *same(&pseudo_sub_9(same(a), same(b), self.f)),
+            _ => {}
+        }
+        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+        match N {
+            4 => return *same(&x86_64::pseudo_sub_4(same(a), same(b), self.f)),
+            6 => return *same(&x86_64::pseudo_sub_6(same(a), same(b), self.f)),
+            9 => return *same(&x86_64::pseudo_sub_9(same(a), same(b), self.f)),
             _ => {}
         }
         self.portable_sub(a, b)

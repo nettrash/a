@@ -161,7 +161,8 @@ impl Core {
 }
 
 /// The compression function of section 6.4.2 on each block of 128 bytes in `blocks`: on the
-/// SHA-512 instructions of ARMv8 where the CPU has them, else in portable Rust.
+/// SHA-512 instructions of ARMv8 or on AVX2 and BMI2 of x86_64 where the CPU has them, else in
+/// portable Rust.
 fn compress(state: &mut [u64; 8], blocks: &[u8]) {
     #[cfg(all(target_arch = "aarch64", not(miri)))]
     if super::aarch64::has_sha512() {
@@ -169,7 +170,25 @@ fn compress(state: &mut [u64; 8], blocks: &[u8]) {
         unsafe { super::aarch64::sha512(state, blocks, &K) };
         return;
     }
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if super::x86_64::has_avx2_bmi2() {
+        // SAFETY: the CPU has AVX2, BMI1 and BMI2.
+        unsafe { super::x86_64::sha512(state, blocks, &K) };
+        return;
+    }
     portable(state, blocks);
+}
+
+/// SHA-512's compression of the whole blocks of 128 bytes of `blocks` into `state`, by the
+/// function a digest takes on this CPU or, for `portable`, by the portable one: for the tests,
+/// which compare the two.
+#[doc(hidden)]
+pub fn sha512_compress(state: &mut [u64; 8], blocks: &[u8], portable_only: bool) {
+    if portable_only {
+        portable(state, blocks);
+    } else {
+        compress(state, blocks);
+    }
 }
 
 /// The compression function in portable Rust: the schedule kept as its last sixteen words, the

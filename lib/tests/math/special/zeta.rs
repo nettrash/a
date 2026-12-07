@@ -809,3 +809,17 @@ fn lambert_w0_without_a_fused_multiply_add() {
         assert!(e <= 1.0, "lambert_w0({x}): {e:.3} ulps");
     }
 }
+
+/// The direct terms are counted from `ln(1 + m/a)`: with `(m + a)/a`, which is 1 where `a` is
+/// past `2⁵³ m`, the count stayed at `s/2` terms and the sum never ended.
+#[test]
+fn hurwitz_zeta_of_a_huge_order_and_a_huge_shift_ends() {
+    assert_eq!(hurwitz_zeta(1e25_f64, 1e20), 0.0);
+    assert_eq!(hurwitz_zeta(1e18_f64, 1e17), 0.0);
+    assert_eq!(hurwitz_zeta(1e25_f64, 0.5), f64::INFINITY);
+    // ζ(s, a) = a^(1−s)/(s − 1) (1 + (s − 1)/(2a) + …)
+    let z = hurwitz_zeta(2.0_f64, 1e16);
+    assert!((z - 1e-16).abs() <= 2.0 * f64::EPSILON * 1e-16, "{z:e}");
+    let z = hurwitz_zeta(3.0_f64, 1e17);
+    assert!((z - 5e-35).abs() <= 2.0 * f64::EPSILON * 5e-35, "{z:e}");
+}

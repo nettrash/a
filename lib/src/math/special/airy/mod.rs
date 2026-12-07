@@ -10,7 +10,7 @@
 //!   `θ = π/4 − ζ + α(1/ζ)` (and `N`, `φ = 3π/4 − ζ + β` for the derivatives), the phase reduced in
 //!   double-double.
 
-mod tables;
+pub(crate) mod tables;
 
 use super::Real;
 use super::bessel::kernels::{
@@ -40,7 +40,7 @@ enum Which {
 }
 
 /// `(ζ, y^(1/4))` of `y > 0` as double-doubles.
-#[inline]
+#[inline(always)]
 fn zeta_parts(y: f64) -> (Dd, Dd) {
     let s = Dd::new(y).sqrt();
     (TWO_THIRDS.mul(s.mul_f64(y)), s.sqrt())
@@ -79,8 +79,11 @@ fn zero_interval(x: f64, zb: &[f64]) -> usize {
     k
 }
 
+fma_fn!(fn positive(x: f64, w: Which) -> f64 = positive_k);
+
 /// `x ≥ 4`.
-fn positive(x: f64, w: Which) -> f64 {
+#[inline(always)]
+fn positive_k(x: f64, w: Which) -> f64 {
     if x > 1.0e5 {
         return match w {
             Which::Ai => 0.0,
@@ -115,8 +118,11 @@ fn positive(x: f64, w: Which) -> f64 {
     ldexp(v.mul(m).value(), k)
 }
 
+fma_fn!(fn middle(x: f64, w: Which) -> f64 = middle_k);
+
 /// `[start, 4)`: the plain pieces up to 1, the scaled ones beyond.
-fn middle(x: f64, w: Which) -> f64 {
+#[inline(always)]
+fn middle_k(x: f64, w: Which) -> f64 {
     let (rows, b): (&[[f64; P_N]], &[f64]) = match w {
         Which::Ai => (&AI_P, &AI_PB),
         Which::AiP => (&AIP_P, &AIP_PB),
@@ -138,6 +144,7 @@ fn middle(x: f64, w: Which) -> f64 {
 }
 
 /// About the zeros, `x` in `[zb[last], start)`.
+#[inline(always)]
 fn near_zeros(x: f64, w: Which) -> f64 {
     let (zb, z, c): (&[f64], &[[f64; 2]], &[[f64; C_N]]) = match w {
         Which::Ai => (&AI_ZB, &AI_Z, &AI_C),
@@ -149,8 +156,11 @@ fn near_zeros(x: f64, w: Which) -> f64 {
     about_zero(x, &z[k], &c[k])
 }
 
+fma_fn!(fn negative(x: f64, w: Which) -> f64 = negative_k);
+
 /// `x` below the zero tables: `y = −x` and the modulus and phase.
-fn negative(x: f64, w: Which) -> f64 {
+#[inline(always)]
+fn negative_k(x: f64, w: Which) -> f64 {
     let y = -x;
     let deriv = matches!(w, Which::AiP | Which::BiP);
     if y > 1.0e200 {
@@ -199,13 +209,18 @@ fn negative(x: f64, w: Which) -> f64 {
     }
 }
 
+fma_fn!(
+    #[cold]
+    #[inline(never)]
+    fn far_phase(z: Dd, base: Dd, alpha: f64) -> (Dd, Dd) = far_phase_k
+);
+
 /// `(sin, cos)` of `ζ + base − α` for `|x|` from about `10¹¹` on, where the low part of `ζ` passes
 /// `π/4` (and from about `6·10²¹` `2⁵³`): it is reduced modulo `π/2` as the high part is (left as it
 /// was, the quadrant of the sum was inexact there and the kernels got arguments far beyond `π/4`,
 /// for values beyond the modulus and from `1.7·10³⁶` NaN). The phase error stays that of `ζ`.
-#[cold]
-#[inline(never)]
-fn far_phase(z: Dd, base: Dd, alpha: f64) -> (Dd, Dd) {
+#[inline(always)]
+fn far_phase_k(z: Dd, base: Dd, alpha: f64) -> (Dd, Dd) {
     let (n1, r1) = rem_pio2(z.hi);
     let (n2, r2) = rem_pio2(z.lo);
     let u = r1.add(r2).add(base).add_f64(-alpha);
@@ -214,7 +229,36 @@ fn far_phase(z: Dd, base: Dd, alpha: f64) -> (Dd, Dd) {
     sin_cos_quadrant_dd(n1.wrapping_add(n2).wrapping_add(k as i64), u)
 }
 
-#[inline]
+fma_entry!(airy, #[inline] pub(crate) fn ai_f64(x: f64) -> f64 = ai_f64_k);
+fma_entry!(airy, #[inline] pub(crate) fn ai_prime_f64(x: f64) -> f64 = ai_prime_f64_k);
+fma_entry!(airy, #[inline] pub(crate) fn bi_f64(x: f64) -> f64 = bi_f64_k);
+fma_entry!(airy, #[inline] pub(crate) fn bi_prime_f64(x: f64) -> f64 = bi_prime_f64_k);
+
+/// `Ai(x)` of an `f64`.
+#[inline(always)]
+pub(crate) fn ai_f64_k(x: f64) -> f64 {
+    airy_f64(x, Which::Ai)
+}
+
+/// `Ai′(x)` of an `f64`.
+#[inline(always)]
+pub(crate) fn ai_prime_f64_k(x: f64) -> f64 {
+    airy_f64(x, Which::AiP)
+}
+
+/// `Bi(x)` of an `f64`.
+#[inline(always)]
+pub(crate) fn bi_f64_k(x: f64) -> f64 {
+    airy_f64(x, Which::Bi)
+}
+
+/// `Bi′(x)` of an `f64`.
+#[inline(always)]
+pub(crate) fn bi_prime_f64_k(x: f64) -> f64 {
+    airy_f64(x, Which::BiP)
+}
+
+#[inline(always)]
 fn airy_f64(x: f64, w: Which) -> f64 {
     if x.is_nan() {
         return x;
@@ -258,20 +302,20 @@ fn airy_f64(x: f64, w: Which) -> f64 {
 
 /// The Airy function `Ai(x)`.
 pub fn airy_ai<T: Real>(x: T) -> T {
-    via(x, |x| airy_f64(x, Which::Ai))
+    via(x, ai_f64)
 }
 
 /// The derivative `Ai′(x)`.
 pub fn airy_ai_prime<T: Real>(x: T) -> T {
-    via(x, |x| airy_f64(x, Which::AiP))
+    via(x, ai_prime_f64)
 }
 
 /// The Airy function `Bi(x)`.
 pub fn airy_bi<T: Real>(x: T) -> T {
-    via(x, |x| airy_f64(x, Which::Bi))
+    via(x, bi_f64)
 }
 
 /// The derivative `Bi′(x)`.
 pub fn airy_bi_prime<T: Real>(x: T) -> T {
-    via(x, |x| airy_f64(x, Which::BiP))
+    via(x, bi_prime_f64)
 }

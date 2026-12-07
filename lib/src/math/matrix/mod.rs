@@ -16,6 +16,116 @@
 //! decomposition and what rests on it, with Strassen–Winograd's products; [`BitMatrix`] has the
 //! products of the method of the Four Russians (M4RM) and Bard's elimination (M4RI).
 
+/// Defines the function `$name` as `$body`, a function of the same arguments marked
+/// `#[inline(always)]`, and on x86-64 also as a copy of `$body` compiled for AVX2 and FMA, which
+/// runs instead when the processor is found to have both: the loops of `$body` and of what is
+/// inlined into it then use vectors of 256 bits, and its fused multiply-adds are instructions
+/// rather than calls of the library, with the same results. On other targets `$name` is `$body`.
+macro_rules! avx2_fma_copy {
+    ($(#[$m:meta])* $vis:vis fn $name:ident<$($g:ident: $bound:path),*>($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $body:ident) => {
+        $(#[$m])*
+        $vis fn $name<$($g: $bound),*>($($arg: $ty),*) $(-> $ret)? {
+            #[cfg(all(target_arch = "x86_64", not(miri)))]
+            {
+                #[target_feature(enable = "avx2,fma")]
+                #[allow(clippy::too_many_arguments)]
+                fn copy<$($g: $bound),*>($($arg: $ty),*) $(-> $ret)? {
+                    $body($($arg),*)
+                }
+                if $crate::math::matrix::x86::avx2_fma() {
+                    // SAFETY: the processor has AVX2 and FMA.
+                    return unsafe { copy($($arg),*) };
+                }
+            }
+            $body($($arg),*)
+        }
+    };
+    ($(#[$m:meta])* $vis:vis fn $name:ident<$g:ident: $bound:path, const $k:ident: usize>($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $body:ident) => {
+        $(#[$m])*
+        $vis fn $name<$g: $bound, const $k: usize>($($arg: $ty),*) $(-> $ret)? {
+            #[cfg(all(target_arch = "x86_64", not(miri)))]
+            {
+                #[target_feature(enable = "avx2,fma")]
+                #[allow(clippy::too_many_arguments)]
+                fn copy<$g: $bound, const $k: usize>($($arg: $ty),*) $(-> $ret)? {
+                    $body::<$g, $k>($($arg),*)
+                }
+                if $crate::math::matrix::x86::avx2_fma() {
+                    // SAFETY: the processor has AVX2 and FMA.
+                    return unsafe { copy::<$g, $k>($($arg),*) };
+                }
+            }
+            $body::<$g, $k>($($arg),*)
+        }
+    };
+}
+pub(crate) use avx2_fma_copy;
+
+/// [`avx2_fma_copy`] for a method of `&self` or `&mut self`, with a constant parameter or none:
+/// defines the method `$name` as the method `$body`, marked `#[inline(always)]`, and on x86-64 the
+/// method `$copy`, `$body` compiled for AVX2 and FMA, which runs instead on a processor found to
+/// have both.
+#[cfg(feature = "sparse")]
+macro_rules! avx2_fma_method {
+    ($(#[$m:meta])* $vis:vis fn $name:ident(&$self:ident $(, $arg:ident: $ty:ty)* $(,)?) $(-> $ret:ty)? = $body:ident, $copy:ident) => {
+        $crate::math::matrix::avx2_fma_method! {
+            @make $self [&$self] [] [] $(#[$m])* $vis fn $name($($arg: $ty),*) $(-> $ret)? = $body, $copy
+        }
+    };
+    ($(#[$m:meta])* $vis:vis fn $name:ident(&mut $self:ident $(, $arg:ident: $ty:ty)* $(,)?) $(-> $ret:ty)? = $body:ident, $copy:ident) => {
+        $crate::math::matrix::avx2_fma_method! {
+            @make $self [&mut $self] [] [] $(#[$m])* $vis fn $name($($arg: $ty),*) $(-> $ret)? = $body, $copy
+        }
+    };
+    ($(#[$m:meta])* $vis:vis fn $name:ident<const $k:ident: usize>(&$self:ident $(, $arg:ident: $ty:ty)* $(,)?) $(-> $ret:ty)? = $body:ident, $copy:ident) => {
+        $crate::math::matrix::avx2_fma_method! {
+            @make $self [&$self] [<const $k: usize>] [::<$k>] $(#[$m])* $vis fn $name($($arg: $ty),*) $(-> $ret)? = $body, $copy
+        }
+    };
+    (@make $self:ident [$($this:tt)*] [$($generics:tt)*] [$($turbofish:tt)*] $(#[$m:meta])* $vis:vis fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? = $body:ident, $copy:ident) => {
+        $(#[$m])*
+        $vis fn $name $($generics)* ($($this)* $(, $arg: $ty)*) $(-> $ret)? {
+            #[cfg(all(target_arch = "x86_64", not(miri)))]
+            if $crate::math::matrix::x86::avx2_fma() {
+                // SAFETY: the processor has AVX2 and FMA.
+                return unsafe { $self.$copy $($turbofish)* ($($arg),*) };
+            }
+            $self.$body $($turbofish)* ($($arg),*)
+        }
+
+        /// The method above compiled for AVX2 and FMA.
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        #[target_feature(enable = "avx2,fma")]
+        #[allow(clippy::too_many_arguments)]
+        fn $copy $($generics)* ($($this)* $(, $arg: $ty)*) $(-> $ret)? {
+            $self.$body $($turbofish)* ($($arg),*)
+        }
+    };
+}
+#[cfg(feature = "sparse")]
+pub(crate) use avx2_fma_method;
+
+/// Defines each function `$name` as `avx2::$name` on a processor found to have AVX2 and FMA and
+/// as `base::$name` otherwise: for the files whose kernels are compiled twice on x86-64, in a
+/// module of each name.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+macro_rules! avx2_fma_choice {
+    ($($(#[$m:meta])* $vis:vis fn $name:ident<$g:ident: $bound:path $(, const $k:ident: usize)*>($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)?;)*) => {$(
+        $(#[$m])*
+        #[inline]
+        $vis fn $name<$g: $bound $(, const $k: usize)*>($($arg: $ty),*) $(-> $ret)? {
+            if $crate::math::matrix::x86::avx2_fma() {
+                // SAFETY: the processor has AVX2 and FMA.
+                unsafe { avx2::$name::<$g $(, $k)*>($($arg),*) }
+            } else {
+                base::$name::<$g $(, $k)*>($($arg),*)
+            }
+        }
+    )*};
+}
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(crate) use avx2_fma_choice;
+
 mod basic;
 #[cfg(feature = "float")]
 mod bigfloat;
@@ -46,6 +156,8 @@ mod schur;
 mod strassen;
 mod svd;
 mod tridiagonal;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(crate) mod x86;
 /// The eigenvalues of a real symmetric tridiagonal matrix, for the Gaussian rules of
 /// `a::math::numerics`, whose Jacobi matrices are tridiagonal to begin with.
 pub(crate) use tridiagonal::values as tridiagonal_eigenvalues;
@@ -66,6 +178,24 @@ pub use svd::Svd;
 
 use core::fmt;
 use core::ops::{Index, IndexMut};
+
+/// Makes the kernels of matrices fall back on portable code (`true`) or use what the processor
+/// has again (`false`) in the calling thread, for the tests that compare the two, and tells
+/// whether the processor has what the kernels chosen when the program runs need. It does nothing,
+/// and answers `false`, on targets whose kernels are chosen when the crate is built.
+#[doc(hidden)]
+pub fn force_portable_kernels(on: bool) -> bool {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    {
+        x86::force_portable(on);
+        x86::detected()
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
+    {
+        let _ = on;
+        false
+    }
+}
 
 /// A matrix of `rows × cols` elements of the type `T`, held column after column in one vector.
 ///

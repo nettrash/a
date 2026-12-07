@@ -18,12 +18,12 @@
 //!
 //! The tables are printed by `gen_real.py` in this directory (with `gen_fit.py`).
 
+use super::super::dd::Dd;
+use super::super::gamma::gamma_f64;
 use super::util::{
     STIRLING, exp_mul, horner, ln_dd, ln_dd_acc, mla, poly_tail, residual, sincos_pi, two_prod,
     two_sum,
 };
-use crate::math::special::dd::Dd;
-use crate::math::special::gamma::gamma_f64;
 
 /// ζ(s) − 1/(s − 1): degree 16 on [-0.5, 3] in t − 1, error 1.4e-20 (6.9e-18 in doubles).
 const ZETA_R: [f64; 17] = [
@@ -113,9 +113,11 @@ const ZETA_V3_Q: [f64; 5] = [
 const LN_2PI_HI: f64 = 1.837_877_066_409_345_6;
 const LN_2PI_LO: f64 = -7.756_588_316_134_483e-17;
 
+fma_fn!(#[inline] pub(super) fn zeta_right(s: f64) -> f64 = zeta_right_k);
+
 /// `ζ(s)` for `s ≥ −1/2`.
-#[inline]
-pub(super) fn zeta_right(s: f64) -> f64 {
+#[inline(always)]
+fn zeta_right_k(s: f64) -> f64 {
     if s >= 3.0 {
         if s >= 56.0 {
             return 1.0 + (-s).exp2();
@@ -149,20 +151,23 @@ pub(super) fn zeta_right(s: f64) -> f64 {
 }
 
 /// `R(s) = ζ(s) − 1/(s − 1)` for `−1/2 ≤ s ≤ 3` (entire).
-#[inline]
+#[inline(always)]
 pub(super) fn zeta_regular(s: f64) -> f64 {
     let d = s - 1.0;
     ZETA_R[0] + (ZETA_R_LO + poly_tail(d, &ZETA_R))
 }
 
+fma_fn!(#[inline(never)] fn zeta_log_derivative(s: f64) -> f64 = zeta_log_derivative_k);
+
 /// `ζ′(s)/ζ(s)` to a few digits, for `1.5 ≤ s ≤ 8`, by a central difference.
-#[inline(never)]
-fn zeta_log_derivative(s: f64) -> f64 {
+#[inline(always)]
+fn zeta_log_derivative_k(s: f64) -> f64 {
     let h = 1.0 / 4096.0;
     (zeta_right(s + h) - zeta_right(s - h)) / (2.0 * h * zeta_right(s))
 }
 
 /// `ψ(z)` to a few digits, for `z > 0`.
+#[inline(always)]
 pub(super) fn digamma_rough(z: f64) -> f64 {
     let (mut z, mut acc) = (z, 0.0);
     while z < 6.0 {
@@ -173,11 +178,14 @@ pub(super) fn digamma_rough(z: f64) -> f64 {
     acc + z.ln() - 0.5 / z - r * (1.0 / 12.0 - r * (1.0 / 120.0 - r / 252.0))
 }
 
+fma_fn!(pub(super) fn lgamma_dd(z: f64, zl: f64) -> Dd = lgamma_dd_k);
+
 /// `ln Γ(z + zl)` of a double-double `z + zl > 0` as a double-double: from `z = 15` Stirling's
 /// series, its main terms `(z − ½) ln z − z + ½ ln 2π` in double-double (`ln z` by `ln_dd`, whose
 /// `2⁻⁷⁵` times `z` stays below `2⁻⁵⁵` to `z = 2²⁰`, then by `ln_dd_acc`) and eight terms of the
 /// rest; below, the logarithm of `gamma_f64`; the low part through `ψ(z)`.
-pub(super) fn lgamma_dd(z: f64, zl: f64) -> Dd {
+#[inline(always)]
+fn lgamma_dd_k(z: f64, zl: f64) -> Dd {
     let base = if z >= 15.0 {
         let (l, ll) = if z < 1_048_576.0 {
             ln_dd(z)
@@ -214,16 +222,18 @@ const HALF_LN_2PI: Dd = Dd {
 };
 
 /// `e^(−z ln 2π) = (2π)^(−z)` with the logarithm as a double-double.
-#[inline]
+#[inline(always)]
 pub(super) fn pow_2pi_neg(z: f64) -> f64 {
     let (a, ae) = two_prod(-z, LN_2PI_HI);
     let a_lo = ae - z * LN_2PI_LO;
     a.exp() * (1.0 + a_lo)
 }
 
+fma_fn!(#[cold] fn zeta_reflect(s: f64) -> f64 = zeta_reflect_k);
+
 /// `ζ(s)` for `s < −1/2` by the reflection formula.
-#[cold]
-fn zeta_reflect(s: f64) -> f64 {
+#[inline(always)]
+fn zeta_reflect_k(s: f64) -> f64 {
     if s == f64::NEG_INFINITY {
         return f64::NAN;
     }
@@ -270,9 +280,11 @@ fn zeta_reflect(s: f64) -> f64 {
     exp_mul(e.hi, l, ll + l * e.lo)
 }
 
+fma_entry!(zeta::real, #[inline] pub(crate) fn zeta_f64(s: f64) -> f64 = zeta_f64_k);
+
 /// `ζ(s)` of an `f64`.
-#[inline]
-pub(crate) fn zeta_f64(s: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn zeta_f64_k(s: f64) -> f64 {
     if s >= -0.5 {
         zeta_right(s)
     } else if s.is_nan() {

@@ -13,6 +13,11 @@ use core::marker::PhantomData;
 
 #[cfg(all(target_arch = "aarch64", not(miri)))]
 use super::aarch64 as k;
+// On x86-64 the kernels are those of the curves' fields, which hold their elements in the same
+// form: the products with BMI2 and ADX, looked up when the program runs, the sums and differences
+// with instructions every x86-64 has.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+use crate::math::field::arith::x86_64 as kx;
 
 /// The limbs of `N` as limbs of `M`, for `N = M` (the kernels' dispatch on the engine's size).
 ///
@@ -20,7 +25,10 @@ use super::aarch64 as k;
 /// under `N == M` (where every call is) the check folds away, and a call with `N ≠ M` would panic.
 /// The dispatch instantiates the other size in its dead branches, which rules out a compile-time
 /// assertion here.
-#[cfg(all(target_arch = "aarch64", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+))]
 #[inline(always)]
 fn view<const N: usize, const M: usize>(x: &[u64; N]) -> &[u64; M] {
     match x.as_slice().try_into() {
@@ -31,7 +39,10 @@ fn view<const N: usize, const M: usize>(x: &[u64; N]) -> &[u64; M] {
 
 /// The first `M ≤ 12` limbs of a double-width value; as [`view`], safe for any `M` (a panic
 /// beyond 12), the bounds constant and folded away.
-#[cfg(all(target_arch = "aarch64", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+))]
 #[inline(always)]
 fn low<const M: usize>(x: &Wide) -> &[u64; M] {
     match x[..M].try_into() {
@@ -41,7 +52,10 @@ fn low<const M: usize>(x: &Wide) -> &[u64; M] {
 }
 
 /// A double-width value of `M ≤ 12` limbs, the rest zero.
-#[cfg(all(target_arch = "aarch64", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+))]
 #[inline(always)]
 fn widen<const M: usize>(x: [u64; M]) -> Wide {
     let mut t = [0u64; 12];
@@ -111,6 +125,17 @@ pub(crate) fn mul_wide<const N: usize>(a: &[u64; N], b: &[u64; N]) -> Wide {
             return widen(k::mul_wide4(view(a), view(b)));
         }
     }
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if (N == 4 || N == 6) && kx::adx() {
+        // SAFETY: BMI2 and ADX were detected just above.
+        return unsafe {
+            if N == 6 {
+                kx::mul_wide_6(view(a), view(b))
+            } else {
+                widen(kx::mul_wide_4(view(a), view(b)))
+            }
+        };
+    }
     let mut t = [0u64; 12];
     for i in 0..N {
         let mut c = 0u64;
@@ -133,6 +158,11 @@ pub(crate) fn sqr_wide<const N: usize>(a: &[u64; N]) -> Wide {
         if N == 4 {
             return widen(k::sqr_wide4(view(a)));
         }
+    }
+    // The kernel's product by itself, in place of the portable square.
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if (N == 4 || N == 6) && kx::adx() {
+        return mul_wide::<N>(a, a);
     }
     let mut t = [0u64; 12];
     for i in 0..N {
@@ -171,6 +201,15 @@ pub(crate) fn wide_add<const N: usize>(a: &Wide, b: &Wide) -> Wide {
             return widen(k::wide_add4(low(a), low(b)));
         }
     }
+    #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+    {
+        if N == 6 {
+            return kx::add_wide_6(a, b);
+        }
+        if N == 4 {
+            return widen(kx::add_wide_4(low(a), low(b)));
+        }
+    }
     let mut s = [0u64; 12];
     let mut carry = false;
     for i in 0..2 * N {
@@ -189,6 +228,15 @@ pub(crate) fn wide_sub_plain<const N: usize>(a: &Wide, b: &Wide) -> Wide {
         }
         if N == 4 {
             return widen(k::wide_sub_plain4(low(a), low(b)));
+        }
+    }
+    #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+    {
+        if N == 6 {
+            return kx::sub_wide_6(a, b);
+        }
+        if N == 4 {
+            return widen(kx::sub_wide_4(low(a), low(b)));
         }
     }
     let mut d = [0u64; 12];
@@ -259,6 +307,21 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
                 );
             }
         }
+        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+        {
+            if N == 6 {
+                return Fp(
+                    *view(&kx::mont_add_6(view(&self.0), view(&o.0), view(&E::P))),
+                    PhantomData,
+                );
+            }
+            if N == 4 {
+                return Fp(
+                    *view(&kx::mont_add_4(view(&self.0), view(&o.0), view(&E::P))),
+                    PhantomData,
+                );
+            }
+        }
         // Below 2p < 2^(64 N): no carry out.
         let mut s = [0u64; N];
         let mut carry = false;
@@ -288,6 +351,21 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
             if N == 4 {
                 return Fp(
                     *view(&k::sub4(view(&self.0), view(&o.0), view(&E::P))),
+                    PhantomData,
+                );
+            }
+        }
+        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+        {
+            if N == 6 {
+                return Fp(
+                    *view(&kx::mont_sub_6(view(&self.0), view(&o.0), view(&E::P))),
+                    PhantomData,
+                );
+            }
+            if N == 4 {
+                return Fp(
+                    *view(&kx::mont_sub_4(view(&self.0), view(&o.0), view(&E::P))),
                     PhantomData,
                 );
             }
@@ -353,6 +431,19 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
                 return Fp(*view(&r), PhantomData);
             }
         }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if (N == 4 || N == 6) && kx::adx() {
+            // SAFETY: BMI2 and ADX were detected just above.
+            return unsafe {
+                if N == 6 {
+                    let r = kx::mont_mul_nc_6(view(&self.0), view(&o.0), view(&E::P), E::INV);
+                    Fp(*view(&r), PhantomData)
+                } else {
+                    let r = kx::mont_mul_nc_4(view(&self.0), view(&o.0), view(&E::P), E::INV);
+                    Fp(*view(&r), PhantomData)
+                }
+            };
+        }
         let (a, b) = (&self.0, &o.0);
         let mut r = [0u64; N];
         for &bi in b.iter() {
@@ -382,6 +473,11 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
                 return self.mul(self);
             }
         }
+        // On x86-64 too, with the kernels: their product is one block of rows.
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if (N == 4 || N == 6) && kx::adx() {
+            return self.mul(self);
+        }
         Self::redc(&sqr_wide::<N>(&self.0))
     }
 
@@ -407,6 +503,20 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
             if N == 4 {
                 return Fp(*view(&k::redc4(low(t), view(&E::P), E::INV)), PhantomData);
             }
+        }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if (N == 4 || N == 6) && kx::adx() {
+            // SAFETY: BMI2 and ADX were detected just above.
+            return unsafe {
+                if N == 6 {
+                    Fp(*view(&kx::redc_wide_6(t, view(&E::P), E::INV)), PhantomData)
+                } else {
+                    Fp(
+                        *view(&kx::redc_wide_4(low(t), view(&E::P), E::INV)),
+                        PhantomData,
+                    )
+                }
+            };
         }
         let mut t = *t;
         let mut top = false;
@@ -438,6 +548,15 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
             }
             if N == 4 {
                 return widen(k::wide_sub4(low(t0), low(t1), view(&E::P)));
+            }
+        }
+        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+        {
+            if N == 6 {
+                return kx::sub_wide_mod_6(t0, t1, view(&E::P));
+            }
+            if N == 4 {
+                return widen(kx::sub_wide_mod_4(low(t0), low(t1), view(&E::P)));
             }
         }
         let mut d = [0u64; 12];

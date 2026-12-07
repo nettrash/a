@@ -73,9 +73,11 @@ fn i1_small(x: f64) -> Dd {
     poly_dd(sh, sl, Dd::new(0.5), dd2(&I1_SMALL, 0), &I1_SMALL[2..]).mul_f64(x)
 }
 
+fma_fn!(#[inline] pub(crate) fn i0(x: f64, scaled: bool) -> f64 = i0_k);
+
 /// `I₀(x)`, or `e^(−|x|)·I₀(x)` when `scaled`.
-#[inline]
-pub(crate) fn i0(x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn i0_k(x: f64, scaled: bool) -> f64 {
     let ax = x.abs();
     if ax < 1.0 {
         let v = i0_small(ax);
@@ -102,9 +104,11 @@ pub(crate) fn i0(x: f64, scaled: bool) -> f64 {
     }
 }
 
+fma_fn!(#[inline] pub(crate) fn i1(x: f64, scaled: bool) -> f64 = i1_k);
+
 /// `I₁(x)`, or `e^(−|x|)·I₁(x)` when `scaled`.
-#[inline]
-pub(crate) fn i1(x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn i1_k(x: f64, scaled: bool) -> f64 {
     let ax = x.abs();
     let v = if ax < 1.0 {
         let q = i1_small(ax);
@@ -130,9 +134,11 @@ pub(crate) fn i1(x: f64, scaled: bool) -> f64 {
     if x < 0.0 { -v } else { v }
 }
 
+fma_fn!(#[inline] pub(crate) fn k0(x: f64, scaled: bool) -> f64 = k0_k);
+
 /// `K₀(x)`, or `e^x·K₀(x)` when `scaled` (NaN for `x < 0`, `∞` at 0).
-#[inline]
-pub(crate) fn k0(x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn k0_k(x: f64, scaled: bool) -> f64 {
     if x <= 1.0 {
         if x <= 0.0 {
             return if x == 0.0 { f64::INFINITY } else { f64::NAN };
@@ -166,9 +172,11 @@ pub(crate) fn k0(x: f64, scaled: bool) -> f64 {
     }
 }
 
+fma_fn!(#[inline] pub(crate) fn k1(x: f64, scaled: bool) -> f64 = k1_k);
+
 /// `K₁(x)`, or `e^x·K₁(x)` when `scaled` (NaN for `x < 0`, `∞` at 0).
-#[inline]
-pub(crate) fn k1(x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn k1_k(x: f64, scaled: bool) -> f64 {
     if x <= 1.0 {
         if x <= 0.0 {
             return if x == 0.0 { f64::INFINITY } else { f64::NAN };
@@ -201,10 +209,13 @@ pub(crate) fn k1(x: f64, scaled: bool) -> f64 {
     }
 }
 
+fma_fn!(pub(crate) fn k01(x: f64, scaled: bool) -> (f64, f64) = k01_k);
+
 /// `(K₀(x), K₁(x))`, or both times `e^x` when `scaled`: the same values as `k0` and `k1` (the same
 /// operations), with what they share computed once (for the recurrences of the integer orders):
 /// below 1 the logarithm and `x²`, above it the piece, `1/x`, `1/√x` and the exponential.
-pub(crate) fn k01(x: f64, scaled: bool) -> (f64, f64) {
+#[inline(always)]
+fn k01_k(x: f64, scaled: bool) -> (f64, f64) {
     if x.is_nan() || x <= 1.0 || x == f64::INFINITY {
         if (1e-300..=1.0).contains(&x) {
             let lx = ln_dd(x);

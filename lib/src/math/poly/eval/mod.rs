@@ -11,6 +11,9 @@ pub(crate) mod mont;
 pub(crate) mod tree;
 mod word;
 
+// For the tests of the kernels, which are outside the crate (see `arith::wmul::testing`).
+pub(crate) use word::horner_many as word_horner_many;
+
 pub(crate) use exact::{
     number_eval_many, number_from_roots, rational_eval_many, rational_from_roots,
     rational_interpolate,

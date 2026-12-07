@@ -44,24 +44,10 @@ struct Scaled {
 }
 
 impl Scaled {
-    /// The value as a double-double (exactly zero below the subnormals' reach of `f64`; a
-    /// value that underflows is returned rounded, its low part zero).
-    #[inline]
+    /// The value as a double-double (see [`scaled_value`]).
+    #[inline(always)]
     fn value(self) -> Dd {
-        if self.m.hi == 0.0 || self.e.hi < -800.0 {
-            return Dd::new(0.0);
-        }
-        let (d, k) = exp_parts(self.e);
-        let p = d.mul(self.m);
-        if k > -960 && k < 1000 {
-            let s = pow2i(k);
-            Dd {
-                hi: p.hi * s,
-                lo: p.lo * s,
-            }
-        } else {
-            Dd::new(scale(p, k))
-        }
+        scaled_value(self)
     }
 }
 
@@ -74,7 +60,7 @@ struct Val {
 
 impl Val {
     /// `e^e·m` alone.
-    #[inline]
+    #[inline(always)]
     fn of(sc: Scaled) -> Val {
         Val {
             s0: Dd::new(0.0),
@@ -83,7 +69,7 @@ impl Val {
     }
 
     /// The constant `v`.
-    #[inline]
+    #[inline(always)]
     fn constant(v: Dd) -> Val {
         Val {
             s0: v,
@@ -95,16 +81,13 @@ impl Val {
     }
 
     /// The value as a double-double.
-    #[inline]
+    #[inline(always)]
     fn value(self) -> Dd {
-        if self.sc.m.hi == 0.0 {
-            return self.s0;
-        }
-        self.s0.add(self.sc.value())
+        val_value(self)
     }
 
     /// The natural logarithm of the value (of a positive value), without its underflow.
-    #[inline]
+    #[inline(always)]
     fn ln(self) -> Dd {
         if self.s0.hi == 0.0 && self.sc.m.hi > 0.0 {
             return self.sc.e.add(ln_of_dd(self.sc.m));
@@ -128,10 +111,12 @@ impl DivF64 for Dd {
     }
 }
 
+fma_fn!(#[inline] fn ln_crude(v: f64) -> f64 = ln_crude_k);
+
 /// `ln v` to about `10⁻⁶`, for a finite `v > 0` (normal or subnormal): the exponent and
 /// `2 atanh((m − 1)/(m + 1))` of the significand `m ∈ [√½, √2)` to `s⁵`.
-#[inline]
-fn ln_crude(v: f64) -> f64 {
+#[inline(always)]
+fn ln_crude_k(v: f64) -> f64 {
     let (v, k0) = if v < f64::MIN_POSITIVE {
         (v * 18_014_398_509_481_984.0, -54.0)
     } else {
@@ -150,7 +135,7 @@ fn ln_crude(v: f64) -> f64 {
 }
 
 /// `ψ(c)` to about 1% (the derivative that carries the low part of `c = a + b`).
-#[inline]
+#[inline(always)]
 fn psi_rough(c: f64) -> f64 {
     let (d, shift) = if c < 1.0 {
         (c + 1.0, 1.0 / c)
@@ -161,7 +146,7 @@ fn psi_rough(c: f64) -> f64 {
 }
 
 /// `ln v` roughly (for the choice of a method), `−∞` at 0.
-#[inline]
+#[inline(always)]
 fn ln_rough(v: f64) -> f64 {
     if v > 0.0 {
         ln_crude(v)
@@ -171,7 +156,7 @@ fn ln_rough(v: f64) -> f64 {
 }
 
 /// `ln Γ(c)` of the double-double `c > 0`.
-#[inline]
+#[inline(always)]
 pub(super) fn lgamma_of_dd(c: Dd) -> Dd {
     let l = lgamma_pos_dd(c.hi);
     if c.lo == 0.0 {
@@ -181,10 +166,12 @@ pub(super) fn lgamma_of_dd(c: Dd) -> Dd {
     }
 }
 
+fma_fn!(#[inline] pub(crate) fn stirling_rem(z: f64) -> Dd = stirling_rem_k);
+
 /// `S(z) = ln Γ(z) − ((z − 1/2) ln z − z + ln √(2π))`, the Stirling remainder, as a
 /// double-double.
-#[inline]
-pub(crate) fn stirling_rem(z: f64) -> Dd {
+#[inline(always)]
+fn stirling_rem_k(z: f64) -> Dd {
     if z >= STIRLING_X {
         let r = 1.0 / z;
         let u = r * r;
@@ -226,7 +213,7 @@ const PHI_SERIES: f64 = 0.125;
 
 /// `φ(r) = ln(1 + r) − r` for `|r| < 1/8`, from `r` alone, as a double-double with a relative
 /// error of about `2⁻⁶⁶`.
-#[inline]
+#[inline(always)]
 fn phi_small(r: Dd) -> Dd {
     // ln(1 + r) = 2 atanh(w), w = r/(2 + r): φ = −r·w + (2/3)w³ + w⁵ T(w²).
     let w = r.div(r.add_f64(2.0));
@@ -238,7 +225,7 @@ fn phi_small(r: Dd) -> Dd {
 
 /// `ln(1 + q)` of a double-double `q ≥ −1/2`, accurate relative to its value: for a small `q`
 /// from `q` itself (the double-double `1 + q` keeps `q` only to its absolute precision, `2⁻¹⁰⁶`).
-#[inline]
+#[inline(always)]
 pub(super) fn ln1p_of_dd(q: Dd) -> Dd {
     if q.hi.abs() < PHI_SERIES {
         phi_small(q).add(q)
@@ -247,10 +234,12 @@ pub(super) fn ln1p_of_dd(q: Dd) -> Dd {
     }
 }
 
+fma_fn!(#[inline] pub(super) fn lgamma_delta(a: f64, b: f64) -> Dd = lgamma_delta_k);
+
 /// `ln Γ(a) − ln Γ(a + b)` for `a ≥ 8`, as a double-double, without the cancellation of the
 /// two logarithms.
-#[inline]
-pub(super) fn lgamma_delta(a: f64, b: f64) -> Dd {
+#[inline(always)]
+fn lgamma_delta_k(a: f64, b: f64) -> Dd {
     let (ch, cl) = two_sum(a, b);
     // L₁ = ln(c/a) = ln(1 + b/a). The double-double 1 + b/a keeps b/a only to its absolute
     // precision, 2⁻¹⁰⁶: times a, an error below 2⁻⁶⁶ for a < 2⁴⁰, but from there on up to
@@ -283,7 +272,7 @@ pub(super) fn lgamma_delta(a: f64, b: f64) -> Dd {
 
 /// `S(z)` of a positive double-double `z`, its low part through `S′(z) = ψ(z) − ln z + 1/(2z)`
 /// (`−1/(12z²)` to `O(z⁻⁴)` from 8 on).
-#[inline]
+#[inline(always)]
 fn stirling_rem_of_dd(z: Dd) -> Dd {
     let s = stirling_rem(z.hi);
     if z.lo == 0.0 {
@@ -297,9 +286,12 @@ fn stirling_rem_of_dd(z: Dd) -> Dd {
     s.add_f64(z.lo * ds)
 }
 
+fma_fn!(pub(super) fn lgamma_delta_dd(a: Dd, b: Dd) -> Dd = lgamma_delta_dd_k);
+
 /// `ln Γ(a) − ln Γ(a + b)` of double-doubles, for `a ≥ 8` and `a + b > 0` (`lgamma_delta` with
 /// both arguments exact sums: the negative arguments of `beta.rs` reflected to positive ones).
-pub(super) fn lgamma_delta_dd(a: Dd, b: Dd) -> Dd {
+#[inline(always)]
+fn lgamma_delta_dd_k(a: Dd, b: Dd) -> Dd {
     let c = a.add(b);
     let q = b.div(a);
     let l1 = if q.hi > -0.5 {
@@ -316,10 +308,12 @@ pub(super) fn lgamma_delta_dd(a: Dd, b: Dd) -> Dd {
         .sub(stirling_rem_of_dd(c))
 }
 
+fma_fn!(#[inline] pub(super) fn rgamma_dd(x: f64) -> Dd = rgamma_dd_k);
+
 /// `1/Γ(x)` for `0 ≤ x < 16`, as a double-double: `x·(1/Γ(1 + x))` to ½, else
 /// `(1/Γ(1 + t))/((t + 1)(t + 2)…(t + n − 1))` with `x = n + t`, `|t| ≤ ½`, the product compensated.
-#[inline]
-pub(super) fn rgamma_dd(x: f64) -> Dd {
+#[inline(always)]
+fn rgamma_dd_k(x: f64) -> Dd {
     if x <= 0.5 {
         return rgamma1p(x).mul_f64(x);
     }
@@ -342,6 +336,39 @@ pub(super) fn rgamma_dd(x: f64) -> Dd {
     }
 }
 
+fma_fn!(#[inline] fn scaled_value(v: Scaled) -> Dd = scaled_value_k);
+
+/// The value of a [`Scaled`] as a double-double (exactly zero below the subnormals' reach of `f64`; a
+/// value that underflows is returned rounded, its low part zero).
+#[inline(always)]
+fn scaled_value_k(v: Scaled) -> Dd {
+    if v.m.hi == 0.0 || v.e.hi < -800.0 {
+        return Dd::new(0.0);
+    }
+    let (d, k) = exp_parts(v.e);
+    let p = d.mul(v.m);
+    if k > -960 && k < 1000 {
+        let s = pow2i(k);
+        Dd {
+            hi: p.hi * s,
+            lo: p.lo * s,
+        }
+    } else {
+        Dd::new(scale(p, k))
+    }
+}
+
+fma_fn!(#[inline] fn val_value(v: Val) -> Dd = val_value_k);
+
+/// The value of a [`Val`] as a double-double.
+#[inline(always)]
+fn val_value_k(v: Val) -> Dd {
+    if v.sc.m.hi == 0.0 {
+        return v.s0;
+    }
+    v.s0.add(v.sc.value())
+}
+
 /// The parts of the power terms that depend on `a` and `b` alone (symmetric in them), the
 /// factor `e^ds·m`: for `max(a, b) < 8` `m = 1/B(a, b)` (`ds = −ln B(a, b)` instead where `1/B`
 /// would underflow), else `m = √(ab/(2π(a + b)))` and `ds = S(a + b) − S(a) − S(b)`.
@@ -353,42 +380,55 @@ struct Pre {
 }
 
 impl Pre {
-    #[inline]
+    #[inline(always)]
     fn new(a: f64, b: f64) -> Pre {
-        let (ch, cl) = two_sum(a, b);
-        let c = Dd { hi: ch, lo: cl };
-        if a.max(b) < STIRLING_X && a.min(b) < 1e-100 {
-            // 1/Γ(a)Γ(b) would underflow: in logarithms.
-            return Pre {
-                small: true,
-                m: Dd::new(1.0),
-                ds: lgamma_of_dd(c).sub(lgamma_pos_dd(a)).sub(lgamma_pos_dd(b)),
-            };
-        }
-        if a.max(b) < STIRLING_X {
-            // 1/B(a, b) = Γ(c)/(Γ(a)Γ(b)), with 1/Γ(hi + lo) = (1/Γ(hi))(1 − lo ψ(hi)).
-            let mut rc = rgamma_dd(ch);
-            if cl != 0.0 {
-                rc = rc.add(rc.mul_f64(-cl * psi_rough(ch)));
-            }
-            let m = rgamma_dd(a).mul(rgamma_dd(b)).div(rc);
-            return Pre {
-                small: true,
-                m,
-                ds: Dd::new(0.0),
-            };
-        }
-        Pre {
-            small: false,
-            m: Dd::new(a).div(c).mul_f64(b).mul(INV_2PI).sqrt(),
-            ds: stirling_delta(a, b),
-        }
+        pre_new(a, b)
     }
 }
 
+fma_fn!(#[inline] fn pre_new(a: f64, b: f64) -> Pre = pre_new_k);
+
+/// The shared quantities of the parameters `a` and `b`: [`Pre::new`].
+#[inline(always)]
+fn pre_new_k(a: f64, b: f64) -> Pre {
+    let (ch, cl) = two_sum(a, b);
+    let c = Dd { hi: ch, lo: cl };
+    if a.max(b) < STIRLING_X && a.min(b) < 1e-100 {
+        // 1/Γ(a)Γ(b) would underflow: in logarithms.
+        return Pre {
+            small: true,
+            m: Dd::new(1.0),
+            ds: lgamma_of_dd(c).sub(lgamma_pos_dd(a)).sub(lgamma_pos_dd(b)),
+        };
+    }
+    if a.max(b) < STIRLING_X {
+        // 1/B(a, b) = Γ(c)/(Γ(a)Γ(b)), with 1/Γ(hi + lo) = (1/Γ(hi))(1 − lo ψ(hi)).
+        let mut rc = rgamma_dd(ch);
+        if cl != 0.0 {
+            rc = rc.add(rc.mul_f64(-cl * psi_rough(ch)));
+        }
+        let m = rgamma_dd(a).mul(rgamma_dd(b)).div(rc);
+        return Pre {
+            small: true,
+            m,
+            ds: Dd::new(0.0),
+        };
+    }
+    Pre {
+        small: false,
+        m: Dd::new(a).div(c).mul_f64(b).mul(INV_2PI).sqrt(),
+        ds: stirling_delta(a, b),
+    }
+}
+
+fma_fn!(
+    fn power_terms(a: f64, b: f64, x: Dd, y: Dd, with_y: bool, pre: &Pre) -> Scaled = power_terms_k
+);
+
 /// `x^a y^b / B(a, b)` (or `x^a / B(a, b)` without `y`), for the arguments as double-doubles
 /// with `x + y = 1`.
-fn power_terms(a: f64, b: f64, x: Dd, y: Dd, with_y: bool, pre: &Pre) -> Scaled {
+#[inline(always)]
+fn power_terms_k(a: f64, b: f64, x: Dd, y: Dd, with_y: bool, pre: &Pre) -> Scaled {
     if pre.small {
         // e^(a ln x + b ln y)/B(a, b).
         let mut e = ln_of_dd(x).mul_f64(a);
@@ -423,7 +463,7 @@ fn power_terms(a: f64, b: f64, x: Dd, y: Dd, with_y: bool, pre: &Pre) -> Scaled 
 }
 
 /// `S(a + b) − S(a) − S(b)`, the Stirling corrections of `1/B(a, b)`.
-#[inline]
+#[inline(always)]
 pub(super) fn stirling_delta(a: f64, b: f64) -> Dd {
     let (ch, cl) = two_sum(a, b);
     // S′(c) ≈ −1/(12c²) carries the low part of c.
@@ -440,17 +480,19 @@ const TINY: f64 = f64::from_bits(63 << 52);
 /// `ln(v·c/p)` of positive double-doubles `v` and `c` (`c ≥ p`), as `ln v + ln(c/p)` where `v` is
 /// tiny (a subnormal `x`: `v·c/p` itself would carry an error of `2⁻¹⁰⁷⁵` absolute, a large one
 /// relative to it).
-#[inline]
+#[inline(always)]
 fn ln_ratio_tiny(v: Dd, c: Dd, p: f64) -> Dd {
     ln_of_dd(v).add(ln_of_dd(c.div_f64(p)))
 }
+
+fma_fn!(#[inline] fn prod_minus(v: Dd, c: Dd, p: f64) -> Dd = prod_minus_k);
 
 /// `v·c − p` of double-doubles `v`, `c` and an `f64` `p`. From `c = 2⁴⁰` on with every partial
 /// product exact, so that a small difference (beside the mean) keeps `2⁻¹⁰⁶` of itself: from the
 /// double-double product it would keep `2⁻¹⁰⁶` of `p`, which beside the mean of two parameters
 /// beyond 10³⁰ is more than an ulp of the difference, and it sits squared in the exponent.
-#[inline]
-fn prod_minus(v: Dd, c: Dd, p: f64) -> Dd {
+#[inline(always)]
+fn prod_minus_k(v: Dd, c: Dd, p: f64) -> Dd {
     if c.hi < 1_099_511_627_776.0 {
         return v.mul(c).add_f64(-p);
     }
@@ -467,9 +509,12 @@ fn prod_minus(v: Dd, c: Dd, p: f64) -> Dd {
         .add_f64(small)
 }
 
+fma_fn!(fn power_exponent(a: f64, b: f64, x: Dd, y: Dd) -> Dd = power_exponent_k);
+
 /// The exponent of the ratio form `a φ(r) + b φ(s)` with `r = (xc − a)/a`, `s = −(xc − a)/b`,
 /// `c = a + b` (so that `a r + b s = 0` and neither term cancels the other).
-fn power_exponent(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
+#[inline(always)]
+fn power_exponent_k(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
     let (ch, cl) = two_sum(a, b);
     let c = Dd { hi: ch, lo: cl };
     // d = xc − a = b − yc (x + y = 1 and c = a + b exactly), from the smaller of x and y: d keeps
@@ -503,8 +548,11 @@ fn power_exponent(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
     pr.mul_f64(a).add(ps.mul_f64(b))
 }
 
+fma_fn!(fn series(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled = series_k);
+
 /// `I_x(a, b)` by the power series (BPSER): `x^a/B(a, b) · Σ (1 − b)ₙ xⁿ/(n! (a + n))`.
-fn series(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
+#[inline(always)]
+fn series_k(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
     let p = power_terms(a, b, x, y, false, pre);
     // The first three terms in double-double (the sum may be complemented, and they may cancel;
     // six were no more accurate on the survey);
@@ -552,12 +600,29 @@ fn series(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
 /// `(N, D) ← (AₖD, BₖD + N)`, which does not accumulate the forward recurrence's rounding errors;
 /// the last two steps and `b₀` in double-double (with exact coefficients the rounding of the
 /// others no longer matters: five were needed with the divided ones).
+#[inline(always)]
 fn fraction(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
     if a < FRACTION_SCALED {
-        fraction_g::<false>(a, b, x, y, pre)
+        fraction_plain(a, b, x, y, pre)
     } else {
-        fraction_g::<true>(a, b, x, y, pre)
+        fraction_scaled(a, b, x, y, pre)
     }
+}
+
+fma_fn!(fn fraction_plain(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled = fraction_plain_k);
+
+/// [`fraction_g`] with the coefficients as they are.
+#[inline(always)]
+fn fraction_plain_k(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
+    fraction_g::<false>(a, b, x, y, pre)
+}
+
+fma_fn!(fn fraction_scaled(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled = fraction_scaled_k);
+
+/// [`fraction_g`] with the coefficients scaled.
+#[inline(always)]
+fn fraction_scaled_k(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
+    fraction_g::<true>(a, b, x, y, pre)
 }
 
 /// From this first parameter on (`2⁴⁰`) `fraction` scales its coefficients: they grow like `a⁴`
@@ -568,6 +633,7 @@ const FRACTION_SCALED: f64 = 1_099_511_627_776.0;
 /// `Bₘ` by `g²` and `Aₘ` by `g⁴` (`A₁` by `g²`), every sum of a parameter and an integer scaled as
 /// a whole. A power of two commutes with the rounding, so each coefficient is exactly the
 /// unscaled one times its power of two (the same fraction), but of the size of `b` and `m`.
+#[inline(always)]
 fn fraction_g<const SCALED: bool>(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
     let p = power_terms(a, b, x, y, true, pre);
     let xv = x.hi;
@@ -695,8 +761,11 @@ fn fraction_g<const SCALED: bool>(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Sc
     }
 }
 
+fma_fn!(fn a_step(a: f64, b: f64, x: Dd, y: Dd, k: u32, pre: &Pre) -> Dd = a_step_k);
+
 /// `I_x(a, b) − I_x(a + k, b)` (BUP): `x^a y^b/(a B(a, b)) · Σ_{i<k} (a + b)ᵢ/(a + 1)ᵢ xⁱ`.
-fn a_step(a: f64, b: f64, x: Dd, y: Dd, k: u32, pre: &Pre) -> Dd {
+#[inline(always)]
+fn a_step_k(a: f64, b: f64, x: Dd, y: Dd, k: u32, pre: &Pre) -> Dd {
     let p = power_terms(a, b, x, y, true, pre);
     // The terms in double-double: called with x above 0.7, they fall slowly (or grow first),
     // and an f64 recurrence would gather an ulp every few terms.
@@ -717,6 +786,7 @@ fn a_step(a: f64, b: f64, x: Dd, y: Dd, k: u32, pre: &Pre) -> Dd {
 }
 
 /// `(Γ(1 + b) − 1)` for `0 < b ≤ 1`, as a double-double.
+#[inline(always)]
 fn gamma1pm1(b: f64) -> Dd {
     if b <= 0.5 {
         let d = rgamma1p(b);
@@ -729,8 +799,11 @@ fn gamma1pm1(b: f64) -> Dd {
     }
 }
 
+fma_fn!(fn expm1_dd(z: Dd) -> Dd = expm1_dd_k);
+
 /// `e^z − 1` of a double-double.
-fn expm1_dd(z: Dd) -> Dd {
+#[inline(always)]
+fn expm1_dd_k(z: Dd) -> Dd {
     if z.hi.abs() < 0.0625 {
         // z + z²/2 + z³ P(z).
         let h = z.hi;
@@ -765,9 +838,12 @@ fn expm1_dd(z: Dd) -> Dd {
 /// The double-double steps of `q_ratio`'s continued fraction.
 const Q_DD_STEPS: f64 = 3.0;
 
+fma_fn!(fn q_ratio(b: f64, u: Dd, lu: Option<Dd>) -> f64 = q_ratio_k);
+
 /// `Q(b, u)/h` with `h = u^b e^(−u)/Γ(b)`, for `0 < b ≤ 1`, `u > 0`; `lu`, where given, is `ln u`
 /// (for a tiny `u`, whose own low part is not exact).
-fn q_ratio(b: f64, u: Dd, lu: Option<Dd>) -> f64 {
+#[inline(always)]
+fn q_ratio_k(b: f64, u: Dd, lu: Option<Dd>) -> f64 {
     let uv = u.hi;
     if uv >= 1.5 {
         // Legendre's continued fraction 1/(u + 1 − b − 1(1 − b)/(u + 3 − b − …)), evaluated
@@ -847,9 +923,12 @@ static INV_ODD_FACT: [f64; 31] = {
     t
 };
 
+fma_fn!(fn bgrat(a: f64, b: f64, x: Dd, s0: Dd) -> Val = bgrat_k);
+
 /// `s₀ + I_x(a, b)` for a small `b ≤ 1` and a large `a` (BGRAT, DiDonato and Morris's
 /// equations 9 to 9.6).
-fn bgrat(a: f64, b: f64, x: Dd, s0: Dd) -> Val {
+#[inline(always)]
+fn bgrat_k(a: f64, b: f64, x: Dd, s0: Dd) -> Val {
     let bm1 = b - 1.0;
     // t = a + (b − 1)/2 and u = −t ln x, in double-double: u sits in the exponent.
     let (mh, ml) = two_sum(b, -1.0);
@@ -922,6 +1001,7 @@ fn bgrat(a: f64, b: f64, x: Dd, s0: Dd) -> Val {
 
 /// `erfcx(z) = e^(z²) erfc(z)` for `z ≥ 0`, as an unrounded `hi + lo` (about half an ulp;
 /// private to BASYM).
+#[inline(always)]
 fn erfcx(z: f64) -> Dd {
     // The area's one double-double erfcx (in igamma.rs).
     erfcx_pos_dd(z)
@@ -933,12 +1013,14 @@ const SQRT_PI_4: Dd = Dd {
     lo: -1.916_646_624_956_449_7e-17,
 };
 
+fma_fn!(#[inline(never)] fn basym(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled = basym_k);
+
 /// `I_x(a, b)` for large `a` and `b` beside the mean (BASYM, DiDonato and Morris's asymptotic
 /// expansion), with `λ = a − (a + b)x ≥ 0`: `e₀ e^(E) Σ`, `E` the exponent of the power
 /// terms without their square root. (Out of line: inlined, it slowed `ibeta_core`'s other paths
 /// by 10 % for small parameters.)
-#[inline(never)]
-fn basym(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
+#[inline(always)]
+fn basym_k(a: f64, b: f64, x: Dd, y: Dd, pre: &Pre) -> Scaled {
     const E0: f64 = core::f64::consts::FRAC_2_SQRT_PI;
     const E1: f64 = 0.353_553_390_593_273_8;
     let (h, r0, r1, w0) = if a < b {
@@ -1046,9 +1128,14 @@ const E0_DD: Dd = Dd {
     lo: 1.533_545_961_316_588e-17,
 };
 
+fma_fn!(
+    fn ibeta_core(a: f64, b: f64, x: Dd, y: Dd, inv: bool, pre: &Pre) -> (Val, bool) = ibeta_core_k
+);
+
 /// The computed side of `I_x(a, b)` (or of its complement with `inv`), and whether the result is
 /// its complement; the arguments as double-doubles, `x + y = 1`, both in `(0, 1)`.
-fn ibeta_core(
+#[inline(always)]
+fn ibeta_core_k(
     mut a: f64,
     mut b: f64,
     mut x: Dd,
@@ -1056,6 +1143,7 @@ fn ibeta_core(
     mut inv: bool,
     pre: &Pre,
 ) -> (Val, bool) {
+    #[inline(always)]
     fn swap(a: &mut f64, b: &mut f64, x: &mut Dd, y: &mut Dd, inv: &mut bool) {
         core::mem::swap(a, b);
         core::mem::swap(x, y);
@@ -1145,6 +1233,7 @@ fn ibeta_core(
 
 /// `I_x(a, b)` (or its complement with `inv`) of the arguments as double-doubles, `x + y = 1`,
 /// both in `(0, 1)`.
+#[inline(always)]
 fn ibeta(a: f64, b: f64, x: Dd, y: Dd, inv: bool) -> f64 {
     let (v, inv) = ibeta_core(a, b, x, y, inv, &Pre::new(a, b));
     if inv {
@@ -1156,6 +1245,7 @@ fn ibeta(a: f64, b: f64, x: Dd, y: Dd, inv: bool) -> f64 {
 
 /// The logarithm of the smaller of `T = I_x(a, b)` (or of its complement with `inv`) and
 /// `1 − T`, without the underflow of the value, and whether that is `1 − T`.
+#[inline(always)]
 fn ibeta_ln_smaller(a: f64, b: f64, x: Dd, y: Dd, inv: bool, pre: &Pre) -> (Dd, bool) {
     // T = v, or 1 − v with `comp`: v is the side computed, as a rule the smaller.
     let (v, comp) = ibeta_core(a, b, x, y, inv, pre);
@@ -1168,7 +1258,7 @@ fn ibeta_ln_smaller(a: f64, b: f64, x: Dd, y: Dd, inv: bool, pre: &Pre) -> (Dd, 
 }
 
 /// Checks the arguments: `Some(result)` when it is decided without computing.
-#[inline]
+#[inline(always)]
 fn domain(a: f64, b: f64, x: f64, inv: bool) -> Option<f64> {
     if !(a > 0.0 && b > 0.0 && a < f64::INFINITY && b < f64::INFINITY && (0.0..=1.0).contains(&x)) {
         return Some(f64::NAN);
@@ -1185,7 +1275,7 @@ fn domain(a: f64, b: f64, x: f64, inv: bool) -> Option<f64> {
 /// `I_x(a, b)` (or its complement) where both parameters are huge (`a + b` overflowing, or one at
 /// least `HUGE` and the other `POINT_MASS`): the distribution is a point at its mean to far below
 /// an ulp, so the result is 0 or 1 by the side of `x` (½ at the mean).
-#[inline]
+#[inline(always)]
 fn point_mass(a: f64, b: f64, x: Dd, y: Dd, inv: bool) -> f64 {
     // λ = a y − b x in double-double, scaled down by 2⁻¹⁰⁰⁰ first (the larger parameter is at
     // least 2⁹⁹⁶, the smaller 2⁶⁰⁰; Dekker's product, without a fused multiply-add, needs factors
@@ -1203,7 +1293,7 @@ fn point_mass(a: f64, b: f64, x: Dd, y: Dd, inv: bool) -> f64 {
 }
 
 /// `x` and `y = 1 − x` (exactly, as a double-double).
-#[inline]
+#[inline(always)]
 fn split(x: f64) -> (Dd, Dd) {
     let (hi, lo) = two_sum(1.0, -x);
     (Dd::new(x), Dd { hi, lo })
@@ -1218,12 +1308,15 @@ const HUGE: f64 = 6.696_928_794_914_171e299;
 /// relative `a/b` from the mean, no longer applies).
 const POINT_MASS: f64 = 4.149_515_568_880_993e180;
 
+fma_fn!(fn huge(a: f64, b: f64, x: f64, inv: bool) -> f64 = huge_k);
+
 /// `I_x(a, b)` (or its complement) where a parameter is at least `HUGE`: both above `POINT_MASS`,
 /// a point mass at the mean; else the incomplete gamma limit `I_x(a, b) → P(a, bx)` (`Q(b, ay)`
 /// for a huge `a`), whose relative error is about `(a/b)√a`, below `2⁻⁹⁴` here. The product `bx`
 /// is exact (a double-double): rounded, its error would be carried into the result times the
 /// condition number of `P` or `Q` (hundreds of ulps where `bx` is in the hundreds).
-fn huge(a: f64, b: f64, x: f64, inv: bool) -> f64 {
+#[inline(always)]
+fn huge_k(a: f64, b: f64, x: f64, inv: bool) -> f64 {
     let (xd, yd) = split(x);
     if a.min(b) >= POINT_MASS || a + b == f64::INFINITY {
         return point_mass(a, b, xd, yd, inv);
@@ -1240,8 +1333,14 @@ fn huge(a: f64, b: f64, x: f64, inv: bool) -> f64 {
     if inv { q } else { p }
 }
 
+fma_entry!(
+    gamma::ibeta,
+    pub(crate) fn beta_inc_f64(a: f64, b: f64, x: f64) -> f64 = beta_inc_f64_k
+);
+
 /// `I_x(a, b)` of `f64`s.
-pub(super) fn beta_inc_f64(a: f64, b: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn beta_inc_f64_k(a: f64, b: f64, x: f64) -> f64 {
     if let Some(r) = domain(a, b, x, false) {
         return r;
     }
@@ -1252,8 +1351,14 @@ pub(super) fn beta_inc_f64(a: f64, b: f64, x: f64) -> f64 {
     ibeta(a, b, xd, yd, false)
 }
 
+fma_entry!(
+    gamma::ibeta,
+    pub(crate) fn beta_inc_c_f64(a: f64, b: f64, x: f64) -> f64 = beta_inc_c_f64_k
+);
+
 /// `1 − I_x(a, b)` of `f64`s.
-pub(super) fn beta_inc_c_f64(a: f64, b: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn beta_inc_c_f64_k(a: f64, b: f64, x: f64) -> f64 {
     if let Some(r) = domain(a, b, x, true) {
         return r;
     }
@@ -1264,9 +1369,12 @@ pub(super) fn beta_inc_c_f64(a: f64, b: f64, x: f64) -> f64 {
     ibeta(a, b, xd, yd, true)
 }
 
+fma_fn!(fn normal_quantile(p: f64) -> f64 = normal_quantile_k);
+
 /// `Φ⁻¹(p)` roughly (Acklam's rational approximation, about `10⁻⁹`), for `0 < p ≤ 1/2`: the
 /// normal quantile of a first guess.
-fn normal_quantile(p: f64) -> f64 {
+#[inline(always)]
+fn normal_quantile_k(p: f64) -> f64 {
     const A: [f64; 6] = [
         -3.969_683_028_665_376e1,
         2.209_460_984_245_205e2,
@@ -1310,6 +1418,7 @@ fn normal_quantile(p: f64) -> f64 {
 }
 
 /// `ln B(a, b)`, roughly (for a first guess).
+#[inline(always)]
 fn lbeta_rough(a: f64, b: f64) -> f64 {
     if a.max(b) >= STIRLING_X {
         // ln B = ln Γ(a) − ln Γ(a + b) + ln Γ(b), the first difference without cancellation.
@@ -1336,6 +1445,7 @@ const NARROW: f64 = 7.737_125_245_533_627e25;
 
 /// The root of `inverse` where both parameters are at least `NARROW`: `m + σz`, the mean in
 /// double-double (rounded, it would be up to an ulp off) and the sum rounded once.
+#[inline(always)]
 fn narrow(a: f64, b: f64, t: f64, upper: bool) -> f64 {
     let (ch, cl) = two_sum(a, b);
     let m = Dd::new(a).div(Dd { hi: ch, lo: cl });
@@ -1359,6 +1469,7 @@ const LOST: f64 = 1_099_511_627_776.0;
 /// it), safeguarded by bisection. It ends where a step no longer moves `s` (or Halley's, cubic,
 /// would not move the next one) with `T` beside `t`, or where no float is left inside the
 /// bracket; else, after 200 steps, the result is NaN.
+#[inline(always)]
 fn inverse(a: f64, b: f64, t: f64, upper: bool) -> f64 {
     if a.min(b) >= NARROW {
         return narrow(a, b, t, upper);
@@ -1374,9 +1485,14 @@ fn inverse(a: f64, b: f64, t: f64, upper: bool) -> f64 {
     }
 }
 
+fma_fn!(
+    fn inverse_side(a: f64, b: f64, t: f64, upper: bool) -> Option<(f64, bool)> = inverse_side_k
+);
+
 /// The iteration of [`inverse`], below `NARROW`: the smaller of the root `x` and `1 − x`, and
 /// whether it is `1 − x`; `None` where the iteration has not converged.
-fn inverse_side(a: f64, b: f64, t: f64, upper: bool) -> Option<(f64, bool)> {
+#[inline(always)]
+fn inverse_side_k(a: f64, b: f64, t: f64, upper: bool) -> Option<(f64, bool)> {
     let ltd = ln_dd(t);
     let lt = ltd.hi;
     // ln(1 − t) (1 − t exact as a double-double), for an iterate where T passes ½: computed
@@ -1582,8 +1698,11 @@ fn inverse_side(a: f64, b: f64, t: f64, upper: bool) -> Option<(f64, bool)> {
     Some((s, on_y))
 }
 
+fma_fn!(fn inverse_of(a: f64, b: f64, t: f64, upper: bool) -> f64 = inverse_of_k);
+
 /// The inverse of `I` (`upper` false) or of `1 − I` (`upper` true) at `t`.
-fn inverse_of(a: f64, b: f64, t: f64, upper: bool) -> f64 {
+#[inline(always)]
+fn inverse_of_k(a: f64, b: f64, t: f64, upper: bool) -> f64 {
     if !(a > 0.0 && b > 0.0 && a < f64::INFINITY && b < f64::INFINITY && (0.0..=1.0).contains(&t)) {
         return f64::NAN;
     }
@@ -1622,23 +1741,39 @@ fn inverse_of(a: f64, b: f64, t: f64, upper: bool) -> f64 {
     }
 }
 
+fma_entry!(
+    gamma::ibeta,
+    pub(crate) fn beta_inc_inv_f64(a: f64, b: f64, p: f64) -> f64 = beta_inc_inv_f64_k
+);
+
 /// The `x` with `I_x(a, b) = p`.
-pub(super) fn beta_inc_inv_f64(a: f64, b: f64, p: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn beta_inc_inv_f64_k(a: f64, b: f64, p: f64) -> f64 {
     inverse_of(a, b, p, false)
 }
 
+fma_entry!(
+    gamma::ibeta,
+    pub(crate) fn beta_inc_c_inv_f64(a: f64, b: f64, q: f64) -> f64 = beta_inc_c_inv_f64_k
+);
+
 /// The `x` with `1 − I_x(a, b) = q`.
-pub(super) fn beta_inc_c_inv_f64(a: f64, b: f64, q: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn beta_inc_c_inv_f64_k(a: f64, b: f64, q: f64) -> f64 {
     inverse_of(a, b, q, true)
 }
 
 // ------------------------------------------------------------------ for `a::math::stats`
 
+#[cfg(feature = "stats")]
+fma_fn!(fn power_exponent_acc(a: f64, b: f64, x: Dd, y: Dd) -> Dd = power_exponent_acc_k);
+
 /// [`power_exponent`] with the logarithms away from the mean taken to `2⁻¹⁰⁰` in place of `2⁻⁷²`:
 /// their error reaches the exponent times the parameter, which the incomplete beta function's
 /// own results bear (a sum of the terms follows) and a density of parameters of `10⁶` does not.
 #[cfg(feature = "stats")]
-fn power_exponent_acc(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
+#[inline(always)]
+fn power_exponent_acc_k(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
     let (ch, cl) = two_sum(a, b);
     let c = Dd { hi: ch, lo: cl };
     let d = if x.hi <= y.hi {
@@ -1673,6 +1808,17 @@ fn power_exponent_acc(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
     pr.mul_f64(a).add(ps.mul_f64(b))
 }
 
+#[cfg(feature = "stats")]
+fma_fn!(
+    pub(super) fn ln_power_terms_dd(
+        a: f64,
+        b: f64,
+        x: Dd,
+        y: Dd,
+        density: bool,
+    ) -> Dd = ln_power_terms_dd_k
+);
+
 /// `ln(x^a y^b / B(a, b))` as a double-double, for finite `a, b > 0` below `2⁹⁹⁶` and the
 /// arguments as double-doubles in `(0, 1)` with `x + y = 1`: the power terms of `I_x(a, b)`, as
 /// the sum of their exponent and the logarithm of their factor, so that it holds where they
@@ -1680,7 +1826,8 @@ fn power_exponent_acc(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
 /// density: for parameters below 8 with `a − 1` and `b − 1` exact, so that a parameter of 1
 /// leaves no term of its argument.
 #[cfg(feature = "stats")]
-pub(super) fn ln_power_terms_dd(a: f64, b: f64, x: Dd, y: Dd, density: bool) -> Dd {
+#[inline(always)]
+fn ln_power_terms_dd_k(a: f64, b: f64, x: Dd, y: Dd, density: bool) -> Dd {
     let pre = Pre::new(a, b);
     let (lx, ly) = (ln_of_dd(x), ln_of_dd(y));
     if pre.small {
@@ -1703,11 +1850,17 @@ pub(super) fn ln_power_terms_dd(a: f64, b: f64, x: Dd, y: Dd, density: bool) -> 
     if density { e.sub(lx).sub(ly) } else { e }
 }
 
+#[cfg(feature = "stats")]
+fma_fn!(
+    pub(super) fn beta_inc_pair_dd(a: f64, b: f64, x: Dd, y: Dd) -> (Dd, Dd) = beta_inc_pair_dd_k
+);
+
 /// `(I_x(a, b), 1 − I_x(a, b))` as double-doubles, for finite `a, b > 0` below `2⁹⁹⁶` and the
 /// arguments as double-doubles in `(0, 1)` with `x + y = 1`: [`beta_inc_f64`] and
 /// [`beta_inc_c_f64`] of an argument that is not a float, before their rounding.
 #[cfg(feature = "stats")]
-pub(super) fn beta_inc_pair_dd(a: f64, b: f64, x: Dd, y: Dd) -> (Dd, Dd) {
+#[inline(always)]
+fn beta_inc_pair_dd_k(a: f64, b: f64, x: Dd, y: Dd) -> (Dd, Dd) {
     if a == 1.0 || b == 1.0 {
         // I_x(a, 1) = x^a and 1 − I_x(1, b) = y^b: the power and its complement, each as such
         // (`ibeta_core` gives the one that was asked for).
@@ -1726,11 +1879,22 @@ pub(super) fn beta_inc_pair_dd(a: f64, b: f64, x: Dd, y: Dd) -> (Dd, Dd) {
     if comp { (c, v) } else { (v, c) }
 }
 
+#[cfg(feature = "stats")]
+fma_fn!(
+    pub(super) fn beta_inc_inv_pair(
+        a: f64,
+        b: f64,
+        t: f64,
+        upper: bool,
+    ) -> (f64, f64) = beta_inc_inv_pair_k
+);
+
 /// `(x, 1 − x)` of the root `x` of `I_x(a, b) = t` (of `1 − I_x(a, b) = t` with `upper`): the
 /// smaller of the two is the iteration's own variable, and the other its complement rounded, so
 /// that a root beside 1 keeps its distance from it. As [`beta_inc_inv_f64`] elsewhere.
 #[cfg(feature = "stats")]
-pub(super) fn beta_inc_inv_pair(a: f64, b: f64, t: f64, upper: bool) -> (f64, f64) {
+#[inline(always)]
+fn beta_inc_inv_pair_k(a: f64, b: f64, t: f64, upper: bool) -> (f64, f64) {
     let ordinary = a > 0.0 && b > 0.0 && a.max(b) < HUGE && a.min(b) < NARROW && t > 0.0 && t < 1.0;
     if !ordinary {
         let x = inverse_of(a, b, t, upper);

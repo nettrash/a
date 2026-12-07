@@ -12,6 +12,7 @@ mod functions;
 #[cfg(feature = "numbers")]
 mod gf2;
 mod hermitian;
+mod kernels;
 #[cfg(feature = "numbers")]
 mod modp;
 #[cfg(feature = "rational")]

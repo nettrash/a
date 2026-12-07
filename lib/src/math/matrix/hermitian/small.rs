@@ -6,7 +6,9 @@
 
 use super::super::tridiagonal;
 use super::super::{Matrix, Scalar};
-use super::{fma, fma_conj, lanes, lanes_of, unblocked};
+use super::unblocked;
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
+use super::{fma, fma_conj, lanes, lanes_of};
 use crate::math::complex::Float;
 
 /// The most any type has solved here.
@@ -151,12 +153,20 @@ fn lower<T: Scalar>(a: &Matrix<T>) -> Option<(Vec<T>, T::Real)> {
     Some((h, scale))
 }
 
+// The kernels below are a macro so that x86-64 can compile them twice: as they are, and for
+// AVX2 and FMA with the multiply-adds fused, for a processor found to have both when the
+// program runs. `$fma` is whether the multiply-adds are fused, and `$feature` the features the
+// functions are compiled for; the functions marked `#[inline(always)]` take those of their
+// callers.
+macro_rules! kernels {
+    ($fma:expr $(, $feature:literal)?) => {
 /// `Q = H₀·H₁·…·H_{n-2}`, explicitly, over the reflections whose vectors the reduction left
 /// below the subdiagonal of the `n × n` `h`, as LAPACK's `ungtr` and `ung2r`: from the last
 /// reflections, two at a time, each pair applied to the columns of `Q` it changes, then turned
 /// into its own two columns, which are the ones to the right of their vectors', so that nothing
 /// need be moved first. `Q` has the first column and row of the identity.
-fn form_q<T: Scalar>(h: &mut [T], n: usize, taus: &[T]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::hermitian::small) fn form_q<T: Scalar>(h: &mut [T], n: usize, taus: &[T]) {
     if n == 0 {
         return;
     }
@@ -197,6 +207,7 @@ fn form_q<T: Scalar>(h: &mut [T], n: usize, taus: &[T]) {
 
 /// Sets `col` to the column `c` of the reflection `I - τ·(1, v)·(1, v)*` on the rows from `c`:
 /// zeros above, `1 - τ` on the diagonal, `-τ·v` below.
+$(#[target_feature(enable = $feature)])?
 pub(crate) fn make_column<T: Scalar>(col: &mut [T], c: usize, tau: T, v: &[T]) {
     col[..c].fill(T::zero());
     col[c] = T::one() - tau;
@@ -211,6 +222,7 @@ pub(crate) fn make_column<T: Scalar>(col: &mut [T], c: usize, tau: T, v: &[T]) {
 /// each: four columns a pass, so that each element of `v` is loaded once for the four products
 /// and once for the four updates, the products in lanes of two vector registers each, so that
 /// their additions don't wait on one another.
+$(#[target_feature(enable = $feature)])?
 pub(crate) fn reflect_columns<T: Scalar>(tau: T, v: &[T], c: &mut [T], ld: usize, cols: usize) {
     match size_of::<T>() {
         4 => reflect_columns_by::<T, 8>(tau, v, c, ld, cols),
@@ -220,6 +232,7 @@ pub(crate) fn reflect_columns<T: Scalar>(tau: T, v: &[T], c: &mut [T], ld: usize
 }
 
 /// [`reflect_columns`] with `L` lanes.
+$(#[target_feature(enable = $feature)])?
 fn reflect_columns_by<T: Scalar, const L: usize>(
     tau: T,
     v: &[T],
@@ -314,6 +327,7 @@ fn reflect_columns_by<T: Scalar, const L: usize>(
 /// `H_b = I - τ_b·(1, vb)·(1, vb)*` on all but the first. The two reflections are applied in
 /// one pass of products and one of updates, with each element stored once for both, through
 /// `va*·H_b = va* - τ_b·(va*·vb)·vb*`; four columns a pass, the products in lanes.
+$(#[target_feature(enable = $feature)])?
 pub(crate) fn reflect_columns2<T: Scalar>(
     (ta, va): (T, &[T]),
     (tb, vb): (T, &[T]),
@@ -329,6 +343,7 @@ pub(crate) fn reflect_columns2<T: Scalar>(
 }
 
 /// [`reflect_columns2`] with `L` lanes.
+$(#[target_feature(enable = $feature)])?
 fn reflect_columns2_by<T: Scalar, const L: usize>(
     ta: T,
     va: &[T],
@@ -441,4 +456,31 @@ fn reflect_columns2_by<T: Scalar, const L: usize>(
             *y = fma(b, mb, fma(a, ma, *y));
         }
     }
+}
+    };
+}
+
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
+kernels!(cfg!(any(target_arch = "aarch64", target_feature = "fma")));
+
+/// The kernels as the crate is built.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(in crate::math::matrix) mod base {
+    use super::super::base::{fma, fma_conj, lanes, lanes_of};
+    use super::*;
+    kernels!(cfg!(target_feature = "fma"));
+}
+
+/// The kernels compiled for AVX2 and FMA, to run on a processor that has both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(in crate::math::matrix) mod avx2 {
+    use super::super::avx2::{fma, fma_conj, lanes, lanes_of};
+    use super::*;
+    kernels!(true, "avx2,fma");
+}
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+avx2_fma_choice! {
+    /// [`base::form_q`], or [`avx2::form_q`] on a processor that has AVX2 and FMA.
+    fn form_q<T: Scalar>(h: &mut [T], n: usize, taus: &[T]);
 }

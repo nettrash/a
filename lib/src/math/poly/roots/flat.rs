@@ -430,7 +430,6 @@ fn pass(d: &mut [u64], w: usize, i: usize, n: usize) {
 
 /// A pass on coefficients of `w ≥ 3` limbs, portable: each coefficient plus the one above it,
 /// with its carry.
-#[cfg_attr(all(target_arch = "aarch64", not(miri)), allow(dead_code))]
 fn pass_wide_portable(d: &mut [u64], w: usize, i: usize, n: usize) {
     for j in (i..n).rev() {
         let (lo, hi) = d.split_at_mut((j + 1) * w);
@@ -444,11 +443,81 @@ fn pass_wide_portable(d: &mut [u64], w: usize, i: usize, n: usize) {
     }
 }
 
+/// For the tests: [`pass_wide`] as the target has it, or the portable one.
+pub(super) fn pass_wide_for_tests(d: &mut [u64], w: usize, i: usize, n: usize, portable: bool) {
+    assert!(w >= 3 && i <= n && d.len() >= (n + 1) * w);
+    if portable {
+        pass_wide_portable(d, w, i, n);
+    } else {
+        pass_wide(d, w, i, n);
+    }
+}
+
 /// A pass on coefficients of `w ≥ 3` limbs.
-#[cfg(any(not(target_arch = "aarch64"), miri))]
+#[cfg(any(not(any(target_arch = "aarch64", target_arch = "x86_64")), miri))]
 #[inline]
 fn pass_wide(d: &mut [u64], w: usize, i: usize, n: usize) {
     pass_wide_portable(d, w, i, n);
+}
+
+/// A pass on coefficients of `w ≥ 3` limbs: one chain of `adc` for each coefficient, two limbs
+/// a step, from the coefficient `n − 1` down to `i` (the aarch64 kernel's shape; the
+/// instructions are those of every x86-64 processor, so nothing is detected).
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[inline]
+fn pass_wide(d: &mut [u64], w: usize, i: usize, n: usize) {
+    use core::arch::asm;
+    if i >= n {
+        return;
+    }
+    assert!(w >= 3 && d.len() >= (n + 1) * w);
+    let count = n - i;
+    // SAFETY: the coefficients i..=n lie in `d` (asserted). Each outer step adds the w limbs at
+    // `dst + 8w` to the w limbs at `dst`, a limb or a pair read from both before it is written,
+    // for dst at coefficient n − 1 down to i, so every access is inside coefficients i..=n.
+    // `test` clears the carry before each chain, and `lea`, `mov`, `dec` and the jumps leave it
+    // alone within one; the flags are clobbered (no `preserves_flags`) and no stack is used.
+    unsafe {
+        let dst = d.as_mut_ptr().add((n - 1) * w);
+        asm!(
+            "2:",
+            "mov {r}, {dst}",
+            "lea {a}, [{dst} + {w8}]",
+            "mov {k}, {pairs}",
+            "test {odd:e}, {odd:e}",
+            "jz 3f",
+            "mov {x0}, [{r}]",
+            "add {x0}, [{a}]",
+            "mov [{r}], {x0}",
+            "lea {r}, [{r} + 8]",
+            "lea {a}, [{a} + 8]",
+            "3:",
+            "mov {x0}, [{r}]",
+            "mov {x1}, [{r} + 8]",
+            "adc {x0}, [{a}]",
+            "adc {x1}, [{a} + 8]",
+            "mov [{r}], {x0}",
+            "mov [{r} + 8], {x1}",
+            "lea {r}, [{r} + 16]",
+            "lea {a}, [{a} + 16]",
+            "dec {k}",
+            "jnz 3b",
+            "sub {dst}, {w8}",
+            "dec {cnt}",
+            "jnz 2b",
+            dst = inout(reg) dst => _,
+            cnt = inout(reg) count => _,
+            pairs = in(reg) w / 2,
+            odd = in(reg) w & 1,
+            w8 = in(reg) w * 8,
+            r = out(reg) _,
+            a = out(reg) _,
+            k = out(reg) _,
+            x0 = out(reg) _,
+            x1 = out(reg) _,
+            options(nostack),
+        );
+    }
 }
 
 /// A pass on coefficients of `w ≥ 3` limbs: one chain of `adcs` for each coefficient, two limbs

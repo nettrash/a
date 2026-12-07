@@ -45,7 +45,7 @@ pub(super) const BERNOULLI_2K: [f64; 24] = [
 /// `(xh + xl)^y` as a double-double for a double-double `x > 0`: `y ln x` as a double-double
 /// (`ln(xh + xl) = ln xh + xl/xh`) and `e^(t + tl) = 2^q (e + el)(1 + tl)`; past the normal range
 /// (`|y ln x| > 700`) rounded once, with a zero low part.
-#[inline]
+#[inline(always)]
 fn pow_dd(xh: f64, xl: f64, y: f64) -> (f64, f64) {
     let (l, ll) = ln_dd(xh);
     let (t, te) = two_prod(y, l);
@@ -68,7 +68,7 @@ fn term(n: f64, a: f64, s: f64) -> (f64, f64) {
 
 /// `(xh + xl)^y · (g + gl)` for a double-double `x > 0`, rounded once: `y ln x` as a
 /// double-double, `ln(xh + xl) = ln xh + xl/xh`.
-#[inline]
+#[inline(always)]
 fn pow_mul_dd(xh: f64, xl: f64, y: f64, g: f64, gl: f64) -> f64 {
     let (l, ll) = ln_dd(xh);
     let (t, te) = two_prod(y, l);
@@ -76,11 +76,13 @@ fn pow_mul_dd(xh: f64, xl: f64, y: f64, g: f64, gl: f64) -> f64 {
     exp_mul(t, g, gl + g * tl)
 }
 
+fma_fn!(#[inline] fn tail(ah: f64, al: f64, s: f64) -> f64 = tail_k);
+
 /// The Euler–Maclaurin remainder at the double-double `A = ah + al`:
 /// `A^(1−s)/(s − 1) + A^(−s)/2 + Σ B₂ₖ/(2k)! (s)₂ₖ₋₁ A^(−s−2k+1)`
 /// `= A^(1−s) (1/(s − 1) + (1/2 + Σ B₂ₖ/(2k)! (s)₂ₖ₋₁ A^(1−2k))/A)`, rounded once.
-#[inline]
-fn tail(ah: f64, al: f64, s: f64) -> f64 {
+#[inline(always)]
+fn tail_k(ah: f64, al: f64, s: f64) -> f64 {
     let r = 1.0 / ah;
     // (s)₂ₖ₋₁ A^(1−2k), k = 1, 2, … (each factor (s + j)/A apart, which stays near 2 at most)
     let mut fac = s * r;
@@ -108,14 +110,18 @@ fn tail(ah: f64, al: f64, s: f64) -> f64 {
 
 /// Whether the series past its `m`-th term is below `2⁻⁵⁶` of the first: the rest is at most
 /// `(m + a)^(−s) (1 + (m + a)/(s − 1))`.
-#[inline]
+#[inline(always)]
 fn rest_negligible(s: f64, a: f64, m: f64) -> bool {
     let ma = m + a;
-    -s * (ma / a).ln() + (1.0 + ma / (s - 1.0)).ln() < -56.0 * core::f64::consts::LN_2
+    // ln(1 + m/a) and not ln((m + a)/a): m + a is a where a is past 2⁵³ m.
+    -s * (m / a).ln_1p() + (1.0 + ma / (s - 1.0)).ln() < -56.0 * core::f64::consts::LN_2
 }
 
+fma_entry!(zeta::hurwitz, pub(crate) fn hurwitz_f64(s: f64, a: f64) -> f64 = hurwitz_f64_k);
+
 /// `ζ(s, a)` of `f64`s.
-pub(crate) fn hurwitz_f64(s: f64, a: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn hurwitz_f64_k(s: f64, a: f64) -> f64 {
     if s.is_nan() || a.is_nan() {
         return f64::NAN;
     }
@@ -142,7 +148,7 @@ pub(crate) fn hurwitz_f64(s: f64, a: f64) -> f64 {
     let mut with_tail = true;
     if n > 0.0 {
         // (1 + n/a)^(−s) < 2⁻⁵⁶ once n ≥ a (2^(56/s) − 1).
-        let m = (a * ((56.0 / s).exp2() - 1.0)).ceil() + 1.0;
+        let m = (a * (56.0 * core::f64::consts::LN_2 / s).exp_m1()).ceil() + 1.0;
         if m < n && rest_negligible(s, a, m) {
             n = m;
             with_tail = false;

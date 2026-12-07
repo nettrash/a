@@ -46,7 +46,7 @@ Right shifts of negative numbers, rounded towards negative infinity:
 - A shift with bits takes about GMP's time at 256 bytes, and 63% to 86% of it from 1 KiB, about 0.065 cycles a byte at 64 KiB, where the bytes come from the level-2 cache. Shifts by whole bytes are moves, by `memmove`, which take up to 26% more than GMP's at 1 KiB and as long from 4 KiB.
 - Big-endian shifts by whole bytes take constant time: a left shift writes the zeros after the number in place, a right shift shortens the vector, whatever its length (at 64 KiB, 41 to 57 cycles against GMP's 4100).
 - Against num-bigint, with bits: `>>` is 16% to 26% faster from 4 KiB and up to 6% slower at 1 KiB; `<<` is as fast at 64 KiB and up to 14% slower at 1 to 4 KiB. By whole bytes, `<<` is 1.6 to 8 times faster, and `>>` faster up to 256 bytes and in big-endian; little-endian from 1 KiB, num-bigint's `>>` by 64 bits takes up to 20% less than the `memmove` here.
-- The kernels on x86_64 are the portable ones, tested for correctness under emulation only; their speed has not been measured.
+- On x86_64 the kernels are the portable ones and, where the CPU has AVX2 (looked up at run time), kernels of 32 bytes a step in byte lanes from 32 bytes on; they have been tested for correctness under emulation only, and their speed has not been measured.
 
 ## Examples
 

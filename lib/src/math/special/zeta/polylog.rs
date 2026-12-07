@@ -11,6 +11,8 @@
 //! the orders 1/2, 3/2, 5/2 and 3 on `−7.3·10²⁶ ≤ x < 0` (`fd_tables.rs`) are written by
 //! `gen_fd.py`.
 
+use super::super::dd::Dd;
+use super::super::gamma::gamma_f64;
 use super::complex::{Cd, cmul_dd, turn_dd};
 use super::hurwitz::BERNOULLI_2K;
 use super::real::{digamma_rough, lgamma_dd, pow_2pi_neg, zeta_f64, zeta_regular, zeta_right};
@@ -19,8 +21,6 @@ use super::util::{
     poly_tail, scale, sincos_pi, two_prod, two_sum,
 };
 use crate::math::complex::Complex;
-use crate::math::special::dd::Dd;
-use crate::math::special::gamma::gamma_f64;
 use core::f64::consts::LN_2;
 
 /// (Li₂(x) − y + y²/4)/y³ in y², y = −ln(1 − x), on −1 ≤ x ≤ 3/4: degree 8, error 8.3e-19
@@ -68,7 +68,7 @@ const PI2_3_LO: f64 = 6.081_344_700_796_952e-17;
 /// `Li₂(x)` for `−1 ≤ x ≤ 3/4` as a double-double: `y − y²/4 + y³ P(y²)` with
 /// `y = −ln(1 − x)` a double-double (corrected by `(1 − x) eʸ − 1 = y − y_true` to first order)
 /// and `y − y²/4` exact.
-#[inline]
+#[inline(always)]
 fn dilog_series_dd(x: f64) -> (f64, f64) {
     let y = -(-x).ln_1p();
     let (u, ul) = two_sum(1.0, -x);
@@ -94,8 +94,11 @@ fn neg_sum_half_sq(c: (f64, f64), l: (f64, f64), v: (f64, f64)) -> f64 {
     -(b + (be + ae + (c.1 + pl + v.1)))
 }
 
+fma_entry!(zeta::polylog, pub(crate) fn dilog_f64(x: f64) -> f64 = dilog_f64_k);
+
 /// `Li₂(x)` (its real part for `x > 1`) of an `f64`.
-pub(crate) fn dilog_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn dilog_f64_k(x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -293,8 +296,11 @@ fn prime_pow(lp: (f64, f64), s: f64) -> f64 {
     exp_mul(a, 1.0, ae - s * lp.1)
 }
 
+fma_fn!(fn polylog_series(s: f64, x: f64) -> f64 = polylog_series_k);
+
 /// `Σ_{k≥1} xᵏ k⁻ˢ`, to convergence: past the largest term and below `2⁻⁶⁰` of the sum.
-fn polylog_series(s: f64, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_series_k(s: f64, x: f64) -> f64 {
     let mut pw = [0.0f64; 257];
     let mut pp = [f64::NAN; 54];
     pw[1] = 1.0;
@@ -349,6 +355,7 @@ struct ZetaCoeffs {
 }
 
 impl ZetaCoeffs {
+    #[inline(always)]
     fn new(s: f64, eta: bool) -> Self {
         let (sin, cos) = sincos_pi(0.5 * s);
         ZetaCoeffs {
@@ -363,50 +370,62 @@ impl ZetaCoeffs {
     }
 
     /// The next coefficient and its index.
+    #[inline(always)]
     fn next(&mut self, skip: Option<usize>) -> (usize, f64) {
-        let k = self.k;
-        let kf = k as f64;
-        if k > 0 {
-            self.fact *= kf;
-        }
-        let t = self.s - kf;
-        let c = if Some(k) == skip {
-            0.0
-        } else if t >= -0.5 {
-            if self.eta {
-                eta_right(t) / self.fact
-            } else {
-                zeta_right(t) / self.fact
-            }
-        } else {
-            let u = 1.0 - t; // 1 − t > 1.5
-            if self.g.is_nan() {
-                self.g = gamma_f64(u) * pow_2pi_neg(u) / self.fact;
-            } else {
-                // from t + 1 to t: (2π)^(−1) (1 − t − 1)… × (1 − t − 1 + 1)/k
-                self.g *= (u - 1.0) / (2.0 * PI_HI * kf);
-            }
-            // sin(π(s − k)/2) by k mod 4
-            let sn = match k & 3 {
-                0 => self.sin,
-                1 => -self.cos,
-                2 => -self.sin,
-                _ => self.cos,
-            };
-            let z = 2.0 * sn * self.g * zeta_right(u);
-            if self.eta {
-                // 1 − 2^(1−t) = −expm1((1 − t) ln 2)
-                -(u * LN_2).exp_m1() * z
-            } else {
-                z
-            }
-        };
-        self.k += 1;
-        (k, c)
+        zeta_coeffs_next(self, skip)
     }
 }
 
+fma_fn!(
+    fn zeta_coeffs_next(zc: &mut ZetaCoeffs, skip: Option<usize>) -> (usize, f64) = zeta_coeffs_next_k
+);
+
+/// [`ZetaCoeffs::next`].
+#[inline(always)]
+fn zeta_coeffs_next_k(zc: &mut ZetaCoeffs, skip: Option<usize>) -> (usize, f64) {
+    let k = zc.k;
+    let kf = k as f64;
+    if k > 0 {
+        zc.fact *= kf;
+    }
+    let t = zc.s - kf;
+    let c = if Some(k) == skip {
+        0.0
+    } else if t >= -0.5 {
+        if zc.eta {
+            eta_right(t) / zc.fact
+        } else {
+            zeta_right(t) / zc.fact
+        }
+    } else {
+        let u = 1.0 - t; // 1 − t > 1.5
+        if zc.g.is_nan() {
+            zc.g = gamma_f64(u) * pow_2pi_neg(u) / zc.fact;
+        } else {
+            // from t + 1 to t: (2π)^(−1) (1 − t − 1)… × (1 − t − 1 + 1)/k
+            zc.g *= (u - 1.0) / (2.0 * PI_HI * kf);
+        }
+        // sin(π(s − k)/2) by k mod 4
+        let sn = match k & 3 {
+            0 => zc.sin,
+            1 => -zc.cos,
+            2 => -zc.sin,
+            _ => zc.cos,
+        };
+        let z = 2.0 * sn * zc.g * zeta_right(u);
+        if zc.eta {
+            // 1 − 2^(1−t) = −expm1((1 − t) ln 2)
+            -(u * LN_2).exp_m1() * z
+        } else {
+            z
+        }
+    };
+    zc.k += 1;
+    (k, c)
+}
+
 /// `η(t) = (1 − 2^(1−t)) ζ(t)` for `t ≥ −1/2`, without the cancellation at the pole.
+#[inline(always)]
 fn eta_right(t: f64) -> f64 {
     if t <= 0.5 || t >= 3.0 {
         return -((1.0 - t) * LN_2).exp_m1() * zeta_right(t);
@@ -418,11 +437,14 @@ fn eta_right(t: f64) -> f64 {
     LN_2 * q - e * zeta_regular(t)
 }
 
+fma_fn!(fn pole_pair(n: usize, eps: f64, mu: f64, mul: f64) -> f64 = pole_pair_k);
+
 /// The pair `Γ(1 − s)(−μ)^(s−1) + ζ(1 + ε) μⁿ⁻¹/(n − 1)!` for `s = n + ε`, `n ≥ 1`, `|ε| ≤ 1/2`,
 /// `μ = mu + mul < 0` a double-double: `μⁿ⁻¹/(n − 1)! (R(1 + ε) − E)`, `E = expm1(εG)/ε`,
 /// `G = ln Γ(1 − ε)/ε + ln(−μ) − ln Πⱼ(1 + ε/j)/ε`, `ε ln(−μ)` as a double-double (near `x = 1`
 /// `ln(−μ)` reaches −37, and its rounding would cost several ulps).
-fn pole_pair(n: usize, eps: f64, mu: f64, mul: f64) -> f64 {
+#[inline(always)]
+fn pole_pair_k(n: usize, eps: f64, mu: f64, mul: f64) -> f64 {
     let (lmu, lmul) = ln_dd(-mu);
     let lmul = lmul + mul / mu;
     // ln Γ(1 − ε)/ε = −ln(1 − ε)/ε − (1 − γ) + Σ (ζ(k) − 1)/k εᵏ⁻¹
@@ -467,6 +489,7 @@ fn pole_pair(n: usize, eps: f64, mu: f64, mul: f64) -> f64 {
 /// `|d| = 2⁻⁶`, `2⁻⁹⁶` below `2⁻¹⁶`): the series of `ln(1 + d)`, `d = x − 1` exact, for
 /// `|d| < 2⁻¹⁶`, `ln_dd_acc` (absolute error `2⁻¹⁰⁰`) to `2⁻⁶`, `ln_dd` (absolute error `2⁻⁷⁵`,
 /// where `|ln x| > 2⁻⁶`) past it.
+#[inline(always)]
 fn ln_near_one(x: f64) -> (f64, f64) {
     let d = x - 1.0;
     if d.abs() < 1.525_878_906_25e-5 {
@@ -483,10 +506,13 @@ fn ln_near_one(x: f64) -> (f64, f64) {
     }
 }
 
+fma_fn!(fn gamma_mu_pow(s: f64, mu: f64, mul: f64) -> f64 = gamma_mu_pow_k);
+
 /// `Γ(1 − s)(−μ)^(s−1)` for `μ = mu + mul < 0`, rounded once: `1 − s` exactly as a double-double
 /// (its low part through `ψ`), the exponent `(s − 1) ln(−μ)` as a double-double, and from
 /// `1 − s = 15` `ln Γ(1 − s)` in it (so that a result past the range is an infinity).
-fn gamma_mu_pow(s: f64, mu: f64, mul: f64) -> f64 {
+#[inline(always)]
+fn gamma_mu_pow_k(s: f64, mu: f64, mul: f64) -> f64 {
     let (l, ll) = ln_dd(-mu);
     let ll = ll + mul / mu;
     let (sm1, sm1l) = two_sum(s, -1.0);
@@ -508,8 +534,11 @@ fn gamma_mu_pow(s: f64, mu: f64, mul: f64) -> f64 {
     exp_mul(a, g, gl + g * al)
 }
 
+fma_fn!(fn polylog_near_one(s: f64, mu: f64, mul: f64) -> f64 = polylog_near_one_k);
+
 /// `Li_s(eᵘ)` for `1/2 < x = eᵘ < 1`, `μ = mu + mul` a double-double.
-fn polylog_near_one(s: f64, mu: f64, mul: f64) -> f64 {
+#[inline(always)]
+fn polylog_near_one_k(s: f64, mu: f64, mul: f64) -> f64 {
     if s < -20.0 {
         // the sum's terms are below (|μ|/2π)^(1−s) < 10⁻²⁰ of the first
         return gamma_mu_pow(s, mu, mul);
@@ -554,8 +583,11 @@ fn polylog_near_one(s: f64, mu: f64, mul: f64) -> f64 {
     hi + lo
 }
 
+fma_fn!(fn polylog_near_minus_one(s: f64, mu: f64) -> f64 = polylog_near_minus_one_k);
+
 /// `Li_s(−eᵘ)` for `|μ| ≤ ln 2`: `−Σ η(s − k) μᵏ/k!`.
-fn polylog_near_minus_one(s: f64, mu: f64) -> f64 {
+#[inline(always)]
+fn polylog_near_minus_one_k(s: f64, mu: f64) -> f64 {
     let mut zc = ZetaCoeffs::new(s, true);
     let (mut hi, mut lo) = (0.0, 0.0);
     let mut mk = 1.0;
@@ -579,12 +611,15 @@ fn polylog_near_minus_one(s: f64, mu: f64) -> f64 {
     -(hi + lo)
 }
 
+fma_fn!(fn polylog_inverse_int(n: usize, x: f64) -> f64 = polylog_inverse_int_k);
+
 /// `Li_n(x)` for an integer `n ≥ 1` and `x < −1`: `−(−1)ⁿ Li_n(1/x) − P(μ)`,
 /// `P(μ) = Σ_{j≤n/2} 2η(2j) μⁿ⁻²ʲ/(n − 2j)!` (`2η(0) = 1`), all of whose terms are positive, as
 /// `(μⁿ/n!) [1 + r₁(2η(2) + r₂(2η(4) + …))]`, `rⱼ = (n − 2j + 2)(n − 2j + 1)/μ²`, nested from the
 /// inside in double-double (`μ` a double-double), and `μⁿ/n!` from its logarithm: linear in `n`,
 /// and no factorial leaves the range.
-fn polylog_inverse_int(n: usize, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_inverse_int_k(n: usize, x: f64) -> f64 {
     let (mu, mul) = ln_dd(-x);
     let m2 = Dd { hi: mu, lo: mul }.mul(Dd { hi: mu, lo: mul });
     let jmax = n / 2;
@@ -638,6 +673,46 @@ const GL16_W: [f64; 8] = [
     0.027152459411754096,
 ];
 
+fma_fn!(fn fd_power(t: f64, s: f64, c: f64, big: bool) -> f64 = fd_power_k);
+
+/// `t^(s−1) e^(−c)` for [`polylog_fermi_dirac`], through a double-double logarithm where `big`.
+#[inline(always)]
+fn fd_power_k(t: f64, s: f64, c: f64, big: bool) -> f64 {
+    let sm1 = s - 1.0;
+    if big {
+        let (l, ll) = ln_dd(t);
+        let (a, ae) = two_prod(sm1, l);
+        exp_mul(a - c, 1.0, ae + sm1 * ll)
+    } else if s >= 1.0 {
+        t.powf(sm1)
+    } else {
+        t.powf(s) / t
+    }
+}
+
+fma_fn!(fn fd_node_power(m: f64, lm: Dd, d: f64, sm1: f64, accurate: bool) -> f64 = fd_node_power_k);
+
+/// `((m + d)/m)^(s−1)` for [`polylog_fermi_dirac`], `lm = ln m`: where `accurate`, from
+/// `(s − 1)(ln(m + d) − ln m)` as a double-double.
+#[inline(always)]
+fn fd_node_power_k(m: f64, lm: Dd, d: f64, sm1: f64, accurate: bool) -> f64 {
+    if accurate {
+        let (th, tl) = two_sum(m, d);
+        let (l, ll) = ln_dd(th);
+        let q = Dd {
+            hi: l,
+            lo: ll + tl / th,
+        }
+        .sub(lm);
+        let (p, pe) = two_prod(sm1, q.hi);
+        exp_mul(p, 1.0, pe + sm1 * q.lo)
+    } else {
+        (sm1 * (d / m).ln_1p()).exp()
+    }
+}
+
+fma_fn!(fn polylog_fermi_dirac(s: f64, x: f64) -> f64 = polylog_fermi_dirac_k);
+
 /// `Li_s(x)` for `x < −2` and a non-integer `s > 0` by the integral of Fermi and Dirac:
 /// `Li_s(−eᵘ) = −F(μ)/Γ(s)`, `F(μ) = ∫₀^∞ t^(s−1)/(1 + e^(t−μ)) dt`, every term positive.
 /// On `[0, a]`, `a = min(1, μ)`, the Taylor series of the logistic `1/(1 + e^(t−μ))` (its
@@ -648,7 +723,8 @@ const GL16_W: [f64; 8] = [
 /// mass of `t^(s−1) e^(−t)`. For a large order (`s > 21`) the powers at the nodes come from
 /// double-double logarithms, and where `t^(s−1)` would leave the range the integrand is scaled by
 /// `e^(−c)` and the result by `e^(c − ln Γ(s))`, `ln Γ` in double-double.
-fn polylog_fermi_dirac(s: f64, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_fermi_dirac_k(s: f64, x: f64) -> f64 {
     // μ = ln(−x) as a double-double: its rounding alone would cost several ulps of Li_s
     let (mu, mul) = ln_dd(-x);
     let sm1 = s - 1.0;
@@ -661,17 +737,7 @@ fn polylog_fermi_dirac(s: f64, x: f64) -> f64 {
         0.0
     };
     // m^(s−1) e^(−c), once a piece
-    let pw = |t: f64| -> f64 {
-        if big {
-            let (l, ll) = ln_dd(t);
-            let (a, ae) = two_prod(sm1, l);
-            exp_mul(a - c, 1.0, ae + sm1 * ll)
-        } else if s >= 1.0 {
-            t.powf(sm1)
-        } else {
-            t.powf(s) / t
-        }
-    };
+    let pw = |t: f64| fd_power(t, s, c, big);
     // e^(t − μ) for an exact t, to double-double accuracy in its argument
     let e_minus_mu = |t: f64| -> f64 {
         let (d, dl) = two_sum(t, -mu);
@@ -708,21 +774,7 @@ fn polylog_fermi_dirac(s: f64, x: f64) -> f64 {
     // node): in double, the rounding of (s − 1) ln(1 ± d/m), up to 160 at s = 555, cost up to
     // 2000 ulps
     let accurate = sm1 > 20.0;
-    let node_pow = |m: f64, lm: Dd, d: f64| -> f64 {
-        if accurate {
-            let (th, tl) = two_sum(m, d);
-            let (l, ll) = ln_dd(th);
-            let q = Dd {
-                hi: l,
-                lo: ll + tl / th,
-            }
-            .sub(lm);
-            let (p, pe) = two_prod(sm1, q.hi);
-            exp_mul(p, 1.0, pe + sm1 * q.lo)
-        } else {
-            (sm1 * (d / m).ln_1p()).exp()
-        }
-    };
+    let node_pow = |m: f64, lm: Dd, d: f64| fd_node_power(m, lm, d, sm1, accurate);
     // the pieces past a, each about its exact midpoint m: t = m ± d,
     // t^(s−1) = m^(s−1) (t/m)^(s−1), e^(t−μ) = e^(m−μ) e^(±d)
     let mut b = a;
@@ -776,6 +828,7 @@ fn polylog_fermi_dirac(s: f64, x: f64) -> f64 {
 
 /// `ln |w|` and `arg w` of `w = re + i·im`, `re > 0` and `im` a double-double, as
 /// double-doubles.
+#[inline(always)]
 fn ln_arg(re: f64, im: Dd) -> (Dd, Dd) {
     let (r2, r2e) = two_prod(re, re);
     let q = Dd { hi: r2, lo: r2e }.add(im.mul(im));
@@ -789,7 +842,7 @@ fn ln_arg(re: f64, im: Dd) -> (Dd, Dd) {
 }
 
 /// `e^(m) e^(2πi φ)` of the double-doubles `m` and `φ` (turns).
-#[inline]
+#[inline(always)]
 fn polar_dd(m: Dd, ph: Dd) -> (f64, f64) {
     let r = exp_mul(m.hi, 1.0, m.lo);
     let f = ph.hi - ph.hi.round();
@@ -798,6 +851,8 @@ fn polar_dd(m: Dd, ph: Dd) -> (f64, f64) {
     let d = 2.0 * PI_HI * fl;
     (r * (cs - d * sn), r * (sn + d * cs))
 }
+
+fma_fn!(fn polylog_hurwitz_form(s: f64, mu: f64, mul: f64) -> f64 = polylog_hurwitz_form_k);
 
 /// `Li_s(x)` for `s < 0` and `x < 0`, given `μ = mu + mul = ln(−x)` as a double-double, by the
 /// Hurwitz zeta function of the complex `a = 1/2 − iμ/2π`:
@@ -817,7 +872,8 @@ fn polar_dd(m: Dd, ph: Dd) -> (f64, f64) {
 /// `w^(1−σ)/(σ − 1)` serves: there the pair is of size `|a|^(1−s)` (in units of `|a|^(−σ)`)
 /// against a result of `|a| sin(π|s|)/|s|`, and with its parts in double it lost up to 84 `κ`
 /// (`Li₋₀.₉₉₅(−10²⁸⁷)`).
-fn polylog_hurwitz_form(s: f64, mu: f64, mul: f64) -> f64 {
+#[inline(always)]
+fn polylog_hurwitz_form_k(s: f64, mu: f64, mul: f64) -> f64 {
     // a = 1/2 + i ai, ai = −μ/2π as a double-double (its rounding would be a perturbation of x
     // by |μ| ulps)
     let aid = Dd { hi: mu, lo: mul }.mul(INV_2PI_DD).neg();
@@ -937,7 +993,7 @@ fn add_dd(z: &mut (f64, f64, f64, f64), v: Cd) {
 
 /// `e^m e^(2πiφ)` of the double-doubles `m` and `φ` (turns), as a complex double-double (to
 /// about `2⁻⁶²` of its modulus).
-#[inline]
+#[inline(always)]
 fn polar_cd(m: Dd, ph: Dd) -> Cd {
     let (h, l) = exp_dd(m.hi, m.lo);
     let r = Dd { hi: h, lo: l };
@@ -945,10 +1001,13 @@ fn polar_cd(m: Dd, ph: Dd) -> Cd {
     (r.mul(c), r.mul(sn))
 }
 
+fma_fn!(fn pole_remainder(s: f64, lw: Dd, tw: Dd) -> Cd = pole_remainder_k);
+
 /// `−expm1(s ln w)/s` of `ln w = lw + i tw` (double-doubles), `|s| < 1/4`, as a complex
 /// double-double to about `2⁻⁵⁹`: for `|v| = |s ln w| < 1/4` as `−ln w (1 + v/2 + v² H(v))`
 /// with `H = Σ vᵏ/(k + 2)!` in double, else from `eᵛ` as a double-double.
-fn pole_remainder(s: f64, lw: Dd, tw: Dd) -> Cd {
+#[inline(always)]
+fn pole_remainder_k(s: f64, lw: Dd, tw: Dd) -> Cd {
     let (vr, vi) = (lw.mul_f64(s), tw.mul_f64(s));
     if vr.hi.hypot(vi.hi) < 0.25 {
         let v = Complex::new(vr.hi, vi.hi);
@@ -989,9 +1048,12 @@ fn pole_remainder(s: f64, lw: Dd, tw: Dd) -> Cd {
     }
 }
 
+fma_fn!(fn sin_half_pi_over_dd(s: f64) -> Dd = sin_half_pi_over_dd_k);
+
 /// `sin(πs/2)/s` for `|s| < 1/4` (and subnormal), as a double-double to about `2⁻⁶⁰`:
 /// `(π/2)(1 − h²/6 + h⁴ P(h²))`, `h = πs/2`, the first two terms in double-double.
-fn sin_half_pi_over_dd(s: f64) -> Dd {
+#[inline(always)]
+fn sin_half_pi_over_dd_k(s: f64) -> Dd {
     let h = PI_2_DD.mul_f64(s);
     let t = h.mul(h);
     let p = t.hi
@@ -1039,6 +1101,7 @@ const LN_2_DD: Dd = Dd {
 /// (its coefficients exact: below `2⁵³` to `n = 18`): all its terms are positive there, and the
 /// numerator, `1 − x` and its power are double-doubles, so that the result is rounded once (and
 /// costs a fifth of the series from logarithms).
+#[inline(always)]
 fn polylog_negative_int(n: usize, x: f64) -> f64 {
     // the coefficients in an array of the size the order needs (the larger one cost the small
     // orders half as much again)
@@ -1079,10 +1142,15 @@ fn eulerian_form<const N: usize>(n: usize, x: f64) -> f64 {
 }
 
 /// `Σ_{k≥1} xᵏ k⁻ˢ` for `s < 0` and `|x| ≤ 1/2` by [`polylog_series_ln`].
+#[inline(always)]
 fn polylog_series_log(s: f64, x: f64) -> f64 {
     let (lx, lxl) = ln_dd(x.abs());
     polylog_series_ln(s, lx, lxl, x < 0.0)
 }
+
+fma_fn!(
+    fn polylog_series_ln(s: f64, lx: f64, lxl: f64, alternate: bool) -> f64 = polylog_series_ln_k
+);
 
 /// `Li_s(±e^λ) = Σ_{k≥1} (±1)ᵏ e^(kλ) k⁻ˢ` for `s < 0`, `λ = lx + lxl ≤ −ln 2` a double-double
 /// (`ln|x|`, or `−ln|x|` for the inversion, so that `1/x` is never rounded): each term from
@@ -1091,7 +1159,8 @@ fn polylog_series_log(s: f64, x: f64) -> f64 {
 /// largest; an infinity where the sum leaves the range. For the alternating sum each term is a
 /// double-double (to about `2⁻⁷⁴`), so that its cancellation (by 81 at `Li₋₂(−1/2)`, far more
 /// than `Li_s` is ill-conditioned there) costs nothing; the positive terms are rounded once.
-fn polylog_series_ln(s: f64, lx: f64, lxl: f64, alternate: bool) -> f64 {
+#[inline(always)]
+fn polylog_series_ln_k(s: f64, lx: f64, lxl: f64, alternate: bool) -> f64 {
     let peak = s / lx;
     let (mut hi, mut lo) = (0.0, 0.0);
     let mut k = 1.0f64;
@@ -1129,6 +1198,7 @@ fn polylog_series_ln(s: f64, lx: f64, lxl: f64, alternate: bool) -> f64 {
 /// `e^(|s| ln k* − (k* − 1) l)` times the first; with fewer than about 110 terms, each a
 /// double-double, the sum is then good to `2⁻⁵⁸` of the first term (the Hurwitz form instead
 /// cancels where `|x|` is near `2^(−|s|)`: by 50 at `Li₋₇₅(−1.6·10⁻²³)`, whose `κ` is 1).
+#[inline(always)]
 fn series_fits(s: f64, l: f64) -> bool {
     if l.is_nan() || l < LN_2 {
         return false;
@@ -1137,8 +1207,11 @@ fn series_fits(s: f64, l: f64) -> bool {
     ks <= 1.0 || -s * ks.ln() - (ks - 1.0) * l <= 8.3
 }
 
+fma_fn!(fn polylog_negative(s: f64, x: f64, int: bool) -> f64 = polylog_negative_k);
+
 /// `Li_s(x)` for `s < 0` (but `s = −1`), `x < 1`.
-fn polylog_negative(s: f64, x: f64, int: bool) -> f64 {
+#[inline(always)]
+fn polylog_negative_k(s: f64, x: f64, int: bool) -> f64 {
     if s < -1.125_899_906_842_624e15 {
         // far past the range: positive for x > 0; for x < 0 its sign would need the phase
         // (1 − s) arg a to more than double-double
@@ -1173,6 +1246,7 @@ fn polylog_negative(s: f64, x: f64, int: bool) -> f64 {
 
 /// The series of `Li_s(x)` for `s < 0`, `|x| ≤ 1/2`: by products of prime powers for `s ≥ −1`
 /// (where the first terms dominate), else term by term from logarithms.
+#[inline(always)]
 fn negative_series(s: f64, x: f64) -> f64 {
     if s < -1.0 {
         polylog_series_log(s, x)
@@ -1181,10 +1255,13 @@ fn negative_series(s: f64, x: f64) -> f64 {
     }
 }
 
+fma_fn!(fn polylog_sommerfeld(s: f64, x: f64) -> f64 = polylog_sommerfeld_k);
+
 /// `Li_s(x)` for `x < −e^37.7` by Sommerfeld's expansion
 /// `Li_s(−eᵘ) = −Σⱼ 2η(2j) μ^(s−2j)/Γ(s + 1 − 2j) − cos(πs) Li_s(−e⁻ᵘ)`, whose remainder is of
 /// the order of `e⁻ᵘ` relative.
-fn polylog_sommerfeld(s: f64, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_sommerfeld_k(s: f64, x: f64) -> f64 {
     // μ as a double-double: its rounding would cost s/2 ulps in μˢ
     let (mu, mul) = ln_dd(-x);
     let (l, ll) = ln_dd(mu);
@@ -1234,9 +1311,12 @@ fn polylog_sommerfeld(s: f64, x: f64) -> f64 {
     -(hi + lo) - sincos_pi(s).1 * polylog_real(s, 1.0 / x)
 }
 
+fma_fn!(fn polylog_divergent(s: f64, x: f64) -> Option<f64> = polylog_divergent_k);
+
 /// `Σ xᵏ k⁻ˢ` for `x < −1` cut at its least term, when that is below `2⁻⁶⁰` of the sum (for an
 /// order large against `ln|x|`, where the divergent series is asymptotic to `Li_s(x)`).
-fn polylog_divergent(s: f64, x: f64) -> Option<f64> {
+#[inline(always)]
+fn polylog_divergent_k(s: f64, x: f64) -> Option<f64> {
     let (mut hi, mut lo) = (x, 0.0);
     let mut last = x.abs();
     let mut k = 2.0f64;
@@ -1258,7 +1338,7 @@ fn polylog_divergent(s: f64, x: f64) -> Option<f64> {
 }
 
 /// `yˢ g` for `y > 0`, `s ln y` as a double-double.
-#[inline]
+#[inline(always)]
 fn pow_mul_ln(y: f64, s: f64, g: f64) -> f64 {
     let (l, ll) = ln_dd(y);
     let (a, ae) = two_prod(s, l);
@@ -1276,35 +1356,39 @@ fn half_order(s: f64) -> Option<usize> {
     (k == k.round() && (0.0..=2.0).contains(&k)).then_some(k as usize)
 }
 
+fma_fn!(#[inline(never)] fn polylog_fd_half_m1(k: usize, x: f64) -> f64 = polylog_fd_half_m1_k);
+
 /// `Li_s(x)` for `s = k + 1/2` (`k` 0, 1 or 2) and `−2 ≤ x < −3/4`: `−F(μ)`, `μ = ln(−x)` a
 /// double-double and `F` the polynomial of `fd_tables.rs` (its first two terms as a
 /// double-double, `μ`'s low part through `c₁`).
-#[inline(never)]
-fn polylog_fd_half_m1(k: usize, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_fd_half_m1_k(k: usize, x: f64) -> f64 {
     let (mu, mul) = ln_dd_tab(-x);
     let row = if k == 3 {
         &super::fd_tables::FD_NEAR_M1_3
     } else {
         &super::fd_tables::FD_NEAR_M1[k]
     };
-    let q = crate::math::special::bessel::kernels::estrin_at(mu, row, 4);
+    let q = super::super::bessel::kernels::estrin_at(mu, row, 4);
     let (p, pe) = two_prod(row[2], mu);
     let (r, re) = two_sum(row[0], p);
     -(r + (re + (pe + mla(row[2], mul, mla(row[3], mu, mla(mu * mu, q, row[1]))))))
 }
 
+fma_fn!(#[inline(never)] fn polylog_fd_half_neg(k: usize, x: f64) -> f64 = polylog_fd_half_neg_k);
+
 /// `Li_s(x)` for `s = k + 1/2` (`k` 0, 1 or 2) and `−3/4 ≤ x < 0`: `x·G(x)`, `G` the polynomial
 /// of `fd_tables.rs` in `u = x + 3/8` (its first two terms as a double-double, the rounding of `u`
 /// through `c₁`), the product rounded once.
-#[inline(never)]
-fn polylog_fd_half_neg(k: usize, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_fd_half_neg_k(k: usize, x: f64) -> f64 {
     let row = if k == 3 {
         &super::fd_tables::FD_NEG_3
     } else {
         &super::fd_tables::FD_NEG[k]
     };
     let (u, ul) = two_sum(x, 0.375);
-    let q = crate::math::special::bessel::kernels::estrin_at(u, row, 4);
+    let q = super::super::bessel::kernels::estrin_at(u, row, 4);
     let (p, pe) = two_prod(row[2], u);
     let (r, re) = two_sum(row[0], p);
     let gl = re + (pe + mla(row[2], ul, mla(row[3], u, mla(u * u, q, row[1]))));
@@ -1325,12 +1409,14 @@ const FD_HALF_GAMMA: [(f64, f64); 3] = [
     (0.30090111122547003, -1.0713517764824519e-17),
 ];
 
+fma_fn!(#[inline(never)] fn polylog_fd_half(k: usize, x: f64) -> f64 = polylog_fd_half_k);
+
 /// `Li_s(x)` for `s = k + 1/2` (`k` 0, 1 or 2) and `x < −2` with `μ = ln(−x)` at most
 /// `e^4.125`: `−μˢ/Γ(s + 1)·R_s(μ)`, `R_s` from the fits of `fd_tables.rs` by pieces of
 /// `v = ln μ` (to `10⁻²¹`), `μ`, `v` and the prefactor as double-doubles, `μ`'s low part
 /// carried into `v` (so into `R_s`) and into `μˢ`.
-#[inline(never)]
-fn polylog_fd_half(k: usize, x: f64) -> f64 {
+#[inline(always)]
+fn polylog_fd_half_k(k: usize, x: f64) -> f64 {
     use super::fd_tables::{FD_HALF_0, FD_HALF_1, FD_HALF_2, FD_HALF_3};
     let (mu, mul) = ln_dd_tab(-x);
     let (v, vl) = ln_dd_tab(mu);
@@ -1346,7 +1432,7 @@ fn polylog_fd_half(k: usize, x: f64) -> f64 {
     let th = 4.0 * (v - (-0.125 + 0.5 * j as f64));
     let tl = 4.0 * (vl + mul / mu);
     let t = th + tl;
-    let q = crate::math::special::bessel::kernels::estrin_at(t, row, 4);
+    let q = super::super::bessel::kernels::estrin_at(t, row, 4);
     let (p, pe) = two_prod(row[2], th);
     let (r, re) = two_sum(row[0], p);
     let rr = Dd {
@@ -1372,8 +1458,11 @@ fn polylog_fd_half(k: usize, x: f64) -> f64 {
     -pre.mul(Dd { hi: gh, lo: gl }).mul(rr).value()
 }
 
+fma_entry!(zeta::polylog, pub(crate) fn polylog_real(s: f64, x: f64) -> f64 = polylog_real_k);
+
 /// `Li_s(x)` of `f64`s.
-pub(crate) fn polylog_real(s: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn polylog_real_k(s: f64, x: f64) -> f64 {
     if s.is_nan() || x.is_nan() || x > 1.0 {
         return f64::NAN;
     }

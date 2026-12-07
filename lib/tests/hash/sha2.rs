@@ -496,3 +496,38 @@ fn hashers_are_usable_in_constants() {
     h.update(b"abc");
     assert_eq!(h.finalize(), sha256(b"abc"));
 }
+
+#[test]
+fn the_cpus_sha512_compression_agrees_with_the_portable_one() {
+    // From random states over 0 to 9 blocks (the kernel of x86_64 takes two blocks at a time and
+    // a last one alone), with blocks of zeros and of ones among the random ones; bytes after the
+    // last whole block are left alone.
+    let mut seed = 0x5348_4135_3132u64;
+    let mut next = || {
+        seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = seed;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    for case in 0..size(200, 6) {
+        let blocks = case % 10;
+        let extra = [0, 0, 1, 127][case % 4];
+        let mut data: Vec<u8> = (0..128 * blocks + extra).map(|_| next() as u8).collect();
+        if blocks > 0 && case % 7 == 3 {
+            data[..128].fill(0);
+        }
+        if blocks > 1 && case % 7 == 5 {
+            data[128 * (blocks - 1)..128 * blocks].fill(0xff);
+        }
+        let start: [u64; 8] = match case % 5 {
+            0 => [0; 8],
+            1 => [u64::MAX; 8],
+            _ => core::array::from_fn(|_| next()),
+        };
+        let (mut fast, mut slow) = (start, start);
+        a::hash::sha512_compress(&mut fast, &data, false);
+        a::hash::sha512_compress(&mut slow, &data, true);
+        assert_eq!(fast, slow, "{blocks} blocks, case {case}");
+    }
+}

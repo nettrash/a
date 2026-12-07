@@ -83,9 +83,12 @@ pub(crate) struct TypedKernel<const N: usize> {
     pub(crate) minv: u64,
     /// `-1 / m mod 2^128`, the low limb first.
     pub(crate) minv2: [u64; 2],
-    /// Whether the top bit of `m` is clear (read by the aarch64 kernels' choice).
+    /// Whether the top bit of `m` is clear (read by the aarch64 and x86-64 kernels' choice).
     #[cfg_attr(
-        not(all(target_arch = "aarch64", target_endian = "little", not(miri))),
+        not(any(
+            all(target_arch = "aarch64", target_endian = "little", not(miri)),
+            all(target_arch = "x86_64", not(miri))
+        )),
         allow(dead_code)
     )]
     pub(crate) spare: bool,

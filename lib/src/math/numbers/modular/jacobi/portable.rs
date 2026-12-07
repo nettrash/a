@@ -60,6 +60,17 @@ pub(in super::super) fn steps_nn<const N: usize>(
     v: &mut [u64; N],
     bits: &mut u64,
 ) -> bool {
+    steps_nn_inlined(u, v, bits)
+}
+
+/// [`steps_nn`], always inlined: so that a caller compiled for more instruction sets than the
+/// target's (the copies of `x86_64`) has the steps compiled for them too.
+#[inline(always)]
+pub(super) fn steps_nn_inlined<const N: usize>(
+    u: &mut [u64; N],
+    v: &mut [u64; N],
+    bits: &mut u64,
+) -> bool {
     debug_assert!(u[0] & v[0] & 1 == 1);
     while u[N - 1] | v[N - 1] != 0 {
         let mut t = [0u64; N];

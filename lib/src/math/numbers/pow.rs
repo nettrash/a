@@ -17,7 +17,8 @@
 
 // The kernel of Montgomery's reduction under the name `kernels`, chosen as those of the
 // multiplication are: assembly on 64-bit little-endian aarch64 where the system allows unaligned
-// accesses, and portable Rust elsewhere and under Miri.
+// accesses and on 64-bit x86_64 (with BMI2 and ADX, found at run time), and portable Rust
+// elsewhere (x32 too) and under Miri.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -36,26 +37,35 @@
 ))]
 #[path = "pow/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "pow/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
 )))]
 #[path = "pow/portable.rs"]
 mod kernels;
 pub(super) mod low;
 pub(crate) mod montgomery;
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "pow/portable.rs"]
+mod portable;
 pub(super) mod window;
 
 use super::add::{SMALL, read_small, write_small};

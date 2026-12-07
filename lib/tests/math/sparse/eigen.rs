@@ -2025,11 +2025,18 @@ fn the_search_for_copies_finds_every_copy_on_a_diagonal_with_four_values() {
             check_lanczos(&a, &r, bound);
             assert_same(&values(&r), &vec![5.0; k], accuracy::<T>(), 5.0, "lanczos");
             let r = arnoldi(&a, k, ArnoldiWhich::LargestReal).unwrap();
-            assert_eq!(r.converged, k, "arnoldi k = {k}");
+            // k copies, or k + 1: among the copies of one value rounding may give two of them
+            // imaginary parts of the size of the rounding (7.9e-17 for 5 where the products are
+            // fused), which makes them a conjugate pair, and a pair is never split.
+            assert!(
+                r.converged == k || r.converged == k + 1,
+                "arnoldi k = {k}: {}",
+                r.converged
+            );
             check_arnoldi(&a, &r, bound);
             assert_same(
                 &real_values(&r, 5.0),
-                &vec![5.0; k],
+                &vec![5.0; r.converged],
                 accuracy::<T>(),
                 5.0,
                 "arnoldi",

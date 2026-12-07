@@ -3,15 +3,15 @@
 
 use super::{Real, via};
 
-mod beta;
-mod cplx;
+pub(crate) mod beta;
+pub(crate) mod cplx;
 pub(crate) mod ddm;
 pub(crate) mod ibeta;
-mod igamma;
-mod igamma_tab;
-mod psi;
-mod real;
-mod tab;
+pub(crate) mod igamma;
+pub(crate) mod igamma_tab;
+pub(crate) mod psi;
+pub(crate) mod real;
+pub(crate) mod tab;
 
 /// The double-double kernels that `a::math::stats` builds its densities and tails on.
 #[cfg(feature = "stats")]

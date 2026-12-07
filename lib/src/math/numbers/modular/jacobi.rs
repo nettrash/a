@@ -19,8 +19,8 @@
 use super::super::nat::euclid_steps;
 
 // The kernels under the name `kernels`, chosen as the greatest common divisor's are: assembly on
-// 64-bit little-endian aarch64 where the system allows unaligned accesses, and portable Rust
-// elsewhere and under Miri.
+// 64-bit little-endian aarch64 where the system allows unaligned accesses, portable Rust
+// elsewhere and under Miri, and on 64-bit x86_64 the portable steps and their copies for BMI.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -39,24 +39,33 @@ use super::super::nat::euclid_steps;
 ))]
 #[path = "jacobi/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "jacobi/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
 )))]
 #[path = "jacobi/portable.rs"]
 mod kernels;
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "jacobi/portable.rs"]
+mod portable;
 
 /// The state: bit 0 the sign `e`, bits 1-2 `a mod 4`, bits 3-4 `b mod 4`, bit 5 set when `a` is
 /// the denominator.

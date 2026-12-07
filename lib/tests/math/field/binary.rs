@@ -684,3 +684,71 @@ fn inverses_by_division_steps_on_every_kernel() {
         }
     }
 }
+
+#[test]
+fn the_cpus_kernel_agrees_with_the_portable_one_at_every_length() {
+    // Fields of 1 to 12 words, then 17, 24 and 33 (the fixed products of the instruction up to
+    // their bound, then Karatsuba's halves down to them, at even and odd lengths), under both
+    // reductions; products, squares and inverses of random elements and of those with every bit
+    // or a single bit set, by the CPU's kernel against the portable one.
+    let moduli: [&[u32]; 22] = [
+        &[7, 1, 0],
+        &[63, 1, 0],
+        &[64, 4, 3, 1, 0],
+        &[65, 18, 0],
+        &[127, 1, 0],
+        &[127, 126, 0],
+        &[128, 7, 2, 1, 0],
+        &[163, 7, 6, 3, 0],
+        &[163, 160, 157, 156, 0],
+        &[193, 15, 0],
+        &[255, 82, 0],
+        &[257, 12, 0],
+        &[383, 90, 0],
+        &[409, 322, 0],
+        &[511, 10, 0],
+        &[571, 569, 566, 561, 0],
+        &[600, 9, 5, 2, 0],
+        &[641, 11, 0],
+        &[767, 168, 0],
+        &[1087, 112, 0],
+        &[1535, 404, 0],
+        &[2111, 249, 0],
+    ];
+    if Clmul::detect() == Clmul::Portable {
+        return;
+    }
+    let mut rng = SplitMix(0x6b65_726e);
+    let take = if cfg!(miri) { 4 } else { moduli.len() };
+    for e in moduli.iter().take(take) {
+        assert!(BinaryField::is_irreducible(e), "{e:?}");
+        let fast = BinaryField::new(e);
+        let slow = BinaryField::with_clmul(e, Clmul::Portable);
+        let n = (e[0] as usize).div_ceil(64);
+        let mut inputs: Vec<Vec<u64>> = vec![
+            vec![u64::MAX; n],
+            vec![1; n],
+            vec![1 << 63; n],
+            (0..n).map(|i| u64::from(i == n - 1) << 5).collect(),
+        ];
+        for _ in 0..if cfg!(miri) { 1 } else { 6 } {
+            inputs.push((0..n).map(|_| rng.next()).collect());
+        }
+        for a in &inputs {
+            let (fa, sa) = (fast.element(a), slow.element(a));
+            assert_eq!(fa.square().words(), sa.square().words(), "{e:?} squared");
+            assert_eq!(
+                fa.inverse().map(|x| x.words().to_vec()),
+                sa.inverse().map(|x| x.words().to_vec()),
+                "{e:?} inverted"
+            );
+            for b in &inputs {
+                assert_eq!(
+                    (&fa * &fast.element(b)).words(),
+                    (&sa * &slow.element(b)).words(),
+                    "{e:?}"
+                );
+            }
+        }
+    }
+}

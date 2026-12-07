@@ -25,3 +25,4 @@ mod roots;
 mod roots_certified;
 #[cfg(feature = "float")]
 mod roots_real;
+mod word_kernels;

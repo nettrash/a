@@ -28,10 +28,11 @@ pub(crate) fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
 
 /// Whether `mul_add` is one fused instruction (elsewhere it is a call into the library, and under
 /// Miri it need not be exact).
-const FMA: bool = cfg!(all(
-    any(target_arch = "aarch64", target_feature = "fma"),
-    not(miri)
-));
+const FMA: bool = super::FUSED
+    || cfg!(all(
+        any(target_arch = "aarch64", target_feature = "fma"),
+        not(miri)
+    ));
 
 /// `a·b + c`, fused where the hardware has it (for terms whose rounding does not matter).
 #[inline(always)]

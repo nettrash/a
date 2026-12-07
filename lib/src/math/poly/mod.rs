@@ -18,10 +18,14 @@ mod ops;
 mod roots;
 mod text;
 
+#[doc(hidden)]
+pub use arith::wmul::testing as word_kernels_testing;
 pub use coeff::{Coefficient, Field};
 pub use modular::ModPolynomial;
 #[cfg(feature = "float")]
 pub use roots::ComplexRoot;
+#[doc(hidden)]
+pub use roots::roots_testing;
 
 /// A polynomial in one variable with coefficients of the type `T`, held densely: the
 /// coefficients, the constant first, without zeros at the top.

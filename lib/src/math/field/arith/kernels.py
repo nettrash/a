@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates aarch64.rs, the inline assembly of the curves' fields: python3 kernels.py > aarch64.rs."""
+"""Generates the inline assembly of the curves' fields: `python3 kernels.py > aarch64.rs` for
+aarch64, `python3 kernels.py x86_64 > x86_64.rs` for x86-64."""
 import re
 import sys
 
@@ -634,4 +635,583 @@ def main():
         out.append(registers(f"add_plain_{n}", [f"`a + b`, not reduced, for a sum below `2^{64*n}`."],
             f"{a}, {b}", add_plain(n)))
     sys.stdout.write("\n".join(out))
-main()
+
+
+# ------------------------------------------------------------------------------------------------
+# x86-64: python3 kernels.py x86_64 > x86_64.rs
+#
+# A kernel is one `asm!` block in Intel syntax. `{name}` is a register the compiler places; `rdx`
+# is `mulx`'s implicit factor and is named itself. `mulx hi, lo, src` leaves the flags alone,
+# `adcx` reads and writes the carry flag only and `adox` the overflow flag only, so that a row of
+# a product runs two carry chains at once: the low limbs on `adox`, the high limbs one position up
+# on `adcx`. `mov`, `lea`, `push` and `pop` leave the flags alone; `xor r, r` clears both.
+
+# The most registers of a block that is inlined: a caller's frame may reserve two of the fifteen.
+X86_INLINE = 10
+
+
+def xm(ptr, j):
+    """Limb `j` at the pointer in the register `ptr`, or on the stack for `rsp`."""
+    base = "rsp" if ptr == "rsp" else "{" + ptr + "}"
+    return f"qword ptr [{base}]" if j == 0 else f"qword ptr [{base} + {8 * j}]"
+
+
+class X86:
+    """The lines and the register operands of a block."""
+
+    def __init__(self):
+        self.L = []
+        self.ops = {}
+
+    def reg(self, name, inp=None, out=None):
+        o = self.ops.setdefault(name, [None, None])
+        if inp is not None:
+            o[0] = inp
+        if out is not None:
+            o[1] = out
+        return name
+
+    def regs(self):
+        return len(self.ops) + (1 if any("rdx" in l for l in self.L) else 0)
+
+    def operands(self):
+        r = []
+        for name, (i, o) in self.ops.items():
+            if i is not None and o is not None:
+                r.append(f"{name} = inout(reg) {i} => {o}")
+            elif i is not None:
+                r.append(f"{name} = in(reg) {i}")
+            else:
+                r.append(f"{name} = out(reg) {o or '_'}")
+        if any("rdx" in l for l in self.L):
+            r.append('out("rdx") _')
+        return r
+
+
+def x86_fn(name, doc, args, ret, x, pre, post, safety, adx, options="nostack", never=False):
+    """The Rust function around the block `x`."""
+    inline = "never" if never or adx or x.regs() > X86_INLINE else "always"
+    out = [f"/// {d}" if d else "///" for d in doc]
+    if adx:
+        out += ["///", "/// # Safety", "///", "/// The CPU must have BMI2 and ADX ([`adx`])."]
+    if inline == "never":
+        out += [f"// Never inlined: the block takes {x.regs()} general registers, which a caller's frame may not",
+                "// leave free." + (" (Nor could it be into a caller without its target features.)" if adx else "")]
+    out.append(f"#[inline({inline})]")
+    if adx:
+        out.append('#[target_feature(enable = "bmi2,adx")]')
+    sig = f"pub(crate) {'unsafe ' if adx else ''}fn {name}({args}) -> {ret} {{"
+    if len(sig) > 100:
+        # As rustfmt breaks it.
+        out.append(sig[:sig.index(name + "(") + len(name) + 1])
+        out += [f"    {a}," for a in args.split(", ")]
+        out.append(f") -> {ret} {{")
+    else:
+        out.append(sig)
+    out += [f"    {l}" for l in pre]
+    out += [f"    // SAFETY: {safety[0]}"] + [f"    // {s}" for s in safety[1:]]
+    out.append("    unsafe {")
+    out.append("        asm!(")
+    out += [f'            "{l}",' for l in x.L]
+    out += [f"            {o}," for o in x.operands()]
+    if options:
+        out.append(f"            options({options}),")
+    out.append("        );")
+    out += [f"        {l}" for l in post]
+    out.append("    }")
+    out.append("}")
+    return "\n".join(out) + "\n"
+
+
+def x86_tail(x, W, n, full):
+    """The end of a row's pass: the carries of both chains into the top limbs."""
+    x.L.append("mov {lo:e}, 0")
+    x.L.append(f"adox {{{W[n]}}}, {{lo}}")
+    if full:
+        x.L.append(f"adcx {{{W[n + 1]}}}, {{lo}}")
+        x.L.append(f"adox {{{W[n + 1]}}}, {{lo}}")
+
+
+def x86_pass(x, W, n, src, full):
+    """W[0..n] += rdx * src[0..n), the low limbs on `adox` and the high ones on `adcx`, into the
+    limb above them, which the caller has cleared with the flags (and the one above that when
+    `full`)."""
+    for j in range(n):
+        x.L.append(f"mulx {{hi}}, {{lo}}, {xm(src, j)}")
+        x.L.append(f"adox {{{W[j]}}}, {{lo}}")
+        x.L.append(f"adcx {{{W[j + 1]}}}, {{hi}}")
+    x86_tail(x, W, n, full)
+
+
+def x86_mont_mul(n, full):
+    """Montgomery's product by rows on registers: a row adds `a b_i` and then `q m`, whose low limb
+    is zero and whose register becomes the top limb of the next row. `full` keeps the limb above
+    the rows, which a prime with its top bit set needs; without it the rows of a prime below
+    `2^(64 n - 1)` stay within `n + 1` limbs."""
+    k = n + (2 if full else 1)
+    # Thirteen registers: `rdx`, `lo`, `hi`, three pointers and seven limbs. One limb more takes
+    # the register of `b`, whose limbs go to the stack first.
+    stack_b = k > 7
+    x = X86()
+    T = [f"t{i}" for i in range(k)]
+    if stack_b:
+        T[-1] = "bp"
+    x.reg("ap", inp="a.as_ptr()", out="_")
+    x.reg("bp", inp="b.as_ptr()", out="_")
+    x.reg("pp", inp="m.as_ptr()")
+    # `-1 / m` goes to the stack, and its register is the low half of every product.
+    x.reg("lo", inp="minv", out="_")
+    x.reg("hi")
+    for t in T:
+        x.reg(t)
+    L = x.L
+    L.append("push {lo}")
+    if stack_b:
+        for i in range(n - 1, 0, -1):
+            L.append(f"push {xm('bp', i)}")
+        L.append(f"mov rdx, {xm('bp', 0)}")
+        inv = xm("rsp", n - 1)
+        b = lambda i: xm("rsp", i - 1)
+    else:
+        L.append(f"mov rdx, {xm('bp', 0)}")
+        inv = xm("rsp", 0)
+        b = lambda i: xm("bp", i)
+    if full:
+        L.append(f"xor {{{T[n + 1]}:e}}, {{{T[n + 1]}:e}}")
+    # The first row: a b_0, one chain.
+    L.append(f"mulx {{{T[1]}}}, {{{T[0]}}}, {xm('ap', 0)}")
+    for j in range(1, n):
+        L.append(f"mulx {{{T[j + 1]}}}, {{lo}}, {xm('ap', j)}")
+        L.append(f"{'add' if j == 1 else 'adc'} {{{T[j]}}}, {{lo}}")
+    L.append(f"adc {{{T[n]}}}, 0")
+    W = list(T)
+    for i in range(n):
+        if i > 0:
+            f = W[n + 1] if full else W[n]
+            L.append(f"mov rdx, {b(i)}")
+            L.append(f"xor {{{f}:e}}, {{{f}:e}}")
+            x86_pass(x, W, n, "ap", full)
+        # q = t_0 (-1 / m), and t += q m: the low limb is zero.
+        L.append(f"mov rdx, {{{W[0]}}}")
+        L.append(f"imul rdx, {inv}")
+        L.append("xor {lo:e}, {lo:e}")
+        x86_pass(x, W, n, "pp", full)
+        W = W[1:] + W[:1]
+    # Below 2 m: less m, or as it is when that borrows.
+    slots = n if stack_b else 1
+    if stack_b:
+        for j in range(n):
+            L.append(f"mov {xm('rsp', j)}, {{{W[j]}}}")
+        for j in range(n):
+            L.append(f"{'sub' if j == 0 else 'sbb'} {{{W[j]}}}, {xm('pp', j)}")
+        L.append(f"sbb {{{W[n]}}}, 0")
+        for j in range(n):
+            L.append(f"cmovc {{{W[j]}}}, {xm('rsp', j)}")
+    else:
+        free = [W[-1], "rdx", "lo", "hi", "ap", "bp"]
+        D = [r if r == "rdx" else "{" + r + "}" for r in free[:n]]
+        for j in range(n):
+            L.append(f"mov {D[j]}, {{{W[j]}}}")
+        for j in range(n):
+            L.append(f"{'sub' if j == 0 else 'sbb'} {D[j]}, {xm('pp', j)}")
+        if full:
+            L.append(f"sbb {{{W[n]}}}, 0")
+        for j in range(n):
+            L.append(f"cmovnc {{{W[j]}}}, {D[j]}")
+    L.append(f"add rsp, {8 * slots}")
+    for j in range(n):
+        x.reg(W[j], out=f"r[{j}]")
+    bound = f"`m` of any {n} limbs" if full else f"`m` below `2^{64 * n - 1}`"
+    doc = [f"`a b / 2^{64 * n}` modulo the odd {bound}, below it, for `a` and `b` below it"
+           + ("" if full else " (or"),
+           ] + ([] if full else [f"below `2 m`, for `m` below `2^{64 * n - 2}`)"]) + [
+           "by rows on registers with `mulx` and the two carry chains of `adcx` and `adox`; `minv` is",
+           "`-1 / m` modulo `2^64`."]
+    if full:
+        doc[0] += ","
+    return x86_fn(f"mont_mul_{'' if full else 'nc_'}{n}", doc,
+                  f"a: &[u64; {n}], b: &[u64; {n}], m: &[u64; {n}], minv: u64", f"[u64; {n}]", x,
+                  [f"let mut r = [0; {n}];"], ["r"],
+                  [f"the block reads the {n} limbs of each array whose pointer it takes, which their",
+                   "references hold for it, writes the registers it names and the words it pushed, and leaves",
+                   "the stack pointer where it was; the caller guarantees BMI2 and ADX."],
+                  True, options="")
+
+
+def x86_mont_mul_mem(n):
+    """Montgomery's product by rows on the stack, for more limbs than there are registers: a row of
+    the product and a row of the reduction, each one pass over the `n + 2` limbs there."""
+    x = X86()
+    for r, i in (("ap", "a.as_ptr()"), ("bp", "b.as_ptr()"), ("pp", "m.as_ptr()"), ("lo", "minv")):
+        x.reg(r, inp=i)
+    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
+    for r in ("h0", "h1", "z"):
+        x.reg(r)
+    L = x.L
+    t = lambda j: xm("rsp", j)
+    inv = xm("rsp", n + 2)
+    L.append("push {lo}")
+    L.append(f"sub rsp, {8 * (n + 2)}")
+    L.append(f"mov rdx, {xm('bp', 0)}")
+    L.append(f"mulx {{h0}}, {{lo}}, {xm('ap', 0)}")
+    L.append(f"mov {t(0)}, {{lo}}")
+    for j in range(1, n):
+        L.append(f"mulx {{h{j % 2}}}, {{lo}}, {xm('ap', j)}")
+        L.append(f"{'add' if j == 1 else 'adc'} {{lo}}, {{h{(j - 1) % 2}}}")
+        L.append(f"mov {t(j)}, {{lo}}")
+    L.append(f"adc {{h{(n - 1) % 2}}}, 0")
+    L.append(f"mov {t(n)}, {{h{(n - 1) % 2}}}")
+    for i in range(n):
+        if i > 0:
+            L.append(f"mov rdx, {xm('bp', i)}")
+            L.append("xor {z:e}, {z:e}")
+            for j in range(n):
+                L.append(f"mulx {{h{j % 2}}}, {{lo}}, {xm('ap', j)}")
+                if j > 0:
+                    L.append(f"adcx {{lo}}, {{h{(j - 1) % 2}}}")
+                L.append(f"adox {{lo}}, {t(j)}")
+                L.append(f"mov {t(j)}, {{lo}}")
+            h = f"{{h{(n - 1) % 2}}}"
+            L.append(f"adcx {h}, {{z}}")
+            L.append(f"adox {h}, {t(n)}")
+            L.append(f"mov {t(n)}, {h}")
+            L.append("mov {lo:e}, 0")
+            L.append("adox {lo}, {z}")
+            L.append(f"mov {t(n + 1)}, {{lo}}")
+        L.append(f"mov rdx, {t(0)}")
+        L.append(f"imul rdx, {inv}")
+        L.append("xor {z:e}, {z:e}")
+        for j in range(n):
+            L.append(f"mulx {{h{j % 2}}}, {{lo}}, {xm('pp', j)}")
+            if j > 0:
+                L.append(f"adcx {{lo}}, {{h{(j - 1) % 2}}}")
+            L.append(f"adox {{lo}}, {t(j)}")
+            if j > 0:
+                L.append(f"mov {t(j - 1)}, {{lo}}")
+        h = f"{{h{(n - 1) % 2}}}"
+        L.append(f"adcx {h}, {{z}}")
+        L.append(f"adox {h}, {t(n)}")
+        L.append(f"mov {t(n - 1)}, {h}")
+        if i == 0:
+            L.append("mov {lo:e}, 0")
+        else:
+            L.append(f"mov {{lo}}, {t(n + 1)}")
+        L.append("adox {lo}, {z}")
+        L.append(f"mov {t(n)}, {{lo}}")
+    for j in range(n):
+        L.append(f"mov {{lo}}, {t(j)}")
+        L.append(f"{'sub' if j == 0 else 'sbb'} {{lo}}, {xm('pp', j)}")
+        L.append(f"mov {xm('op', j)}, {{lo}}")
+    L.append(f"mov {{lo}}, {t(n)}")
+    L.append("sbb {lo}, 0")
+    for j in range(n):
+        L.append(f"mov {{lo}}, {xm('op', j)}")
+        L.append(f"cmovc {{lo}}, {t(j)}")
+        L.append(f"mov {xm('op', j)}, {{lo}}")
+    L.append(f"add rsp, {8 * (n + 3)}")
+    x.ops["lo"][1] = "_"
+    return x86_fn(f"mont_mul_{n}",
+                  [f"`a b / 2^{64 * n}` modulo the odd `m` of any {n} limbs, below it, for `a` and `b` below it,",
+                   "by rows on the stack with `mulx` and the two carry chains of `adcx` and `adox`; `minv` is",
+                   "`-1 / m` modulo `2^64`."],
+                  f"a: &[u64; {n}], b: &[u64; {n}], m: &[u64; {n}], minv: u64", f"[u64; {n}]", x,
+                  [f"let mut r = MaybeUninit::<[u64; {n}]>::uninit();"], ["r.assume_init()"],
+                  [f"the block reads the {n} limbs of each array whose pointer it takes, which their",
+                   f"references hold for it, writes all the {n} limbs of `r`, the registers it names and the words",
+                   "of the stack it took, and leaves the stack pointer where it was; the caller guarantees BMI2",
+                   "and ADX."],
+                  True, options="", never=True)
+
+
+def x86_mul_wide(n):
+    """The `2 n` limbs of a product, by rows on a window of `n + 1` registers: the low limb of a
+    row is final and goes to the result, and its register becomes the top of the next row."""
+    x = X86()
+    x.reg("ap", inp="a.as_ptr()")
+    x.reg("bp", inp="b.as_ptr()")
+    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
+    x.reg("lo")
+    x.reg("hi")
+    T = [x.reg(f"t{i}") for i in range(n + 1)]
+    L = x.L
+    L.append(f"mov rdx, {xm('bp', 0)}")
+    L.append(f"mulx {{{T[1]}}}, {{{T[0]}}}, {xm('ap', 0)}")
+    for j in range(1, n):
+        L.append(f"mulx {{{T[j + 1]}}}, {{lo}}, {xm('ap', j)}")
+        L.append(f"{'add' if j == 1 else 'adc'} {{{T[j]}}}, {{lo}}")
+    L.append(f"adc {{{T[n]}}}, 0")
+    L.append(f"mov {xm('op', 0)}, {{{T[0]}}}")
+    W = T[1:] + T[:1]
+    for i in range(1, n):
+        L.append(f"mov rdx, {xm('bp', i)}")
+        L.append(f"xor {{{W[n]}:e}}, {{{W[n]}:e}}")
+        x86_pass(x, W, n, "ap", False)
+        L.append(f"mov {xm('op', i)}, {{{W[0]}}}")
+        W = W[1:] + W[:1]
+    for j in range(n):
+        L.append(f"mov {xm('op', n + j)}, {{{W[j]}}}")
+    return x86_fn(f"mul_wide_{n}", [f"The {2 * n} limbs of `a b`, by rows with `mulx`, `adcx` and `adox`."],
+                  f"a: &[u64; {n}], b: &[u64; {n}]", f"[u64; {2 * n}]", x,
+                  [f"let mut r = MaybeUninit::<[u64; {2 * n}]>::uninit();"], ["r.assume_init()"],
+                  [f"the block reads the {n} limbs of `a` and of `b`, which their references hold for it,",
+                   f"and writes all the {2 * n} limbs of `r` and the registers it names; the caller guarantees BMI2",
+                   "and ADX."],
+                  True)
+
+
+def x86_redc_wide(n):
+    """Montgomery's reduction of `2 n` limbs: `n` rows on the low half, each adding `q m` and
+    dropping the zero limb, then the high half added and one subtraction."""
+    x = X86()
+    x.reg("tp", inp="t.as_ptr()", out="_")
+    x.reg("pp", inp="m.as_ptr()")
+    x.reg("lo", inp="minv", out="_")
+    x.reg("hi")
+    T = [x.reg(f"t{i}") for i in range(n + 1)]
+    L = x.L
+    L.append("push {lo}")
+    for j in range(n):
+        L.append(f"mov {{{T[j]}}}, {xm('tp', j)}")
+    W = list(T)
+    for i in range(n):
+        L.append(f"mov rdx, {{{W[0]}}}")
+        L.append(f"imul rdx, {xm('rsp', 0)}")
+        L.append(f"xor {{{W[n]}:e}}, {{{W[n]}:e}}")
+        x86_pass(x, W, n, "pp", False)
+        W = W[1:] + W[:1]
+    for j in range(n):
+        L.append(f"{'add' if j == 0 else 'adc'} {{{W[j]}}}, {xm('tp', n + j)}")
+    free = [W[-1], "rdx", "lo", "hi", "tp"]
+    if n > len(free):
+        free.append(x.reg("x"))
+    D = [r if r == "rdx" else "{" + r + "}" for r in free[:n]]
+    for j in range(n):
+        L.append(f"mov {D[j]}, {{{W[j]}}}")
+    for j in range(n):
+        L.append(f"{'sub' if j == 0 else 'sbb'} {D[j]}, {xm('pp', j)}")
+    for j in range(n):
+        L.append(f"cmovnc {{{W[j]}}}, {D[j]}")
+    L.append("add rsp, 8")
+    for j in range(n):
+        x.reg(W[j], out=f"r[{j}]")
+    return x86_fn(f"redc_wide_{n}",
+                  [f"`t / 2^{64 * n}` modulo `m`, below it, for `t` below `m 2^{64 * n}` and the odd `m` below",
+                   f"`2^{64 * n - 1}`; `minv` is `-1 / m` modulo `2^64`."],
+                  f"t: &[u64; {2 * n}], m: &[u64; {n}], minv: u64", f"[u64; {n}]", x,
+                  [f"let mut r = [0; {n}];"], ["r"],
+                  [f"the block reads the {2 * n} limbs of `t` and the {n} of `m`, which their references hold",
+                   "for it, writes the registers it names and the word it pushed, and leaves the stack pointer",
+                   "where it was; the caller guarantees BMI2 and ADX."],
+                  True, options="")
+
+
+def x86_mont_add(n):
+    """The sum, kept in the result while the registers take it less `m`, and the one of the two
+    below `m` by the borrow (and the carry of the sum, for a prime with its top bit set)."""
+    x = X86()
+    R = [x.reg(f"r{i}", inp=f"a[{i}]", out="_") for i in range(n)]
+    x.reg("bp", inp="b.as_ptr()", out="_")
+    x.reg("pp", inp="m.as_ptr()")
+    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
+    L = x.L
+    for j in range(n):
+        L.append(f"{'add' if j == 0 else 'adc'} {{{R[j]}}}, {xm('bp', j)}")
+    L.append("sbb {bp}, {bp}")
+    for j in range(n):
+        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
+    for j in range(n):
+        L.append(f"{'sub' if j == 0 else 'sbb'} {{{R[j]}}}, {xm('pp', j)}")
+    L.append("sbb {bp}, 0")
+    for j in range(n):
+        L.append(f"cmovc {{{R[j]}}}, {xm('op', j)}")
+    for j in range(n):
+        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
+    return x86_fn(f"mont_add_{n}", [f"`a + b` modulo `m`, for `a` and `b` below `m` (or a sum below `2 m`)."],
+                  f"a: &[u64; {n}], b: &[u64; {n}], m: &[u64; {n}]", f"[u64; {n}]", x,
+                  [f"let mut r = MaybeUninit::<[u64; {n}]>::uninit();"], ["r.assume_init()"],
+                  [f"the block reads the {n} limbs of `b` and of `m`, which their references hold for it,",
+                   f"and writes all the {n} limbs of `r`, which it reads back, and the registers it names."],
+                  False)
+
+
+def x86_mont_sub(n):
+    """The difference, kept in the result while the registers take it plus `m`, and the second
+    when the difference borrowed."""
+    x = X86()
+    R = [x.reg(f"r{i}", inp=f"a[{i}]", out="_") for i in range(n)]
+    x.reg("bp", inp="b.as_ptr()", out="_")
+    x.reg("pp", inp="m.as_ptr()")
+    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
+    L = x.L
+    for j in range(n):
+        L.append(f"{'sub' if j == 0 else 'sbb'} {{{R[j]}}}, {xm('bp', j)}")
+    L.append("sbb {bp}, {bp}")
+    for j in range(n):
+        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
+    for j in range(n):
+        L.append(f"{'add' if j == 0 else 'adc'} {{{R[j]}}}, {xm('pp', j)}")
+    L.append("test {bp}, {bp}")
+    for j in range(n):
+        L.append(f"cmovz {{{R[j]}}}, {xm('op', j)}")
+    for j in range(n):
+        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
+    return x86_fn(f"mont_sub_{n}", [f"`a - b` modulo `m`, for `a` and `b` below `m`."],
+                  f"a: &[u64; {n}], b: &[u64; {n}], m: &[u64; {n}]", f"[u64; {n}]", x,
+                  [f"let mut r = MaybeUninit::<[u64; {n}]>::uninit();"], ["r.assume_init()"],
+                  [f"the block reads the {n} limbs of `b` and of `m`, which their references hold for it,",
+                   f"and writes all the {n} limbs of `r`, which it reads back, and the registers it names."],
+                  False)
+
+
+def x86_wide(n, kind):
+    """The sums and differences of `2 n` limbs of a lazy reduction, a limb at a time through one
+    register; the difference modulo `m 2^(64 n)` keeps its high half in registers for `m`."""
+    w = 2 * n
+    x = X86()
+    x.reg("ap", inp="a.as_ptr()")
+    x.reg("bp", inp="b.as_ptr()")
+    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
+    L = x.L
+    first, op = ("add", "adc") if kind == "add" else ("sub", "sbb")
+    if kind != "mod":
+        x.reg("x")
+        for j in range(w):
+            L.append(f"mov {{x}}, {xm('ap', j)}")
+            L.append(f"{first if j == 0 else op} {{x}}, {xm('bp', j)}")
+            L.append(f"mov {xm('op', j)}, {{x}}")
+        name, args = f"{'add' if kind == 'add' else 'sub'}_wide_{n}", f"a: &[u64; {w}], b: &[u64; {w}]"
+        doc = ([f"`a + b` in {w} limbs, for a sum that fits."] if kind == "add" else
+               [f"`a - b` in {w} limbs, for `a` at least `b`."])
+        reads = f"the block reads the {w} limbs of `a` and of `b`, which their references hold for it,"
+    else:
+        x.ops["ap"][1] = "_"
+        x.reg("pp", inp="m.as_ptr()")
+        H = [x.reg(f"h{i}") for i in range(n)]
+        for j in range(n):
+            L.append(f"mov {{{H[0]}}}, {xm('ap', j)}")
+            L.append(f"{first if j == 0 else op} {{{H[0]}}}, {xm('bp', j)}")
+            L.append(f"mov {xm('op', j)}, {{{H[0]}}}")
+        for j in range(n):
+            L.append(f"mov {{{H[j]}}}, {xm('ap', n + j)}")
+            L.append(f"sbb {{{H[j]}}}, {xm('bp', n + j)}")
+            L.append(f"mov {xm('op', n + j)}, {{{H[j]}}}")
+        L.append("sbb {ap}, {ap}")
+        for j in range(n):
+            L.append(f"{'add' if j == 0 else 'adc'} {{{H[j]}}}, {xm('pp', j)}")
+        L.append("test {ap}, {ap}")
+        for j in range(n):
+            L.append(f"cmovz {{{H[j]}}}, {xm('op', n + j)}")
+        for j in range(n):
+            L.append(f"mov {xm('op', n + j)}, {{{H[j]}}}")
+        name, args = f"sub_wide_mod_{n}", f"a: &[u64; {w}], b: &[u64; {w}], m: &[u64; {n}]"
+        doc = [f"`a - b` modulo `m 2^{64 * n}`, for `a` and `b` below it."]
+        reads = (f"the block reads the {w} limbs of `a` and of `b` and the {n} of `m`, which their references"
+                 " hold for it,")
+    safety = [reads, f"and writes all the {w} limbs of `r`, which it reads back, and the registers it names."]
+    if kind != "mod":
+        safety[1] = f"and writes all the {w} limbs of `r` and the registers it names."
+    return x86_fn(name, doc, args, f"[u64; {w}]", x,
+                  [f"let mut r = MaybeUninit::<[u64; {w}]>::uninit();"], ["r.assume_init()"], safety, False)
+
+
+def x86_pseudo(n, sub):
+    """A carry out of the sum is `f` more, whose own carry, about once in `2^64 / f`, is `f` more
+    once again, which can't carry; a borrow of the difference is `f` less, in the same way."""
+    x = X86()
+    R = [x.reg(f"r{i}", inp=f"a[{i}]", out=f"r[{i}]") for i in range(n)]
+    x.reg("bp", inp="b.as_ptr()", out="_")
+    x.reg("f", inp="f")
+    L = x.L
+    first, op = ("sub", "sbb") if sub else ("add", "adc")
+    for j in range(n):
+        L.append(f"{first if j == 0 else op} {{{R[j]}}}, {xm('bp', j)}")
+    for again in range(2):
+        L.append("sbb {bp}, {bp}")
+        L.append("and {bp}, {f}")
+        L.append(f"{first} {{{R[0]}}}, {{bp}}")
+        if again == 0 or sub:
+            for j in range(1, n):
+                L.append(f"{op} {{{R[j]}}}, 0")
+    return x86_fn(f"pseudo_{'sub' if sub else 'add'}_{n}",
+                  [f"`a {'-' if sub else '+'} b` modulo the prime with `2^{64 * n} = f`, `f < 2^62`."],
+                  f"a: &[u64; {n}], b: &[u64; {n}], f: u64", f"[u64; {n}]", x,
+                  [f"let mut r = [0; {n}];"], ["r"],
+                  [f"the block reads the {n} limbs of `b`, which its reference holds for it, and writes",
+                   "the registers it names."],
+                  False, options="pure, readonly, nostack")
+
+
+X86_HEAD = '''//! The x86-64 kernels of the curves' fields, in inline assembly. **This file is generated by
+//! `kernels.py`, next to it (`python3 kernels.py x86_64 > x86_64.rs`): change that, not this.**
+//!
+//! The products take `mulx` (BMI2) and `adcx` and `adox` (ADX), which are looked up when the
+//! program runs ([`adx`]): `mulx` leaves the flags alone, `adcx` carries in the carry flag only and
+//! `adox` in the overflow flag only, so that a row of a product is two carry chains at once, the
+//! low limbs of its products on one and the high limbs, one position up, on the other, as in the
+//! assembly of blst and of GMP for these processors. Without BMI2 and ADX the portable rows run.
+//! The sums and differences take instructions every x86-64 has, and are looked up nowhere.
+//!
+//! - [`mont_mul_nc_4`], [`mont_mul_nc_5`], [`mont_mul_nc_6`]: Montgomery's product by rows on
+//!   registers for a prime with a spare top bit, which drops the limb above the rows; a row adds
+//!   `a b_i` and then `q m`, whose zero limb's register becomes the top limb of the next row.
+//! - [`mont_mul_4`], [`mont_mul_5`], [`mont_mul_6`]: the same for any prime, with the limb above
+//!   the rows; six limbs take the register of `b` for it, whose limbs go to the stack.
+//! - [`mont_mul_7`], [`mont_mul_8`], [`mont_mul_9`]: the rows on the stack, for more limbs than
+//!   there are registers.
+//! - [`mul_wide_4`], [`redc_wide_4`], [`sub_wide_4`], [`sub_wide_mod_4`], [`add_wide_4`] and those
+//!   of six limbs: the double-width values of a lazy reduction, which sums and differences of
+//!   products before one reduction of the result (`Mont::mul_complex` and the pairing's `F_p²`).
+//! - [`mont_add_4`], [`mont_sub_4`] and their like up to nine limbs: the sum and the sum less the
+//!   prime, or the difference and the difference plus the prime, and the one of the two that is
+//!   below the prime by a `cmov`, where the compiled portable code branches on the data.
+//! - [`pseudo_add_4`], [`pseudo_sub_4`] and those of six and nine limbs: a carry out of a sum
+//!   modulo a prime `2^k - c` folded back as `f = 2^(64 n)` modulo the prime, without a branch.
+//!
+//! No kernel branches on its data. A block that takes most of the general registers is never
+//! inlined, as a caller's frame may not leave them free.
+//!
+//! These kernels have been tested for correctness under emulation only; their speed has not been
+//! measured.
+
+use core::arch::asm;
+use core::mem::MaybeUninit;
+
+/// Whether the CPU has BMI2 and ADX, which the products need: looked up once, by the standard
+/// library, and never under `--cfg a_baseline`.
+#[inline(always)]
+pub(crate) fn adx() -> bool {
+    !cfg!(a_baseline)
+        && std::is_x86_feature_detected!("bmi2")
+        && std::is_x86_feature_detected!("adx")
+}
+'''
+
+
+def x86_main():
+    out = [X86_HEAD]
+    for n in (4, 5, 6):
+        out.append(x86_mont_mul(n, False))
+    for n in (4, 5, 6):
+        out.append(x86_mont_mul(n, True))
+    for n in (7, 8, 9):
+        out.append(x86_mont_mul_mem(n))
+    for n in (4, 6):
+        out.append(x86_mul_wide(n))
+        out.append(x86_redc_wide(n))
+        out.append(x86_wide(n, "sub"))
+        out.append(x86_wide(n, "mod"))
+        out.append(x86_wide(n, "add"))
+    for n in range(4, 10):
+        out.append(x86_mont_add(n))
+        out.append(x86_mont_sub(n))
+    for n in (4, 6, 9):
+        out.append(x86_pseudo(n, False))
+        out.append(x86_pseudo(n, True))
+    sys.stdout.write("\n".join(out))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["x86_64"]:
+        x86_main()
+    else:
+        main()

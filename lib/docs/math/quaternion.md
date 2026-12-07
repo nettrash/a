@@ -66,7 +66,7 @@ The sections below give the conventions, each part's functions, their methods an
 
 | Function | Method |
 | --- | --- |
-| `a * b` | Hamilton's product, `(w₁w₂ − v₁·v₂) + (w₁v₂ + w₂v₁ + v₁ × v₂)`, four products a part (on aarch64 in the lanes of NEON vectors, the same products added in the same order, so bit for bit the same); where finite operands give a part that is not finite, that part again from the operands scaled exactly by powers of two, scaled back once, the finite parts kept |
+| `a * b` | Hamilton's product, `(w₁w₂ − v₁·v₂) + (w₁v₂ + w₂v₁ + v₁ × v₂)`, four products a part (on aarch64 in the lanes of NEON vectors and on x86-64 in those of SSE2 vectors, the same products added in the same order, so bit for bit the same); where finite operands give a part that is not finite, that part again from the operands scaled exactly by powers of two, scaled back once, the finite parts kept |
 | `norm` | `√(w² + x² + y² + z²)` where the squared norm is in `[MIN/ε, ε/MIN]`; elsewhere the parts scaled exactly by the power of two that brings the largest into `[1, 2)`, and the root scaled back |
 | `normalize` | `q/|q|`, scaled first in the same way; NaN for zero and for non-finite parts |
 | `recip`, `a / b` | `conj(b)/|b|²` and `a·conj(b)/|b|²`; where a squared norm is outside the range above, each operand is scaled by a power of two, exactly, and the quotient of the scaled operands (parts below 4) is scaled back by the difference of the powers, rounded once |

@@ -135,10 +135,9 @@ impl<'a> Kron<'a> {
                     let need = end.max(total - lo).max(la).max(lb);
                     let lk = usize::BITS - (need - 1).leading_zeros();
                     if (1usize << lk) < total
-                        && (wmul::NEON || cfg!(miri))
-                        && let Some(p) = nat::word_poly_plan_cyclic(la.min(lb), lk, m.bits())
+                        && (wmul::lanes() || cfg!(miri))
+                        && wmul::mul_cyclic_range(out, a, b, lk, lo, &m)
                     {
-                        nat::word_poly_mul_cyclic_range(out, a, b, m.n, p, lo);
                         return;
                     }
                 }

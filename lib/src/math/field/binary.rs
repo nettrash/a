@@ -620,7 +620,7 @@ impl BinaryField {
         let n = self.words;
         with_scratch(2 * n + self.scratch, |s| {
             let (p, s) = s.split_at_mut(2 * n);
-            clmul::square(a, p);
+            clmul::square(self.clmul, a, p);
             self.reduce(p, s);
             a.copy_from_slice(&p[..n]);
         })

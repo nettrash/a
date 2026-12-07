@@ -58,7 +58,7 @@ fn psi_piece(x: f64) -> Dd {
 
 /// `ψ(1 + w)` for `0 ≤ w ≤ 1` (`d = 1 + w − x₀` as a double-double), as a double-double:
 /// `(Y + R)·d`.
-#[inline]
+#[inline(always)]
 fn psi1p(w: f64, d: Dd) -> Dd {
     let i = ((w * 4.0) as usize).min(3);
     let s = w - (0.125 + 0.25 * i as f64);
@@ -77,8 +77,11 @@ fn shifted(w: f64) -> Dd {
     Dd { hi, lo }
 }
 
+fma_fn!(pub(super) fn psi_pos_dd(x: f64) -> Dd = psi_pos_dd_k);
+
 /// `ψ(x)` for `x > 0`, as a double-double.
-pub(super) fn psi_pos_dd(x: f64) -> Dd {
+#[inline(always)]
+fn psi_pos_dd_k(x: f64) -> Dd {
     if x >= 8.0 {
         // ln x − 1/(2x) − u T(u).
         let r = 1.0 / x;
@@ -372,10 +375,13 @@ const PSI_F32: [[f64; 16]; 14] = [
 /// The zero `x₀` of `ψ` as a double-double.
 const PSI_X0_F32: (f64, f64) = (1.4616321449683622, 9.549995429965697e-17);
 
+fma_entry!(gamma::psi, pub(crate) fn digamma_f32(x: f64) -> f64 = digamma_f32_k);
+
 /// `ψ(x)` for the `f32` form: on `1 ≤ x < 8` a polynomial of `PSI_F32` (times `x − x₀` on
 /// `[1, 2)`, `x − x₀ʰⁱ` exact there), good to `2⁻⁵¹` relative, so that the `f32` rounding is that
 /// of the true value but within `2⁻²⁷` ulp of a halfway point; elsewhere `digamma_f64`.
-pub(super) fn digamma_f32(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn digamma_f32_k(x: f64) -> f64 {
     if !(1.0..8.0).contains(&x) {
         return digamma_f64(x);
     }
@@ -389,8 +395,11 @@ pub(super) fn digamma_f32(x: f64) -> f64 {
     p * f
 }
 
+fma_entry!(gamma::psi, pub(crate) fn digamma_f64(x: f64) -> f64 = digamma_f64_k);
+
 /// `ψ(x)` of an `f64`: `∓∞` at `±0`, NaN at the negative integers and at `−∞`.
-pub(super) fn digamma_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn digamma_f64_k(x: f64) -> f64 {
     if x > 0.0 {
         if x == f64::INFINITY {
             return x;
@@ -441,7 +450,7 @@ struct Scaled {
 }
 
 /// `y^(−s)` of a double-double `y` for an integer `2 ≤ s ≤ 8`, as a double-double.
-#[inline]
+#[inline(always)]
 fn pow_neg(y: Dd, s: u32) -> Dd {
     let q = Dd::new(1.0).div(y);
     let q2 = q.mul(q);
@@ -460,34 +469,50 @@ fn pow_neg(y: Dd, s: u32) -> Dd {
 /// `2⁻⁶⁰`.
 const NEGLIGIBLE: f64 = 8.673_617_379_884_035e-19;
 
-/// `ζ(s, a) = Σ_{j ≥ 0} (a + j)^(−s)` for an integer `s ≥ 2` and `a > 0`: unscaled for `s ≤ 8`
-/// (`scaled` false; the caller has checked the range), else as `v·e^l` with `l = −s ln a`.
-fn hurwitz(s: u32, a: Dd, scaled: bool) -> Scaled {
-    let sf = s as f64;
-    let start = 0.38 * (sf + 20.0) + 0.5;
-    let la = if scaled { ln_of_dd(a) } else { Dd::new(0.0) };
-    // (a + j)^(−s), or relative to a^(−s).
-    let term = |y: Dd| -> Dd {
-        if scaled {
-            let e = ln_of_dd(y).sub(la).mul_f64(-sf);
+/// The terms of [`hurwitz`]: `y^(−s)`, or relative to `a^(−s)` (`la = ln a`) where `scaled`.
+#[derive(Clone, Copy)]
+struct Term {
+    s: u32,
+    la: Dd,
+    scaled: bool,
+}
+
+impl Term {
+    #[inline(always)]
+    fn at(self, y: Dd) -> Dd {
+        if self.scaled {
+            let e = ln_of_dd(y).sub(self.la).mul_f64(-(self.s as f64));
             if e.hi < -700.0 {
                 Dd::new(0.0)
             } else {
                 exp_dd(e)
             }
         } else {
-            pow_neg(y, s)
+            pow_neg(y, self.s)
         }
-    };
+    }
+}
+
+fma_fn!(fn hurwitz(s: u32, a: Dd, scaled: bool) -> Scaled = hurwitz_k);
+
+/// `ζ(s, a) = Σ_{j ≥ 0} (a + j)^(−s)` for an integer `s ≥ 2` and `a > 0`: unscaled for `s ≤ 8`
+/// (`scaled` false; the caller has checked the range), else as `v·e^l` with `l = −s ln a`.
+#[inline(always)]
+fn hurwitz_k(s: u32, a: Dd, scaled: bool) -> Scaled {
+    let sf = s as f64;
+    let start = 0.38 * (sf + 20.0) + 0.5;
+    let la = if scaled { ln_of_dd(a) } else { Dd::new(0.0) };
+    // (a + j)^(−s), or relative to a^(−s).
+    let term = Term { s, la, scaled };
     let mut sum = Dd::new(0.0);
     let mut j = 0.0;
     loop {
         let y = a.add_f64(j);
         if y.hi >= start {
-            sum = sum.add(tail(s, y, term(y)));
+            sum = sum.add(tail(s, y, term.at(y)));
             break;
         }
-        let t = term(y);
+        let t = term.at(y);
         sum = sum.add(t);
         // The rest is below t·(1 + y/(s − 1)).
         if t.hi * (1.0 + y.hi / (sf - 1.0)) < NEGLIGIBLE * sum.hi {
@@ -501,9 +526,12 @@ fn hurwitz(s: u32, a: Dd, scaled: bool) -> Scaled {
     }
 }
 
+fma_fn!(fn tail(s: u32, y: Dd, p: Dd) -> Dd = tail_k);
+
 /// The Euler–Maclaurin tail `Σ_{j ≥ 0} (y + j)^(−s)` given `p = y^(−s)` (possibly relative):
 /// `p·(y/(s − 1) + 1/2 + Σ B₂ₖ/(2k)! (s)₂ₖ₋₁ y^(1−2k))`, for `y` past the start of convergence.
-fn tail(s: u32, y: Dd, p: Dd) -> Dd {
+#[inline(always)]
+fn tail_k(s: u32, y: Dd, p: Dd) -> Dd {
     let sf = s as f64;
     // The leading terms and the first Bernoulli term in double-double.
     let lead = y.div(Dd::new(sf - 1.0)).add_f64(0.5);
@@ -531,7 +559,7 @@ fn tail(s: u32, y: Dd, p: Dd) -> Dd {
 }
 
 /// `n!` as a double-double, `n ≤ 22` exactly.
-#[inline]
+#[inline(always)]
 fn factorial_small(n: u32) -> f64 {
     let mut f = 1.0;
     let mut k = 2.0;
@@ -543,7 +571,7 @@ fn factorial_small(n: u32) -> f64 {
 }
 
 /// `⌊log₂ |a|⌋` of a nonzero finite `a`.
-#[inline]
+#[inline(always)]
 fn ilogb(a: f64) -> i32 {
     let a = a.abs();
     if a < f64::MIN_POSITIVE {
@@ -553,9 +581,11 @@ fn ilogb(a: f64) -> i32 {
     }
 }
 
+fma_fn!(#[inline] fn finish(sign: f64, x: Scaled) -> f64 = finish_k);
+
 /// `±e^l·v` rounded, `sign` the sign.
-#[inline]
-fn finish(sign: f64, x: Scaled) -> f64 {
+#[inline(always)]
+fn finish_k(sign: f64, x: Scaled) -> f64 {
     if x.v.hi == 0.0 {
         return 0.0 * sign;
     }
@@ -577,10 +607,13 @@ fn finish(sign: f64, x: Scaled) -> f64 {
     sign * scale(d.mul(v), m + k)
 }
 
+fma_fn!(fn trigamma_pos(x: f64) -> f64 = trigamma_pos_k);
+
 /// `ψ′(x)` for `x > 0`: `1/x + 1/(2x²) + T(u)/x³` from 10 on, sixteen pieces of width 1/2 on
 /// `[2, 10)`, and `ψ′(x) = Σ 1/(x + j)² + ψ′(x + m)` below 2, the piece of `x + m` evaluated at
 /// `s = x − (c − m)` (so that `x + m` is never rounded).
-fn trigamma_pos(x: f64) -> f64 {
+#[inline(always)]
+fn trigamma_pos_k(x: f64) -> f64 {
     if x >= 10.0 {
         // 1/x + (its rounding error + 1/(2x²) + T(u)/x³): the rest is below a twentieth of 1/x.
         let r = recip(x);
@@ -640,6 +673,8 @@ fn trigamma_pos(x: f64) -> f64 {
     add_light(sum, piece(i, s, sl)).value()
 }
 
+fma_fn!(#[inline(never)] fn trigamma_neg(x: f64) -> f64 = trigamma_neg_k);
+
 /// `ψ′(x)` for a finite negative non-integer `x`: the reflection `ψ′(x) = π²/sin²(πx) − ψ′(1 − x)`,
 /// whose terms do not cancel (`ψ′(1 − x) ≤ ψ′(1) = π²/6` against `π²/sin² ≥ π²`, so the result is
 /// relative to itself, which bounds it relative to `1/r² + 1/p²` as well): `(π/sin πx)²` in
@@ -648,8 +683,8 @@ fn trigamma_pos(x: f64) -> f64 {
 /// through `ψ″(y) ≈ −1/y² − 1/y³` for the rounding of `1 − x`. Error: the final rounding, at most
 /// 0.075 ulp from `ψ′(1 − x)` (0.6 ulp of a term at most a sixth of the result), 0.04 from the sine
 /// (`2⁻⁵⁹` relative) and 0.03 from the correction: below 0.65 ulps of the result.
-#[inline(never)]
-fn trigamma_neg(x: f64) -> f64 {
+#[inline(always)]
+fn trigamma_neg_k(x: f64) -> f64 {
     let q = PI_DD.div(sin_pi_dd(x));
     let q2 = q.mul(q);
     if !q2.hi.is_finite() {
@@ -662,15 +697,34 @@ fn trigamma_neg(x: f64) -> f64 {
     q2.add_f64(-t).value()
 }
 
+fma_fn!(#[inline(never)] fn trigamma_pos_apart(y: f64) -> f64 = trigamma_pos_apart_k);
+
 /// `trigamma_pos` for the reflection, out of line (so that `polygamma_f64` keeps the one copy of it
 /// that it inlines).
-#[inline(never)]
-fn trigamma_pos_apart(y: f64) -> f64 {
+#[inline(always)]
+fn trigamma_pos_apart_k(y: f64) -> f64 {
     trigamma_pos(y)
 }
 
+/// `z` in the scale `e^top` (`z.v` itself where `safe`: the values are not scaled then).
+#[inline(always)]
+fn relative(z: Scaled, top: Dd, safe: bool) -> Dd {
+    if safe {
+        return z.v;
+    }
+    let e = z.l.sub(top);
+    if e.hi < -700.0 {
+        Dd::new(0.0)
+    } else {
+        z.v.mul(exp_dd(e))
+    }
+}
+
+fma_entry!(gamma::psi, pub(crate) fn polygamma_f64(n: u32, x: f64) -> f64 = polygamma_f64_k);
+
 /// `ψ⁽ⁿ⁾(x)` of an `f64` for `n ≥ 1`.
-pub(super) fn polygamma_f64(n: u32, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn polygamma_f64_k(n: u32, x: f64) -> f64 {
     if n == 0 {
         return digamma_f64(x);
     }
@@ -723,18 +777,10 @@ pub(super) fn polygamma_f64(n: u32, x: f64) -> f64 {
     let neg = if s.is_multiple_of(2) { 1.0 } else { -1.0 };
     // The three in one scale (the largest).
     let top = if zr.l.hi >= zp.l.hi { zr.l } else { zp.l };
-    let rel = |z: Scaled| -> Dd {
-        if safe {
-            return z.v;
-        }
-        let e = z.l.sub(top);
-        if e.hi < -700.0 {
-            Dd::new(0.0)
-        } else {
-            z.v.mul(exp_dd(e))
-        }
-    };
-    let v = rel(zr).sub(rel(zf)).mul_f64(neg).add(rel(zp));
+    let v = relative(zr, top, safe)
+        .sub(relative(zf, top, safe))
+        .mul_f64(neg)
+        .add(relative(zp, top, safe));
     let z = Scaled {
         v,
         l: if safe { Dd::new(0.0) } else { top },
@@ -743,7 +789,7 @@ pub(super) fn polygamma_f64(n: u32, x: f64) -> f64 {
 }
 
 /// `sign·n!·z`, rounded.
-#[inline]
+#[inline(always)]
 fn with_factorial(sign: f64, n: u32, z: Scaled, safe: bool) -> f64 {
     if safe {
         return sign * z.v.mul_f64(factorial_small(n)).value();

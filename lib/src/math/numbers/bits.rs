@@ -52,7 +52,8 @@
 // The kernels of the loops over the bytes, under the name `kernels`: NEON on the 64-bit
 // little-endian aarch64 targets whose operating system allows unaligned accesses (those of the
 // addition's assembly), where NEON is enabled, as it is by default; the portable ones elsewhere and
-// under Miri, which runs no SIMD of this kind.
+// under Miri, which runs no SIMD of this kind; on 64-bit x86_64, the kernels of AVX2 where the CPU
+// has it, found at run time, over the portable ones.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -72,25 +73,34 @@
 ))]
 #[path = "bits/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    target_feature = "neon",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "bits/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
 )))]
 #[path = "bits/portable.rs"]
 mod kernels;
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "bits/portable.rs"]
+mod portable;
 
 use super::add::{
     SMALL, long, medium, read, read_limbs, read_small, significant_len, small, top_of, write,

@@ -265,9 +265,11 @@ fn asymptotic(x: f64, one: bool) -> (f64, f64) {
     (times(mh, ml, c_), times(mh, ml, s_))
 }
 
+fma_fn!(#[inline] pub(crate) fn j0(x: f64) -> f64 = j0_k);
+
 /// `J₀(x)`.
-#[inline]
-pub(crate) fn j0(x: f64) -> f64 {
+#[inline(always)]
+fn j0_k(x: f64) -> f64 {
     let ax = x.abs();
     if ax < J0_B[0] {
         let (sh, sl) = two_prod(ax, ax);
@@ -285,9 +287,11 @@ pub(crate) fn j0(x: f64) -> f64 {
     asymptotic1(ax, false, false)
 }
 
+fma_fn!(#[inline] pub(crate) fn j1(x: f64) -> f64 = j1_k);
+
 /// `J₁(x)`.
-#[inline]
-pub(crate) fn j1(x: f64) -> f64 {
+#[inline(always)]
+fn j1_k(x: f64) -> f64 {
     let ax = x.abs();
     let v = if ax < J1_B[0] {
         let (sh, sl) = two_prod(ax, ax);
@@ -305,9 +309,11 @@ pub(crate) fn j1(x: f64) -> f64 {
     if x < 0.0 { -v } else { v }
 }
 
+fma_fn!(#[inline] pub(crate) fn y0(x: f64) -> f64 = y0_k);
+
 /// `Y₀(x)` (NaN for `x < 0`, `−∞` at 0).
-#[inline]
-pub(crate) fn y0(x: f64) -> f64 {
+#[inline(always)]
+fn y0_k(x: f64) -> f64 {
     if x < Y0_B[0] {
         if x <= 0.0 {
             return if x == 0.0 {
@@ -339,9 +345,11 @@ pub(crate) fn y0(x: f64) -> f64 {
     asymptotic1(x, false, true)
 }
 
+fma_fn!(#[inline] pub(crate) fn y1(x: f64) -> f64 = y1_k);
+
 /// `Y₁(x)` (NaN for `x < 0`, `−∞` at 0).
-#[inline]
-pub(crate) fn y1(x: f64) -> f64 {
+#[inline(always)]
+fn y1_k(x: f64) -> f64 {
     if x < Y1_B[0] {
         if x <= 0.0 {
             return if x == 0.0 {
@@ -378,13 +386,49 @@ pub(crate) fn y1(x: f64) -> f64 {
 }
 
 /// `(J_n(x), Y_n(x))` for `n` 0 or 1 and `x ≥ 24`, together (one reduction).
+#[inline(always)]
 pub(crate) fn jy01_large(x: f64, one: bool) -> (f64, f64) {
     asymptotic(x, one)
 }
 
+/// `(J_n(x), Y_n(x))` of [`jy01_large_both`] for one order, from `t + tl = 1/x`, `s = t²`, the
+/// reduction `x = n·π/2 + red` and `inv + il = 1/√x`.
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn large_order(
+    one: bool,
+    t: f64,
+    tl: f64,
+    s: f64,
+    n: i64,
+    red: Dd,
+    inv: f64,
+    il: f64,
+) -> (f64, f64) {
+    let (m, a, a0, phase) = if one {
+        (&M1, &A1, 0.375, PI3O4)
+    } else {
+        (&M0, &A0, -0.125, PIO4)
+    };
+    let mm = s * estrin(s, m);
+    let (ah, al) = two_prod(a0, t);
+    let al = al + mla(a0, tl, t * s * estrin(s, a));
+    let phi = Dd { hi: ah, lo: al }.sub(phase);
+    let u = red.add(phi);
+    let k = (u.hi * core::f64::consts::FRAC_2_PI).round_ties_even();
+    let u = u.sub(super::kernels::PIO2.mul_f64(k));
+    let (mh, ml) = two_prod(SQRT_2_OVER_PI.hi, inv);
+    let ml = ml + (SQRT_2_OVER_PI.hi * il + SQRT_2_OVER_PI.lo * inv + mh * mm);
+    let (s_, c_) = super::kernels::sin_cos_quadrant_dd(n.wrapping_add(k as i64), u);
+    (times(mh, ml, c_), times(mh, ml, s_))
+}
+
+fma_fn!(pub(crate) fn jy01_large_both(x: f64) -> (f64, f64, f64, f64) = jy01_large_both_k);
+
 /// `(J₀(x), J₁(x), Y₀(x), Y₁(x))` for `x ≥ 24`: the values of `jy01_large` for both orders (the
 /// same operations), with `1/x`, `1/√x` and the reduction of `x` modulo `π/2` computed once.
-pub(crate) fn jy01_large_both(x: f64) -> (f64, f64, f64, f64) {
+#[inline(always)]
+fn jy01_large_both_k(x: f64) -> (f64, f64, f64, f64) {
     let t = 1.0 / x;
     let (p, e) = two_prod(x, t);
     let tl = ((1.0 - p) - e) * t;
@@ -396,25 +440,7 @@ pub(crate) fn jy01_large_both(x: f64) -> (f64, f64, f64, f64) {
     let inv = 1.0 / r;
     let (p, e) = two_prod(r, inv);
     let il = inv * (((1.0 - p) - e) - rl * inv);
-    let order = |one: bool| -> (f64, f64) {
-        let (m, a, a0, phase) = if one {
-            (&M1, &A1, 0.375, PI3O4)
-        } else {
-            (&M0, &A0, -0.125, PIO4)
-        };
-        let mm = s * estrin(s, m);
-        let (ah, al) = two_prod(a0, t);
-        let al = al + mla(a0, tl, t * s * estrin(s, a));
-        let phi = Dd { hi: ah, lo: al }.sub(phase);
-        let u = red.add(phi);
-        let k = (u.hi * core::f64::consts::FRAC_2_PI).round_ties_even();
-        let u = u.sub(super::kernels::PIO2.mul_f64(k));
-        let (mh, ml) = two_prod(SQRT_2_OVER_PI.hi, inv);
-        let ml = ml + (SQRT_2_OVER_PI.hi * il + SQRT_2_OVER_PI.lo * inv + mh * mm);
-        let (s_, c_) = super::kernels::sin_cos_quadrant_dd(n.wrapping_add(k as i64), u);
-        (times(mh, ml, c_), times(mh, ml, s_))
-    };
-    let (j0, y0) = order(false);
-    let (j1, y1) = order(true);
+    let (j0, y0) = large_order(false, t, tl, s, n, red, inv, il);
+    let (j1, y1) = large_order(true, t, tl, s, n, red, inv, il);
     (j0, j1, y0, y1)
 }

@@ -323,8 +323,11 @@ const EI_X0_LO2: f64 = 6.472_568_844_595_414_5e-34;
 const LN_EI_X0_HI: f64 = -0.987_498_346_645_341_9;
 const LN_EI_X0_LO: f64 = 1.050_470_761_430_787_5e-17;
 
+fma_entry!(expint, pub(crate) fn e1_f64(x: f64) -> f64 = e1_f64_k);
+
 /// `E₁(x)` of an `f64`.
-pub(crate) fn e1_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn e1_f64_k(x: f64) -> f64 {
     if x.is_nan() || x <= 0.0 {
         return if x == 0.0 { f64::INFINITY } else { f64::NAN };
     }
@@ -346,12 +349,14 @@ pub(crate) fn e1_f64(x: f64) -> f64 {
     exp_mul(-x, g, gl)
 }
 
+fma_fn!(#[inline] fn e1_small(x: f64) -> f64 = e1_small_k);
+
 /// `E₁(x) = F(x) − ln x` on `(0, 1]`, `F = −γ + x − x²/4 + c₃x³ + x⁴ T(x)` (the fit keeps the
 /// first two coefficients exact): `ln x` a double-double, `x − x²/4 + c₃x³` exact to `2⁻¹⁰⁵`,
 /// `x⁴ T(x)` (below 0.01) in double, and the sum rounded once (near 1 the result, about 0.22, is
 /// the difference of numbers four times as large, whose roundings in double cost up to 9 ulps).
-#[inline]
-fn e1_small(x: f64) -> f64 {
+#[inline(always)]
+fn e1_small_k(x: f64) -> f64 {
     let c = &E1_SMALL;
     debug_assert!(c[1] == 1.0 && c[2] == -0.25);
     let (x2, x2e) = two_prod(x, x);
@@ -377,8 +382,11 @@ fn div(h: f64, hl: f64, x: f64) -> (f64, f64) {
     (q, r / x)
 }
 
+fma_entry!(expint, pub(crate) fn ei_f64(x: f64) -> f64 = ei_f64_k);
+
 /// `Ei(x)` of an `f64`.
-pub(crate) fn ei_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ei_f64_k(x: f64) -> f64 {
     if x.is_nan() || x <= 0.0 {
         return if x == 0.0 {
             f64::NEG_INFINITY
@@ -434,12 +442,15 @@ pub(crate) fn ei_f64(x: f64) -> f64 {
     ei_large(x)
 }
 
+fma_entry!(expint, pub(crate) fn ei_f32(x: f64) -> f64 = ei_f32_k);
+
 /// `Ei(x)` for the `f32` form: on `0 < x ≤ 6` the form of `ei_f64` in plain `f64` (no
 /// double-double steps: `ln(x/x₀) + (x − x₀) R(x)`, whose terms have one sign, `x − x₀` from the
 /// double-double `x₀` and `ln(x/x₀)` by `ln_1p` near `x₀`), good to about `2⁻⁵⁰` relative, so
 /// that the `f32` rounding is that of the true value but within `2⁻²⁶` ulp of a halfway point;
 /// elsewhere `ei_f64`.
-pub(crate) fn ei_f32(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn ei_f32_k(x: f64) -> f64 {
     if !(x > 0.0 && x <= 6.0) {
         return ei_f64(x);
     }
@@ -462,9 +473,11 @@ pub(crate) fn ei_f32(x: f64) -> f64 {
     mla(d, r, l)
 }
 
+fma_fn!(#[inline] fn ei_large(x: f64) -> f64 = ei_large_k);
+
 /// `Ei(x)` for `x > 6`: `eˣ (1 + K)/x`, `K` from the left end of its piece (`x − a` exact).
-#[inline]
-fn ei_large(x: f64) -> f64 {
+#[inline(always)]
+fn ei_large_k(x: f64) -> f64 {
     let rat = |u: f64, p: &[f64], q: &[f64]| horner(u, p) / horner(u, q);
     let k = if x <= 10.0 {
         rat((x - 6.0) * 0.5, &EI_K1_P, &EI_K1_Q)
@@ -486,10 +499,13 @@ fn ei_large(x: f64) -> f64 {
     exp_mul(x, g, gl)
 }
 
+fma_fn!(fn e1_dd(x: f64) -> (f64, f64) = e1_dd_k);
+
 /// `E₁(x)` as a double-double for `0 < x ≤ 2.5`: `F(x) − ln x` with `F` by Horner's rule in
 /// double-double arithmetic and `ln x` a double-double, or `e⁻ˣ (H₀ + K)/x` with `e⁻ˣ` and the
 /// quotient as double-doubles.
-fn e1_dd(x: f64) -> (f64, f64) {
+#[inline(always)]
+fn e1_dd_k(x: f64) -> (f64, f64) {
     if x <= 1.0 {
         let c = &E1_SMALL;
         let (mut h, mut l) = (c[c.len() - 1], 0.0);
@@ -514,8 +530,11 @@ fn e1_dd(x: f64) -> (f64, f64) {
     two_sum(m, me + e * gl + el * g)
 }
 
+fma_fn!(fn en_f64(n: u32, x: f64) -> f64 = en_f64_k);
+
 /// `Eₙ(x)` of an `f64`, `n ≥ 2`, `x > 0`.
-fn en_f64(n: u32, x: f64) -> f64 {
+#[inline(always)]
+fn en_f64_k(n: u32, x: f64) -> f64 {
     if n < 50 && x <= 2.0 {
         // Up from E₁ in double-double arithmetic: Eₖ₊₁ = (e⁻ˣ − x Eₖ)/k, whose error shrinks by
         // x/k at each step but whose difference cancels by up to 2.5 at the first ones.
@@ -616,29 +635,35 @@ pub fn expint_ei<T: Real>(x: T) -> T {
 /// assert_eq!(expint_en(0, 1e-310f64), f64::INFINITY);
 /// ```
 pub fn expint_en<T: Real>(n: u32, x: T) -> T {
-    via(x, |x| {
-        if x.is_nan() || x < 0.0 {
-            return f64::NAN;
-        }
-        match n {
-            0 => {
-                if x == 0.0 {
-                    f64::INFINITY
-                } else if x > 746.0 {
-                    0.0
-                } else if 1.0 / x == f64::INFINITY {
-                    // e⁻ˣ/x past the range (x < 2⁻¹⁰²⁴, where e⁻ˣ rounds to 1)
-                    f64::INFINITY
-                } else {
-                    // e⁻ˣ · (1/x as a double-double), rounded once
-                    let (g, gl) = div(1.0, 0.0, x);
-                    exp_mul(-x, g, gl)
-                }
+    via(x, |x| en_any_f64(n, x))
+}
+
+fma_entry!(expint, #[inline] pub(crate) fn en_any_f64(n: u32, x: f64) -> f64 = en_any_f64_k);
+
+/// `Eₙ(x)` of an `f64`, any `n`.
+#[inline(always)]
+pub(crate) fn en_any_f64_k(n: u32, x: f64) -> f64 {
+    if x.is_nan() || x < 0.0 {
+        return f64::NAN;
+    }
+    match n {
+        0 => {
+            if x == 0.0 {
+                f64::INFINITY
+            } else if x > 746.0 {
+                0.0
+            } else if 1.0 / x == f64::INFINITY {
+                // e⁻ˣ/x past the range (x < 2⁻¹⁰²⁴, where e⁻ˣ rounds to 1)
+                f64::INFINITY
+            } else {
+                // e⁻ˣ · (1/x as a double-double), rounded once
+                let (g, gl) = div(1.0, 0.0, x);
+                exp_mul(-x, g, gl)
             }
-            1 => e1_f64(x),
-            _ if x == 0.0 => 1.0 / (n - 1) as f64,
-            _ if x == f64::INFINITY => 0.0,
-            _ => en_f64(n, x),
         }
-    })
+        1 => e1_f64(x),
+        _ if x == 0.0 => 1.0 / (n - 1) as f64,
+        _ if x == f64::INFINITY => 0.0,
+        _ => en_f64(n, x),
+    }
 }
