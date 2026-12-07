@@ -224,7 +224,8 @@ pub(crate) fn with_work<R>(f: impl FnOnce(&mut Work) -> R) -> R {
     let r = f(&mut w);
     for v in [&mut w.a, &mut w.b, &mut w.c, &mut w.scratch] {
         if v.capacity() > KEEP {
-            *v = Vec::new();
+            // Not `clear`: the memory is to be given back.
+            drop(core::mem::take(v));
         }
     }
     WORK.set(Some(w));

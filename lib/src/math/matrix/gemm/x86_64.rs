@@ -215,6 +215,7 @@ kernel!(
 ///
 /// As for [`Real::kernel`].
 #[inline(never)]
+#[allow(clippy::too_many_arguments)]
 unsafe fn portable_f64(
     nr: usize,
     kc: usize,
@@ -241,6 +242,7 @@ unsafe fn portable_f64(
 ///
 /// As for [`Real::kernel`].
 #[inline(never)]
+#[allow(clippy::too_many_arguments)]
 unsafe fn portable_f32(
     nr: usize,
     kc: usize,

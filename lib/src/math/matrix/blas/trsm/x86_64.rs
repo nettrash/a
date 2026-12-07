@@ -139,7 +139,8 @@ macro_rules! left {
         /// first `4 · V` columns of the triangle; the `m` rows of the `C` columns of `b` must
         /// be valid for reads and writes, and of `x` for writes when it is not null.
         #[target_feature(enable = "avx2,fma")]
-        #[allow(clippy::too_many_arguments)]
+        // The first group has no group before it: its `0..0` is meant to be empty.
+        #[allow(clippy::too_many_arguments, clippy::reversed_empty_ranges)]
         pub(super) unsafe fn $name<const V: usize, const C: usize>(
             l: &[$t],
             r: &[$t; LEAF],

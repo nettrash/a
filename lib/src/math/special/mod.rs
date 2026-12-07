@@ -129,7 +129,8 @@ mod zeta;
 /// copy, and there only where [`fma_detected`] said yes: that is what makes the calls of this copy's
 /// `fused` functions sound.
 #[cfg(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri)))]
-#[allow(dead_code, unused_imports, unused_macros)]
+// The files are loaded a second time on purpose: that is the copy.
+#[allow(dead_code, unused_imports, unused_macros, clippy::duplicate_mod)]
 #[path = "."]
 mod fused {
     use super::{Real, Scalar, ep, sealed, via, via_f32};
