@@ -12,8 +12,9 @@ publish = false
 # whole: the same names, all on.
 [features]
 default = [
-    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "numbers", "numerics",
-    "pairing", "poly", "quaternion", "rational", "sort", "sparse", "special", "uint", "full",
+    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "mpoly", "numbers",
+    "numerics", "pairing", "poly", "quaternion", "random", "rational", "sort", "sparse", "special",
+    "stats", "uint", "full",
 ]
 dual = []
 ec = []
@@ -24,15 +25,18 @@ full = []
 hash = []
 lattice = []
 matrix = []
+mpoly = []
 numbers = []
 numerics = []
 pairing = []
 poly = []
 quaternion = []
+random = []
 rational = []
 sort = []
 sparse = []
 special = []
+stats = []
 uint = []
 
 [profile.release]
