@@ -797,7 +797,7 @@ impl<const N: usize> Mont<N> {
 pub(crate) use super::gcd::euclid_steps;
 
 /// The inverse of `a` modulo the word `m >= 1`, below `m`, or `None` when they have a common
-/// factor, by Euclid's algorithm on words (the quotients of 1 to 3 by subtractions).
+/// factor, by Euclid's algorithm on words (every quotient by a division).
 #[inline]
 pub(crate) fn inverse_word(a: u64, m: u64) -> Option<u64> {
     super::modular::word::inverse(a, m)

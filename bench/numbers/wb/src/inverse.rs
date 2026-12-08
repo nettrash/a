@@ -1,13 +1,14 @@
 //! `numbers-wb inverse [SAMPLES]`: the inverse of a word modulo a word, the crate's against the
-//! same algorithm with every quotient by a division, on inputs it has not seen and on the same
-//! hundred inputs over and over.
+//! same algorithm with its small quotients by subtractions, on inputs it has not seen and on the
+//! same hundred inputs over and over.
 //!
-//! The crate's inverse takes the quotients of 1 to 3 (three in four of them) by subtractions
-//! behind branches that depend on the data. A processor that has seen the same inputs many times
-//! may have learnt those branches, and one that has not mispredicts most of them; a scoreboard
-//! that repeats its inputs measures the first, and a caller gets the second. How far the two are
-//! apart depends on the processor, so this is timed on each: a row is a hundred inverses by the
-//! crate (`ours_ns`) against a hundred by the dividing form (`ref_ns`).
+//! Three quotients in four of Euclid's algorithm are 1, 2 or 3, and subtractions behind branches
+//! find those without a division; the branches depend on the data. A processor that has seen the
+//! same inputs many times may have learnt them, and one that has not mispredicts most of them: a
+//! scoreboard that repeats its inputs measures the first, and a caller gets the second. The crate
+//! divides for every quotient, which is the slower of the two on repeated inputs and the faster
+//! on new ones, by amounts that depend on the processor, so this is timed on each: a row is a
+//! hundred inverses by the crate (`ours_ns`) against a hundred by the subtracting form (`ref_ns`).
 use crate::math::numbers::nat;
 use crate::probe::Rng;
 use std::hint::black_box;
@@ -21,28 +22,43 @@ fn crate_form(a: u64, m: u64) -> Option<u64> {
     nat::inverse_word(a, m)
 }
 
-/// Euclid's algorithm with the cofactor of `a`, two steps a turn, each quotient by a division.
+/// Euclid's algorithm with the cofactor of `a`, the quotients of 1, 2 and 3 by subtractions and
+/// the others by a division.
 #[inline(never)]
-fn dividing(a: u64, m: u64) -> Option<u64> {
+fn subtracting(a: u64, m: u64) -> Option<u64> {
     if m == 1 {
         return Some(0);
     }
     let (mut r0, mut r1) = (m, a % m);
     let (mut t0, mut t1) = (0u64, 1u64);
-    loop {
-        if r1 == 0 {
-            return if r0 == 1 { Some(m - t0) } else { None };
-        }
-        let q = r0 / r1;
-        r0 -= q * r1;
-        t0 = t0.wrapping_add(q.wrapping_mul(t1));
-        if r0 == 0 {
-            return if r1 == 1 { Some(t1) } else { None };
-        }
-        let q = r1 / r0;
-        r1 -= q * r0;
-        t1 = t1.wrapping_add(q.wrapping_mul(t0));
+    let mut odd = false;
+    while r1 != 0 {
+        let mut r = r0 - r1;
+        let q = if r < r1 {
+            1
+        } else {
+            r -= r1;
+            if r < r1 {
+                2
+            } else {
+                r -= r1;
+                if r < r1 {
+                    3
+                } else {
+                    let q = r0 / r1;
+                    r = r0 - q * r1;
+                    q
+                }
+            }
+        };
+        (r0, r1) = (r1, r);
+        (t0, t1) = (t1, t0.wrapping_add(q.wrapping_mul(t1)));
+        odd = !odd;
     }
+    if r0 != 1 {
+        return None;
+    }
+    Some(if odd { t0 } else { m - t0 })
 }
 
 /// The least time of a hundred inverses, in nanoseconds: over all of `xs` once (`fresh`), or
@@ -83,18 +99,18 @@ pub fn main(samples: usize) {
     for _ in 0..200_000 {
         let m = (rng.next() >> (rng.next() % 60)).max(1);
         let a = rng.next();
-        assert_eq!(crate_form(a, m), dividing(a, m), "inverse of {a} modulo {m}");
+        assert_eq!(crate_form(a, m), subtracting(a, m), "inverse of {a} modulo {m}");
     }
     for (label, m) in moduli {
         let xs: Vec<u64> = (0..N).map(|_| rng.next() % m).collect();
         for &a in &xs[..1000] {
-            assert_eq!(crate_form(a, m), dividing(a, m), "inverse of {a} modulo {m}");
+            assert_eq!(crate_form(a, m), subtracting(a, m), "inverse of {a} modulo {m}");
         }
         for (fresh, what) in [(true, "inputs not seen before"), (false, "the same 100 inputs repeated")] {
             let ours = time(crate_form, &xs, m, fresh, samples);
-            let theirs = time(dividing, &xs, m, fresh, samples);
+            let theirs = time(subtracting, &xs, m, fresh, samples);
             println!(
-                "numbers\tinverse\t100 inverses of a word, {what}\tm={label}\t{ours:.0}\tevery quotient by a division\t{theirs:.0}\t{:.3}\t",
+                "numbers\tinverse\t100 inverses of a word, {what}\tm={label}\t{ours:.0}\tquotients of 1 to 3 by subtractions\t{theirs:.0}\t{:.3}\t",
                 ours / theirs
             );
         }

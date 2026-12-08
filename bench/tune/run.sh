@@ -13,7 +13,7 @@
 # $BENCH_WORK/tune/tune-<pass>.tsv and the crossovers it kept in picks-<pass>.txt. A threshold is
 # changed in the crate's source, by hand, from the rows of the machines it is to suit.
 # With no threshold named it first leaves $BENCH_WORK/tune/inverse.tsv: the inverse of a word, the
-# crate's against one with every quotient by a division, on fresh inputs and on repeated ones.
+# crate's against one with its small quotients by subtractions, on fresh inputs and on repeated ones.
 # GMP is linked by the probe's other half (Ubuntu: libgmp-dev).
 set -euo pipefail
 BENCH_ROOT=$(cd "$(dirname "$0")/.." && pwd)

@@ -188,10 +188,11 @@ the x86_64 workflow runs it on twelve runners at once, for the CPU families that
 threshold is then changed in the source by hand, from the rows of the machines it is to suit.
 
 With no threshold named, the same script first leaves `inverse.tsv` beside them (`numbers-wb
-inverse`): a hundred inverses of a word modulo a word by the crate, whose small quotients are
-subtractions behind branches, against a hundred with every quotient by a division, on inputs not
-seen before and on the same hundred inputs repeated. A processor that has learnt the branches of
-repeated inputs hides what they cost on new ones, by an amount that differs between processors.
+inverse`): a hundred inverses of a word modulo a word by the crate, which divides for every
+quotient, against a hundred with the quotients of 1 to 3 by subtractions behind branches, on
+inputs not seen before and on the same hundred inputs repeated. A processor that has learnt the
+branches of repeated inputs hides what they cost on new ones: the subtracting form is the faster
+on repeated inputs and the slower on new ones, on every processor measured.
 
 ## Versions on the M4 Max
 
