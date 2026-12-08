@@ -1005,64 +1005,6 @@ def x86_redc_wide(n):
                   True, options="")
 
 
-def x86_mont_add(n):
-    """The sum, kept in the result while the registers take it less `m`, and the one of the two
-    below `m` by the borrow (and the carry of the sum, for a prime with its top bit set)."""
-    x = X86()
-    R = [x.reg(f"r{i}", inp=f"a[{i}]", out="_") for i in range(n)]
-    x.reg("bp", inp="b.as_ptr()", out="_")
-    x.reg("pp", inp="m.as_ptr()")
-    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
-    L = x.L
-    for j in range(n):
-        L.append(f"{'add' if j == 0 else 'adc'} {{{R[j]}}}, {xm('bp', j)}")
-    L.append("sbb {bp}, {bp}")
-    for j in range(n):
-        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
-    for j in range(n):
-        L.append(f"{'sub' if j == 0 else 'sbb'} {{{R[j]}}}, {xm('pp', j)}")
-    L.append("sbb {bp}, 0")
-    for j in range(n):
-        L.append(f"cmovc {{{R[j]}}}, {xm('op', j)}")
-    for j in range(n):
-        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
-    return x86_fn(f"mont_add_{n}", [f"`a + b` modulo `m`, for `a` and `b` below `m` (or a sum below `2 m`)."],
-                  f"a: &[u64; {n}], b: &[u64; {n}], m: &[u64; {n}]", f"[u64; {n}]", x,
-                  [f"let mut r = MaybeUninit::<[u64; {n}]>::uninit();"], ["r.assume_init()"],
-                  [f"the block reads the {n} limbs of `b` and of `m`, which their references hold for it,",
-                   f"and writes all the {n} limbs of `r`, which it reads back, and the registers it names."],
-                  False)
-
-
-def x86_mont_sub(n):
-    """The difference, kept in the result while the registers take it plus `m`, and the second
-    when the difference borrowed."""
-    x = X86()
-    R = [x.reg(f"r{i}", inp=f"a[{i}]", out="_") for i in range(n)]
-    x.reg("bp", inp="b.as_ptr()", out="_")
-    x.reg("pp", inp="m.as_ptr()")
-    x.reg("op", inp="r.as_mut_ptr().cast::<u64>()")
-    L = x.L
-    for j in range(n):
-        L.append(f"{'sub' if j == 0 else 'sbb'} {{{R[j]}}}, {xm('bp', j)}")
-    L.append("sbb {bp}, {bp}")
-    for j in range(n):
-        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
-    for j in range(n):
-        L.append(f"{'add' if j == 0 else 'adc'} {{{R[j]}}}, {xm('pp', j)}")
-    L.append("test {bp}, {bp}")
-    for j in range(n):
-        L.append(f"cmovz {{{R[j]}}}, {xm('op', j)}")
-    for j in range(n):
-        L.append(f"mov {xm('op', j)}, {{{R[j]}}}")
-    return x86_fn(f"mont_sub_{n}", [f"`a - b` modulo `m`, for `a` and `b` below `m`."],
-                  f"a: &[u64; {n}], b: &[u64; {n}], m: &[u64; {n}]", f"[u64; {n}]", x,
-                  [f"let mut r = MaybeUninit::<[u64; {n}]>::uninit();"], ["r.assume_init()"],
-                  [f"the block reads the {n} limbs of `b` and of `m`, which their references hold for it,",
-                   f"and writes all the {n} limbs of `r`, which it reads back, and the registers it names."],
-                  False)
-
-
 def x86_wide(n, kind):
     """The sums and differences of `2 n` limbs of a lazy reduction, a limb at a time through one
     register; the difference modulo `m 2^(64 n)` keeps its high half in registers for `m`."""
@@ -1161,9 +1103,9 @@ X86_HEAD = '''//! The x86-64 kernels of the curves' fields, in inline assembly. 
 //! - [`mul_wide_4`], [`redc_wide_4`], [`sub_wide_4`], [`sub_wide_mod_4`], [`add_wide_4`] and those
 //!   of six limbs: the double-width values of a lazy reduction, which sums and differences of
 //!   products before one reduction of the result (`Mont::mul_complex` and the pairing's `F_p²`).
-//! - [`mont_add_4`], [`mont_sub_4`] and their like up to nine limbs: the sum and the sum less the
-//!   prime, or the difference and the difference plus the prime, and the one of the two that is
-//!   below the prime by a `cmov`, where the compiled portable code branches on the data.
+//! - The sums and differences modulo a Montgomery prime have no kernel here: one that kept the sum
+//!   in the result and read it back measured two to three times the portable code's time, whose
+//!   limbs stay in registers from one operation to the next.
 //! - [`pseudo_add_4`], [`pseudo_sub_4`] and those of six and nine limbs: a carry out of a sum
 //!   modulo a prime `2^k - c` folded back as `f = 2^(64 n)` modulo the prime, without a branch.
 //!
@@ -1201,9 +1143,6 @@ def x86_main():
         out.append(x86_wide(n, "sub"))
         out.append(x86_wide(n, "mod"))
         out.append(x86_wide(n, "add"))
-    for n in range(4, 10):
-        out.append(x86_mont_add(n))
-        out.append(x86_mont_sub(n))
     for n in (4, 6, 9):
         out.append(x86_pseudo(n, False))
         out.append(x86_pseudo(n, True))

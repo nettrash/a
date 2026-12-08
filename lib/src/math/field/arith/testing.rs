@@ -127,32 +127,6 @@ pub fn wide(a: &[u64], b: &[u64], sub: bool, m: Option<&[u64]>) -> Option<Vec<u6
     }
 }
 
-/// `a + b mod m` (`sub` clear) or `a - b mod m` (`sub` set) by the kernel of `n` limbs.
-pub fn mont_sum(a: &[u64], b: &[u64], m: &[u64], sub: bool) -> Option<Vec<u64>> {
-    #[cfg(all(target_arch = "x86_64", not(miri)))]
-    {
-        macro_rules! k {
-            ($($n:literal, $add:ident, $sub:ident);+) => {
-                match m.len() {
-                    $($n => Some(if sub {
-                        x86_64::$sub(&array(a), &array(b), &array(m)).to_vec()
-                    } else {
-                        x86_64::$add(&array(a), &array(b), &array(m)).to_vec()
-                    }),)+
-                    _ => None,
-                }
-            };
-        }
-        k!(4, mont_add_4, mont_sub_4; 5, mont_add_5, mont_sub_5; 6, mont_add_6, mont_sub_6;
-           7, mont_add_7, mont_sub_7; 8, mont_add_8, mont_sub_8; 9, mont_add_9, mont_sub_9)
-    }
-    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
-    {
-        let _ = (a, b, m, sub);
-        None
-    }
-}
-
 /// The sum or the difference modulo `m` by the portable code.
 pub fn mont_sum_portable(a: &[u64], b: &[u64], m: &[u64], sub: bool) -> Vec<u64> {
     macro_rules! k {

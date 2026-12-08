@@ -180,10 +180,6 @@ impl<const N: usize> Mont<N> {
             6 => return *same(&mont_add_6(same(a), same(b), same(&k.m))),
             _ => {}
         }
-        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-        if let Some(r) = x86_add(a, b, &k.m) {
-            return r;
-        }
         portable_add(a, b, &k.m)
     }
 
@@ -195,10 +191,6 @@ impl<const N: usize> Mont<N> {
             4 => return *same(&mont_sub_4(same(a), same(b), same(&k.m))),
             6 => return *same(&mont_sub_6(same(a), same(b), same(&k.m))),
             _ => {}
-        }
-        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-        if let Some(r) = x86_sub(a, b, &k.m) {
-            return r;
         }
         portable_sub(a, b, &k.m)
     }
@@ -591,36 +583,6 @@ fn x86_product<const N: usize>(
     }
 }
 
-/// `a + b mod m` by the x86-64 kernel of `N` limbs, when there is one.
-#[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-#[inline(always)]
-fn x86_add<const N: usize>(a: &[u64; N], b: &[u64; N], m: &[u64; N]) -> Option<[u64; N]> {
-    Some(match N {
-        4 => *same(&x86_64::mont_add_4(same(a), same(b), same(m))),
-        5 => *same(&x86_64::mont_add_5(same(a), same(b), same(m))),
-        6 => *same(&x86_64::mont_add_6(same(a), same(b), same(m))),
-        7 => *same(&x86_64::mont_add_7(same(a), same(b), same(m))),
-        8 => *same(&x86_64::mont_add_8(same(a), same(b), same(m))),
-        9 => *same(&x86_64::mont_add_9(same(a), same(b), same(m))),
-        _ => return None,
-    })
-}
-
-/// `a - b mod m` by the x86-64 kernel of `N` limbs, when there is one.
-#[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-#[inline(always)]
-fn x86_sub<const N: usize>(a: &[u64; N], b: &[u64; N], m: &[u64; N]) -> Option<[u64; N]> {
-    Some(match N {
-        4 => *same(&x86_64::mont_sub_4(same(a), same(b), same(m))),
-        5 => *same(&x86_64::mont_sub_5(same(a), same(b), same(m))),
-        6 => *same(&x86_64::mont_sub_6(same(a), same(b), same(m))),
-        7 => *same(&x86_64::mont_sub_7(same(a), same(b), same(m))),
-        8 => *same(&x86_64::mont_sub_8(same(a), same(b), same(m))),
-        9 => *same(&x86_64::mont_sub_9(same(a), same(b), same(m))),
-        _ => return None,
-    })
-}
-
 /// `a + b` and the carry out.
 #[inline(always)]
 fn add_n<const N: usize>(a: &[u64; N], b: &[u64; N]) -> ([u64; N], bool) {
@@ -697,10 +659,6 @@ impl<const N: usize> Field for Mont<N> {
             6 => return *same(&mont_add_6(same(a), same(b), same(&self.m))),
             _ => {}
         }
-        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-        if let Some(r) = x86_add(a, b, &self.m) {
-            return r;
-        }
         portable_add(a, b, &self.m)
     }
 
@@ -711,10 +669,6 @@ impl<const N: usize> Field for Mont<N> {
             4 => return *same(&mont_sub_4(same(a), same(b), same(&self.m))),
             6 => return *same(&mont_sub_6(same(a), same(b), same(&self.m))),
             _ => {}
-        }
-        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-        if let Some(r) = x86_sub(a, b, &self.m) {
-            return r;
         }
         portable_sub(a, b, &self.m)
     }

@@ -146,11 +146,7 @@ fn operands(rng: &mut Rng, bound: &[u64], count: usize) -> Vec<Vec<u64>> {
 #[test]
 fn baseline_builds_run_no_product_kernel() {
     // Shown with `--nocapture`: which of the comparisons below have a kernel to compare.
-    println!(
-        "field kernels: BMI2 and ADX products {}, x86-64 sums {}",
-        k::adx(),
-        k::mont_sum(&BN254, &BN254, &BN254, false).is_some()
-    );
+    println!("field kernels: BMI2 and ADX products {}", k::adx());
     if cfg!(a_baseline) {
         assert!(!k::adx());
         assert!(k::mont_mul(&BN254, &BN254, &BN254, minv(BN254[0]), true).is_none());
@@ -322,7 +318,7 @@ fn double_width_sums_and_differences() {
 }
 
 #[test]
-fn modular_sums_and_differences_match_the_portable_code() {
+fn modular_sums_and_differences_of_the_portable_code_are_exact() {
     let mut rng = Rng(0x5eed_0005);
     for n in 4..=9 {
         for spare in [0, 1, 2] {
@@ -340,12 +336,6 @@ fn modular_sums_and_differences_match_the_portable_code() {
                                 want,
                                 "portable, sub {sub}, m {m:x?}, a {a:x?}, b {b:x?}"
                             );
-                            if let Some(got) = k::mont_sum(a, b, &m, sub) {
-                                assert_eq!(
-                                    got, want,
-                                    "kernel, sub {sub}, m {m:x?}, a {a:x?}, b {b:x?}"
-                                );
-                            }
                         }
                     }
                 }

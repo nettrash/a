@@ -307,21 +307,6 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
                 );
             }
         }
-        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-        {
-            if N == 6 {
-                return Fp(
-                    *view(&kx::mont_add_6(view(&self.0), view(&o.0), view(&E::P))),
-                    PhantomData,
-                );
-            }
-            if N == 4 {
-                return Fp(
-                    *view(&kx::mont_add_4(view(&self.0), view(&o.0), view(&E::P))),
-                    PhantomData,
-                );
-            }
-        }
         // Below 2p < 2^(64 N): no carry out.
         let mut s = [0u64; N];
         let mut carry = false;
@@ -351,21 +336,6 @@ impl<E: Engine<N>, const N: usize> Fp<E, N> {
             if N == 4 {
                 return Fp(
                     *view(&k::sub4(view(&self.0), view(&o.0), view(&E::P))),
-                    PhantomData,
-                );
-            }
-        }
-        #[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
-        {
-            if N == 6 {
-                return Fp(
-                    *view(&kx::mont_sub_6(view(&self.0), view(&o.0), view(&E::P))),
-                    PhantomData,
-                );
-            }
-            if N == 4 {
-                return Fp(
-                    *view(&kx::mont_sub_4(view(&self.0), view(&o.0), view(&E::P))),
                     PhantomData,
                 );
             }

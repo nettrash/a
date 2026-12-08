@@ -1,6 +1,6 @@
 [package]
 name = "nettrash-a"
-version = "0.3.8"
+version = "0.3.9"
 edition = "2024"
 description = "Pure-Rust algorithms, no dependencies: 23 sorts; big integers: fast products and division, roots, GCDs, primes, factorisation, modular arithmetic; fixed-width integers with Montgomery pow_mod; rationals; correctly rounded real and complex floats of any precision; quaternions; dual numbers (automatic differentiation); polynomials with fast products, GCDs, certified roots, factorisation; multivariate polynomials: GCDs, resultants, Gröbner bases (F4), solving systems; FFTs of any length; prime, extension, binary, AES and GCM finite fields; elliptic curves (secp256k1, P-256, P-384, P-521, Curve25519, Ed25519, SEC 2's binary curves); BN254 and BLS12-381 pairings; hashing to curves (RFC 9380); SHA-2; matrices: LAPACK's decompositions, exact determinants and solutions, Hermite and Smith forms, GF(p) and GF(2); lattices: LLL, L², BKZ, shortest and closest vectors, PSLQ; sparse matrices: direct and Krylov solvers, eigenvalues; numerics: roots, quadrature, ODEs, optimisation, linear programming, interpolation; special functions with stated ulp bounds. Not constant-time."
 license = "MIT"
