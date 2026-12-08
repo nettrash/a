@@ -187,6 +187,12 @@ crossovers it kept in `picks-<pass>.txt`, in `$BENCH_WORK/tune`. On GitHub, the 
 the x86_64 workflow runs it on twelve runners at once, for the CPU families that draws. A
 threshold is then changed in the source by hand, from the rows of the machines it is to suit.
 
+With no threshold named, the same script first leaves `inverse.tsv` beside them (`numbers-wb
+inverse`): a hundred inverses of a word modulo a word by the crate, whose small quotients are
+subtractions behind branches, against a hundred with every quotient by a division, on inputs not
+seen before and on the same hundred inputs repeated. A processor that has learnt the branches of
+repeated inputs hides what they cost on new ones, by an amount that differs between processors.
+
 ## Versions on the M4 Max
 
 The published figures were measured with: macOS 27.2, Apple clang 21.0, Rust 1.100.0; Homebrew's
