@@ -21,15 +21,18 @@
 
 use super::super::mul::limbs::{add_1, add_n, cmp_n, mul, mul_itch, sub_1, sub_n};
 use super::super::scratch::{Scratch, need};
+use super::super::tune::tunable;
 use super::kernels::submul_1;
 use super::newton::{mu, mu_div_q, mu_div_qr};
 use core::cmp::Ordering;
 
-/// From this many limbs in the divisor, a division takes the divide-and-conquer method: measured on
-/// an Apple M4 Max, a division of 80 limbs by 40 took 3222 cycles so against 3323 by the
-/// schoolbook method, and one of 200 limbs by 40, 12,023 against 12,441; the methods were as fast
-/// from 30 to 36 limbs.
-pub(in super::super) const DC_DIV: usize = 40;
+tunable!(
+    /// From this many limbs in the divisor, a division takes the divide-and-conquer method:
+    /// measured on an Apple M4 Max, a division of 80 limbs by 40 took 3222 cycles so against 3323
+    /// by the schoolbook method, and one of 200 limbs by 40, 12,023 against 12,441; the methods
+    /// were as fast from 30 to 36 limbs.
+    pub(in super::super) DC_DIV = 40
+);
 
 /// From this many limbs in the divisor, the low limbs of a quotient alone come from the top ones
 /// ([`div_q_split`]) instead of a shrinking divisor ([`shrinking`]): measured on an Apple M4 Max

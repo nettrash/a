@@ -24,19 +24,26 @@
 //! vector holds two lanes and a product by a constant takes six operations), and 0.0324 for
 //! three 62-bit primes by scalar Shoup products (2.0 cycles a butterfly).
 
+use super::super::super::tune::tunable;
 use super::{Crt, Lanes, Prime};
 use core::arch::aarch64::*;
 use core::arch::asm;
 
-/// From this many limbs in the shorter operand, a product is computed by the transforms.
-pub(in super::super) const FFT_MUL: usize = 360;
+tunable!(
+    /// From this many limbs in the shorter operand, a product is computed by the transforms.
+    pub(in super::super) FFT_MUL = 360
+);
 
-/// From this many limbs in the shorter operand, a product whose longer operand has at least
-/// twice as many is computed by the transforms.
-pub(in super::super) const FFT_MUL_UNBALANCED: usize = 180;
+tunable!(
+    /// From this many limbs in the shorter operand, a product whose longer operand has at least
+    /// twice as many is computed by the transforms.
+    pub(in super::super) FFT_MUL_UNBALANCED = 180
+);
 
-/// From this many limbs, a square is computed by the transforms.
-pub(in super::super) const FFT_SQR: usize = 380;
+tunable!(
+    /// From this many limbs, a square is computed by the transforms.
+    pub(in super::super) FFT_SQR = 380
+);
 
 /// The lanes of the transforms on this target.
 pub(super) type V = Neon;

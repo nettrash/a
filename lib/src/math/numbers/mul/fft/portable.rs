@@ -7,18 +7,25 @@
 //! took 1.5 to 1.8 times as long as GMP 6.3's from 1024 limbs, and about four times as long as by
 //! the NEON lanes.
 
+use super::super::super::tune::tunable;
 use super::{Crt, Lanes, Prime};
 
-/// From this many limbs in the shorter operand, a product is computed by the transforms; under
-/// Miri, from 250, past the products that test Toom's methods.
-pub(in super::super) const FFT_MUL: usize = if cfg!(miri) { 250 } else { 16_384 };
+tunable!(
+    /// From this many limbs in the shorter operand, a product is computed by the transforms; under
+    /// Miri, from 250, past the products that test Toom's methods.
+    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 16_384 }
+);
 
-/// From this many limbs in the shorter operand, a product whose longer operand has at least
-/// twice as many is computed by the transforms.
-pub(in super::super) const FFT_MUL_UNBALANCED: usize = FFT_MUL / 2;
+tunable!(
+    /// From this many limbs in the shorter operand, a product whose longer operand has at least
+    /// twice as many is computed by the transforms.
+    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 8192 }
+);
 
-/// From this many limbs, a square is computed by the transforms.
-pub(in super::super) const FFT_SQR: usize = FFT_MUL;
+tunable!(
+    /// From this many limbs, a square is computed by the transforms.
+    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 16_384 }
+);
 
 /// The lanes of the transforms on this target.
 pub(super) type V = Port;

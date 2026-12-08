@@ -104,7 +104,12 @@ pub(crate) mod basecase {
 
     /// Below this many limbs in the shorter operand, a product is computed by the schoolbook
     /// method, as [`mul_unbalanced`] does.
+    #[cfg(not(a_tune))]
     pub(crate) const SCHOOLBOOK: usize = super::limbs::KARATSUBA_MUL;
+    /// Below this many limbs in the shorter operand, a product is computed by the schoolbook
+    /// method: the threshold of Karatsuba's, as the tuning build has it.
+    #[cfg(a_tune)]
+    pub(crate) const SCHOOLBOOK: crate::math::numbers::tune::Tunable = super::limbs::KARATSUBA_MUL;
 
     /// Adds the `n` limbs at `x` times `y` to the `n` limbs at `r`, and returns the limb that
     /// carries out of them.

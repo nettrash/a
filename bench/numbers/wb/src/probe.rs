@@ -103,6 +103,8 @@ pub fn main() {
                 cf_time(samples);
             }
         }
+        #[cfg(a_tune)]
+        Some("tune") => crate::tune::main(samples),
         _ => eprintln!("numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd)"),
     }
 }

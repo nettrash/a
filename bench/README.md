@@ -173,6 +173,20 @@ area), `CARGO_BUILD_JOBS` (default every core), `BENCH_SLOT` (the timing wrapper
 
 Every `run.sh` also takes `-o FILE` (the scoreboard's path).
 
+## Thresholds
+
+`bench/tune/run.sh [THRESHOLD ...]` is not a scoreboard, and `run_all.sh` leaves it out. The
+thresholds between the methods of `Number`'s products and divisions (`KARATSUBA_MUL`, `TOOM3_MUL`,
+`TOOM4_MUL`, `FFT_MUL`, their squares', `MULHIGH_DC`, `SQRHIGH_DC`, `DC_DIV`, `MU_DIV`,
+`MU_QUOTIENT`) are constants of the crate. It builds the white-box probe of `numbers` with
+`--cfg a_tune`, a flag of this probe alone, under which the crate reads them as values that can be
+set, and times each method against the one below it size by size, from the shortest operands up:
+a row is the method above (`ours_ns`) against the method below (`ref_ns`) at one size. Each pass
+(`TUNE_PASSES`, default 2, of `TUNE_SAMPLES`, default 15) leaves `tune-<pass>.tsv` and the
+crossovers it kept in `picks-<pass>.txt`, in `$BENCH_WORK/tune`. On GitHub, the area `tune` of
+the x86_64 workflow runs it on twelve runners at once, for the CPU families that draws. A
+threshold is then changed in the source by hand, from the rows of the machines it is to suit.
+
 ## Versions on the M4 Max
 
 The published figures were measured with: macOS 27.2, Apple clang 21.0, Rust 1.100.0; Homebrew's

@@ -120,6 +120,7 @@ mod shift;
 mod sieve;
 mod sign;
 mod sub;
+pub(crate) mod tune;
 
 pub(crate) use cmp::{Magnitude, cmp_magnitudes};
 pub(crate) use div::{divide_2by1, reciprocal};

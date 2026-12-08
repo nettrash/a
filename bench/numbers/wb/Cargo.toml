@@ -46,4 +46,4 @@ debug = false
 
 # The crate's own cfg (lib/Cargo.toml declares it the same way).
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(a_baseline)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(a_baseline)', 'cfg(a_tune)'] }

@@ -40,22 +40,27 @@
 use super::super::mul::fft::{Cyclic, Transform, Twiddles, cyclic, mul_cyclic, transform};
 use super::super::mul::limbs::{add_1, add_n, cmp_n, mul, mul_itch, sub_1, sub_n};
 use super::super::scratch::Scratch;
+use super::super::tune::tunable;
 use super::limbs::{DC_DIV, dc_itch, div_qr_classic, invert_3by2};
 use core::cmp::Ordering;
 use core::ptr;
 
-/// From this many limbs in the divisor, a division whose quotient has at least [`MU_QUOTIENT`]
-/// limbs takes Newton's method. Measured on an Apple M4 Max against divide and conquer, with
-/// quotients of 32 times the divisor: 0.88–0.91 of its time for 128 limbs, 0.62–0.64 for 256 and
-/// 0.45–0.47 for 384, but 1.31–1.35 for 96 and 1.37–1.39 for 64 limbs.
-pub(in super::super) const MU_DIV: usize = if cfg!(miri) { 24 } else { 128 };
+tunable!(
+    /// From this many limbs in the divisor, a division whose quotient has at least [`MU_QUOTIENT`]
+    /// limbs takes Newton's method. Measured on an Apple M4 Max against divide and conquer, with
+    /// quotients of 32 times the divisor: 0.88–0.91 of its time for 128 limbs, 0.62–0.64 for 256
+    /// and 0.45–0.47 for 384, but 1.31–1.35 for 96 and 1.37–1.39 for 64 limbs.
+    pub(in super::super) MU_DIV = if cfg!(miri) { 24 } else { 128 }
+);
 
-/// From this many limbs in the quotient, a division by a divisor of at least [`MU_DIV`] limbs
-/// takes Newton's method. Measured on an Apple M4 Max against divide and conquer, by divisors of
-/// 128 to 4096 limbs: the remainder of a quotient of 768 limbs took from 0.75 of its time to 1.04,
-/// of 1024 limbs from 0.71 to 1.00, of 512 from 0.92 to 1.14; the quotient alone of 768 limbs
-/// from 0.84 to 1.14, of 512 from 1.03 to 1.33.
-pub(in super::super) const MU_QUOTIENT: usize = if cfg!(miri) { 40 } else { 768 };
+tunable!(
+    /// From this many limbs in the quotient, a division by a divisor of at least [`MU_DIV`] limbs
+    /// takes Newton's method. Measured on an Apple M4 Max against divide and conquer, by divisors
+    /// of 128 to 4096 limbs: the remainder of a quotient of 768 limbs took from 0.75 of its time to
+    /// 1.04, of 1024 limbs from 0.71 to 1.00, of 512 from 0.92 to 1.14; the quotient alone of 768
+    /// limbs from 0.84 to 1.14, of 512 from 1.03 to 1.33.
+    pub(in super::super) MU_QUOTIENT = if cfg!(miri) { 40 } else { 768 }
+);
 
 /// From this many limbs in the divisor and in the quotient, a division by a divisor prepared for
 /// Newton's method (see [`Prepared`]) takes it: its inverse is already there, and the products skip

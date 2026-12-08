@@ -28,41 +28,54 @@
 #[cfg(target_endian = "little")]
 pub(in super::super) use super::super::add::{add_limbs as add_n, sub_limbs as sub_n};
 use super::super::scratch::{Scratch, need};
+use super::super::tune::tunable;
 use super::fft::{self, FFT_MUL, FFT_MUL_UNBALANCED, FFT_SQR};
 use super::kernels::{mul_basecase, sqr_basecase};
 use super::toom;
 
-/// From this many limbs in the shorter operand, a product is computed by Karatsuba's method:
-/// measured on an Apple M4 Max, a balanced product of 24 limbs took 529 cycles so, against 570 by
-/// the schoolbook method, and one of 20 limbs 411 against 404.
-pub(super) const KARATSUBA_MUL: usize = 24;
+tunable!(
+    /// From this many limbs in the shorter operand, a product is computed by Karatsuba's method:
+    /// measured on an Apple M4 Max, a balanced product of 24 limbs took 529 cycles so, against 570
+    /// by the schoolbook method, and one of 20 limbs 411 against 404.
+    pub(super) KARATSUBA_MUL = 24
+);
 
-/// From this many limbs, a square is computed by Karatsuba's method: the schoolbook square needs
-/// only about half the limb products, and measured on an Apple M4 Max it was faster up to 48 limbs
-/// (1331 cycles against 1359), and slower from 56 (1780 against 1694).
-pub(super) const KARATSUBA_SQR: usize = 56;
+tunable!(
+    /// From this many limbs, a square is computed by Karatsuba's method: the schoolbook square
+    /// needs only about half the limb products, and measured on an Apple M4 Max it was faster up to
+    /// 48 limbs (1331 cycles against 1359), and slower from 56 (1780 against 1694).
+    pub(super) KARATSUBA_SQR = 56
+);
 
-/// From this many limbs in the shorter operand, a product of operands that Toom-3 can cut is
-/// computed by it: measured on an Apple M4 Max, Toom-3 over products of thirds by Karatsuba's
-/// method took 7954 cycles for 120 limbs against 8108 by Karatsuba's method alone, and 9943
-/// against 10,620 for 136; at 112 limbs, 7339 against 7195.
-pub(super) const TOOM3_MUL: usize = 120;
+tunable!(
+    /// From this many limbs in the shorter operand, a product of operands that Toom-3 can cut is
+    /// computed by it: measured on an Apple M4 Max, Toom-3 over products of thirds by Karatsuba's
+    /// method took 7954 cycles for 120 limbs against 8108 by Karatsuba's method alone, and 9943
+    /// against 10,620 for 136; at 112 limbs, 7339 against 7195.
+    pub(super) TOOM3_MUL = 120
+);
 
-/// From this many limbs in the shorter operand, a product of operands that Toom-4 can cut is
-/// computed by it: measured on an Apple M4 Max, 20,663 cycles for 224 limbs against 21,820 by
-/// Toom-3, 70,030 against 74,210 for 512, and 16,678 against 16,602 for 192. Where the parts of
-/// one land just above a threshold and those of the other just below, either can be a few percent
-/// ahead: 384 limbs took 49,053 cycles by Toom-4 and 47,798 by Toom-3.
-pub(super) const TOOM4_MUL: usize = 224;
+tunable!(
+    /// From this many limbs in the shorter operand, a product of operands that Toom-4 can cut is
+    /// computed by it: measured on an Apple M4 Max, 20,663 cycles for 224 limbs against 21,820 by
+    /// Toom-3, 70,030 against 74,210 for 512, and 16,678 against 16,602 for 192. Where the parts of
+    /// one land just above a threshold and those of the other just below, either can be a few
+    /// percent ahead: 384 limbs took 49,053 cycles by Toom-4 and 47,798 by Toom-3.
+    pub(super) TOOM4_MUL = 224
+);
 
-/// From this many limbs, a square is computed by Toom-3: measured on an Apple M4 Max, 9860 cycles
-/// for 168 limbs against 10,203 by Karatsuba's method, and 9494 against 9373 for 160.
-pub(super) const TOOM3_SQR: usize = 168;
+tunable!(
+    /// From this many limbs, a square is computed by Toom-3: measured on an Apple M4 Max, 9860
+    /// cycles for 168 limbs against 10,203 by Karatsuba's method, and 9494 against 9373 for 160.
+    pub(super) TOOM3_SQR = 168
+);
 
-/// From this many limbs, a square is computed by Toom-4: measured on an Apple M4 Max, 15,419
-/// cycles for 224 limbs against 15,486 by Toom-3, 26,214 against 29,286 for 320, and 14,009
-/// against 13,847 for 208.
-pub(super) const TOOM4_SQR: usize = 224;
+tunable!(
+    /// From this many limbs, a square is computed by Toom-4: measured on an Apple M4 Max, 15,419
+    /// cycles for 224 limbs against 15,486 by Toom-3, 26,214 against 29,286 for 320, and 14,009
+    /// against 13,847 for 208.
+    pub(super) TOOM4_SQR = 224
+);
 
 /// The method of a product, or of a square.
 #[derive(Clone, Copy, PartialEq, Eq)]
