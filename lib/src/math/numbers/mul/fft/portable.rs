@@ -14,24 +14,25 @@ tunable!(
     /// From this many limbs in the shorter operand, a product is computed by the transforms; under
     /// Miri, from 250, past the products that test Toom's methods. Measured on the x86_64 runners
     /// (EPYC 7763, 9V74 and 9V45, Xeon 8573C and 6975P-C; `bench/tune`), a product by these lanes
-    /// took 1.15 to 1.22 of Toom-4's time at 15,752 limbs (1.06 on the EPYC 9V45), 0.94 to 1.07 at
-    /// 25,366 and 0.91 to 1.10 at 33,761.
-    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 32_768 }
+    /// took 1.05 to 1.20 of Toom-4's time at 15,752 limbs, 0.91 to 1.09 at 33,761 and 0.99 to 1.14
+    /// at 37,137, then 0.87 to 1.00 at 40,850, 0.76 to 0.91 at 44,935 and 0.73 to 0.83 at 65,787.
+    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 42_000 }
 );
 
 tunable!(
     /// From this many limbs in the shorter operand, a product whose longer operand has at least
     /// twice as many is computed by the transforms. Measured on the same runners with a longer
-    /// operand of twice the limbs: 1.23 to 1.33 of the time of Toom's methods at 8540 limbs, and
-    /// 1.00 to 1.19 at 15,127.
-    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 16_384 }
+    /// operand of twice the limbs: 1.01 to 1.19 of the time of Toom's methods at 15,127 limbs, 1.02
+    /// to 1.16 at 20,132 and 0.88 to 1.02 at 22,145, then 0.83 to 0.93 at 24,359 and 0.69 to 0.79
+    /// at 32,420.
+    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 24_000 }
 );
 
 tunable!(
     /// From this many limbs, a square is computed by the transforms. Measured on the same runners:
-    /// 1.13 to 1.28 of Toom-4's time at 15,752 limbs, and still 1.00 to 1.13 at 33,761 and 1.05 to
-    /// 1.19 at 37,137, the longest measured; the threshold is past them.
-    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 65_536 }
+    /// 0.99 to 1.13 of Toom-4's time at 33,761 limbs and 0.92 to 1.09 at 40,850, then 0.83 to 0.98
+    /// at 44,935 and 0.78 to 0.89 at 65,787.
+    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 44_000 }
 );
 
 /// Whether the transforms overtake Toom's methods within a few hundred limbs, which is what

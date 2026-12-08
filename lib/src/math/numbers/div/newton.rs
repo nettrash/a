@@ -50,7 +50,17 @@ tunable!(
     /// limbs takes Newton's method. Measured on an Apple M4 Max against divide and conquer, with
     /// quotients of 32 times the divisor: 0.88–0.91 of its time for 128 limbs, 0.62–0.64 for 256
     /// and 0.45–0.47 for 384, but 1.31–1.35 for 96 and 1.37–1.39 for 64 limbs.
-    pub(in super::super) MU_DIV = if cfg!(miri) { 24 } else { 128 }
+    //
+    // Without the fast transforms (see `MU_QUOTIENT`), with quotients of eight times the divisor:
+    // 1.05 to 1.12 of the time of divide and conquer for a divisor of 394 limbs, 0.97 to 1.01 for
+    // 840, 0.96 to 1.00 for 1016 and 0.92 to 0.98 for 1228.
+    pub(in super::super) MU_DIV = if cfg!(miri) {
+        24
+    } else if FAST {
+        128
+    } else {
+        1024
+    }
 );
 
 tunable!(
@@ -61,18 +71,18 @@ tunable!(
     /// limbs from 0.84 to 1.14, of 512 from 1.03 to 1.33.
     //
     // That is with transforms that overtake Toom's methods within a few hundred limbs (`FAST`).
-    // With the portable lanes they do so past 30,000, and measured on the x86_64 runners (EPYC
-    // 7763, 9V74 and 9V45, Xeon 8573C and 6975P-C; `bench/tune`) Newton's method then took 2.6 to
-    // 3.1 times as long as divide and conquer for a quotient of 760 limbs by a divisor of 1024, and
-    // 1.9 to 2.3 times for one of 2875, the longest measured; with quotients of eight times the
-    // divisor, 4.2 to 5.0 times for a divisor of 129 limbs and 2.0 to 2.5 for one of 476. There no
-    // quotient takes it.
+    // The portable lanes do so past 40,000, and measured on the x86_64 runners (EPYC 7763, 9V74 and
+    // 9V45, Xeon 8573C and 6975P-C; `bench/tune`) Newton's method with its products modulo
+    // `B^m - 1` by them took 2.7 to 3.3 times as long as divide and conquer for a quotient of 691
+    // limbs by a divisor of 1024, and still 1.4 to 1.5 times for one of 28,274. With those products
+    // folded (see `CYCLIC_MIN`) it took 1.21 to 1.26 times as long for a quotient of 691 limbs,
+    // 1.00 to 1.04 for 5597, 0.94 to 0.98 for 9912 and 0.90 to 0.94 for 25,704.
     pub(in super::super) MU_QUOTIENT = if cfg!(miri) {
         40
     } else if FAST {
         768
     } else {
-        usize::MAX / 4
+        10_000
     }
 );
 
@@ -83,8 +93,8 @@ tunable!(
 /// by 64 1.41; decimal output, whose divisions by each power are few, was 10–14% faster from 64 KiB
 /// with Newton's method for prepared divisors than without, and at 8 KiB 9% faster from 256 limbs
 /// than from 128, where the first division by a power, which prepares it, costs more.
-// Without the fast transforms (see `MU_QUOTIENT`), no division does: not measured for a prepared
-// divisor, whose products are the same ones.
+// Without the fast transforms (see `MU_QUOTIENT`), no prepared division does: it has not been
+// measured there.
 const MU_PREPARED: usize = if cfg!(miri) {
     40
 } else if FAST {
@@ -102,7 +112,17 @@ tunable!(
     /// From this many limbs of modulus, a product modulo `B^m - 1` is computed by the transforms;
     /// below, as the product folded. Measured on an Apple M4 Max, divisions of 4 KiB by 2 KiB to 16
     /// KiB by 8 KiB were 2–14% faster from 300 than from 150, which was itself 2–16% faster than 600.
-    CYCLIC_MIN = if cfg!(miri) { 40 } else { 300 }
+    //
+    // Without the fast transforms, every such product is folded: the divisions measured with them
+    // by the portable lanes took 1.4 times as long and more (see `MU_QUOTIENT`), up to the longest
+    // measured, a modulus of some 1000 limbs.
+    CYCLIC_MIN = if cfg!(miri) {
+        40
+    } else if FAST {
+        300
+    } else {
+        usize::MAX / 4
+    }
 );
 
 tunable!(
@@ -111,7 +131,14 @@ tunable!(
     /// Measured on an Apple M4 Max, divisions with quotients of 8 to 32 times divisors of 192 to 256
     /// limbs were 24–31% faster from 100 than from 300; from 60 to 100 as fast, and at 140 a divisor of
     /// 128 limbs 26% slower.
-    CYCLIC_MIN_SHARED = if cfg!(miri) { 30 } else { 80 }
+    // Without the fast transforms, as [`CYCLIC_MIN`].
+    CYCLIC_MIN_SHARED = if cfg!(miri) {
+        30
+    } else if FAST {
+        80
+    } else {
+        usize::MAX / 4
+    }
 );
 
 /// Whether a division of `nn` limbs by a prepared divisor of `dn` takes Newton's method.

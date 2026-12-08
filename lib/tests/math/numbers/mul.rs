@@ -668,16 +668,15 @@ fn toom_3_carries_out_of_its_low_coefficients() {
 
 /// Limbs of the shorter operand at and around the sizes from which products and squares are
 /// computed by number-theoretic transforms: 180 for a longer operand of at least twice as many
-/// limbs, 360 for a product and 380 for a square on aarch64 with NEON; 16,384 and 32,768 on the
-/// other targets (a square, from 65,536 there, is left to Miri and aarch64); 125 and 250 under
-/// Miri.
+/// limbs, 360 for a product and 380 for a square on aarch64 with NEON; 24,000, 42,000 and 44,000
+/// on the other targets; 125 and 250 under Miri.
 fn transform_limbs() -> Vec<usize> {
     if cfg!(miri) {
         vec![125, 250]
     } else if cfg!(target_arch = "aarch64") {
         vec![179, 180, 181, 359, 360, 361, 379, 380, 381]
     } else {
-        vec![16_383, 16_384, 32_767, 32_768]
+        vec![23_999, 24_000, 42_000, 44_000]
     }
 }
 
@@ -756,7 +755,7 @@ fn all_ones_product(n: usize, m: usize) -> Vec<u8> {
 /// 36,000 by 18,000, 5 and 64 for 500, 8192 and 16,384, 6 and 72 for 32,768, 7 and 88 for 700 and
 /// 5000, 8 and 104 for 400 and for 6000 by 181. At 16,384 limbs each, the 2^14 coefficients of
 /// 64 bits are the most that 5 primes take: all ones give the largest coefficient they are exact
-/// for. Under Miri, and on the other targets where the transforms start at 32,768 limbs (16,384
+/// for. Under Miri, and on the other targets where the transforms start at 42,000 limbs (24,000
 /// for a longer operand of twice as many), a few that reach them.
 fn transform_shapes() -> Vec<(usize, usize)> {
     if cfg!(miri) {
@@ -776,7 +775,7 @@ fn transform_shapes() -> Vec<(usize, usize)> {
             (6000, 181),
         ]
     } else {
-        vec![(32_768, 32_768), (34_000, 33_000), (40_000, 20_000)]
+        vec![(42_000, 42_000), (45_000, 44_000), (50_000, 25_000)]
     }
 }
 
@@ -1357,7 +1356,7 @@ fn products_by_transforms_allocate_one_buffer_more() {
     // the product, both freed before the product is returned. The operands are long enough for
     // the transforms on every target, and for the working memory of a square, the operand and
     // the product, to be past the stack's 1024 limbs: 17,500 limbs on aarch64, and 67,500 where the
-    // portable transforms take squares from 65,536.
+    // portable transforms take squares from 44,000.
     let mut state = 0x6A09_E667_F3BC_C908;
     let len = if cfg!(target_arch = "aarch64") {
         size(140_000, 2_800)

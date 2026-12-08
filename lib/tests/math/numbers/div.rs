@@ -1255,8 +1255,8 @@ fn long_divisions_allocate_one_temporary_buffer_at_most() {
 
 /// The thresholds of Newton's method in limbs, as the division has them on aarch64: of the
 /// divisor, of the quotient, and of both for a prepared divisor; lower under Miri. On the targets
-/// of the portable transforms no division takes it, and the shapes here are divided by divide and
-/// conquer.
+/// of the portable transforms it starts at 1024 limbs by 10,000, and most of the shapes here are
+/// divided by divide and conquer.
 pub(super) const MU_DIV: usize = if cfg!(miri) { 24 } else { 128 };
 pub(super) const MU_QUOTIENT: usize = if cfg!(miri) { 40 } else { 768 };
 pub(super) const MU_PREPARED: usize = if cfg!(miri) { 40 } else { 256 };
