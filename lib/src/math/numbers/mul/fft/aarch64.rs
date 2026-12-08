@@ -29,6 +29,10 @@ use super::{Crt, Lanes, Prime};
 use core::arch::aarch64::*;
 use core::arch::asm;
 
+/// Whether the transforms overtake Toom's methods within a few hundred limbs, which is what
+/// Newton's division needs of them: these lanes do.
+pub(in super::super::super) const FAST: bool = true;
+
 tunable!(
     /// From this many limbs in the shorter operand, a product is computed by the transforms.
     pub(in super::super) FFT_MUL = 360

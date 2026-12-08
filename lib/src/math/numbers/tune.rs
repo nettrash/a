@@ -19,7 +19,7 @@ mod set {
     use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
     /// The thresholds that [`set`] knows, by the names of their constants.
-    pub(crate) const NAMES: [&str; 14] = [
+    pub(crate) const NAMES: [&str; 16] = [
         "KARATSUBA_MUL",
         "TOOM3_MUL",
         "TOOM4_MUL",
@@ -34,6 +34,8 @@ mod set {
         "MU_QUOTIENT",
         "MULHIGH_DC",
         "SQRHIGH_DC",
+        "CYCLIC_MIN",
+        "CYCLIC_MIN_SHARED",
     ];
 
     /// The values set, in the order of [`NAMES`]; 0 for none, which leaves the constant's.

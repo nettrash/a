@@ -37,7 +37,7 @@
 //! the error cannot change it. A `Divisor` keeps the inverse of all its limbs and the transforms
 //! ([`Prepared`]), so that its later divisions take two products a block and no inverse.
 
-use super::super::mul::fft::{Cyclic, Transform, Twiddles, cyclic, mul_cyclic, transform};
+use super::super::mul::fft::{Cyclic, FAST, Transform, Twiddles, cyclic, mul_cyclic, transform};
 use super::super::mul::limbs::{add_1, add_n, cmp_n, mul, mul_itch, sub_1, sub_n};
 use super::super::scratch::Scratch;
 use super::super::tune::tunable;
@@ -59,7 +59,21 @@ tunable!(
     /// of 128 to 4096 limbs: the remainder of a quotient of 768 limbs took from 0.75 of its time to
     /// 1.04, of 1024 limbs from 0.71 to 1.00, of 512 from 0.92 to 1.14; the quotient alone of 768
     /// limbs from 0.84 to 1.14, of 512 from 1.03 to 1.33.
-    pub(in super::super) MU_QUOTIENT = if cfg!(miri) { 40 } else { 768 }
+    //
+    // That is with transforms that overtake Toom's methods within a few hundred limbs (`FAST`).
+    // With the portable lanes they do so past 30,000, and measured on the x86_64 runners (EPYC
+    // 7763, 9V74 and 9V45, Xeon 8573C and 6975P-C; `bench/tune`) Newton's method then took 2.6 to
+    // 3.1 times as long as divide and conquer for a quotient of 760 limbs by a divisor of 1024, and
+    // 1.9 to 2.3 times for one of 2875, the longest measured; with quotients of eight times the
+    // divisor, 4.2 to 5.0 times for a divisor of 129 limbs and 2.0 to 2.5 for one of 476. There no
+    // quotient takes it.
+    pub(in super::super) MU_QUOTIENT = if cfg!(miri) {
+        40
+    } else if FAST {
+        768
+    } else {
+        usize::MAX / 4
+    }
 );
 
 /// From this many limbs in the divisor and in the quotient, a division by a divisor prepared for
@@ -69,24 +83,36 @@ tunable!(
 /// by 64 1.41; decimal output, whose divisions by each power are few, was 10–14% faster from 64 KiB
 /// with Newton's method for prepared divisors than without, and at 8 KiB 9% faster from 256 limbs
 /// than from 128, where the first division by a power, which prepares it, costs more.
-const MU_PREPARED: usize = if cfg!(miri) { 40 } else { 256 };
+// Without the fast transforms (see `MU_QUOTIENT`), no division does: not measured for a prepared
+// divisor, whose products are the same ones.
+const MU_PREPARED: usize = if cfg!(miri) {
+    40
+} else if FAST {
+    256
+} else {
+    usize::MAX / 4
+};
 
 /// Below this many limbs, an inverse is a division of `B^(2n) - 1` (see [`invert`]). Measured on an
 /// Apple M4 Max, the divisions of 4 KiB by 2 KiB to 16 KiB by 8 KiB were as fast from 40 to 110
 /// limbs, and 5–17% slower from 150, more from 300.
 const INV_NEWTON: usize = if cfg!(miri) { 8 } else { 80 };
 
-/// From this many limbs of modulus, a product modulo `B^m - 1` is computed by the transforms;
-/// below, as the product folded. Measured on an Apple M4 Max, divisions of 4 KiB by 2 KiB to 16
-/// KiB by 8 KiB were 2–14% faster from 300 than from 150, which was itself 2–16% faster than 600.
-const CYCLIC_MIN: usize = if cfg!(miri) { 40 } else { 300 };
+tunable!(
+    /// From this many limbs of modulus, a product modulo `B^m - 1` is computed by the transforms;
+    /// below, as the product folded. Measured on an Apple M4 Max, divisions of 4 KiB by 2 KiB to 16
+    /// KiB by 8 KiB were 2–14% faster from 300 than from 150, which was itself 2–16% faster than 600.
+    CYCLIC_MIN = if cfg!(miri) { 40 } else { 300 }
+);
 
-/// [`CYCLIC_MIN`] for products by an operand that several of them share, transformed once: the
-/// inverse in the estimates of a division of several blocks, the divisor in their remainders.
-/// Measured on an Apple M4 Max, divisions with quotients of 8 to 32 times divisors of 192 to 256
-/// limbs were 24–31% faster from 100 than from 300; from 60 to 100 as fast, and at 140 a divisor of
-/// 128 limbs 26% slower.
-const CYCLIC_MIN_SHARED: usize = if cfg!(miri) { 30 } else { 80 };
+tunable!(
+    /// [`CYCLIC_MIN`] for products by an operand that several of them share, transformed once: the
+    /// inverse in the estimates of a division of several blocks, the divisor in their remainders.
+    /// Measured on an Apple M4 Max, divisions with quotients of 8 to 32 times divisors of 192 to 256
+    /// limbs were 24–31% faster from 100 than from 300; from 60 to 100 as fast, and at 140 a divisor of
+    /// 128 limbs 26% slower.
+    CYCLIC_MIN_SHARED = if cfg!(miri) { 30 } else { 80 }
+);
 
 /// Whether a division of `nn` limbs by a prepared divisor of `dn` takes Newton's method.
 #[inline]

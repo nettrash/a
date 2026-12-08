@@ -337,7 +337,7 @@ fn powers_modulo_long_numbers_match_the_reference() {
     // limbs while `n + 1` is below the transforms' threshold, `FFT_MUL`, and from the whole
     // product beyond: on aarch64 (`FFT_MUL` 360) the short product up to 358 limbs (2864 bytes)
     // and the whole one from 359 (2865 to 2872 bytes); with the portable transforms (`FFT_MUL`
-    // 16,384) the short product at every length here. Exponents across the window sizes' limits.
+    // 32,768) the short product at every length here. Exponents across the window sizes' limits.
     let lengths = [
         1, 8, 9, 16, 17, 24, 31, 56, 57, 64, 65, 100, 200, 680, 681, 688, 689, 792, 793, 799, 800,
         801, 900, 2856, 2857, 2864, 2865, 2872, 2873, 3224, 3232,

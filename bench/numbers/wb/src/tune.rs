@@ -45,10 +45,13 @@ struct Threshold {
     hi: usize,
     /// The sizes go up by this, or by a tenth of the size when it is 0.
     step: usize,
+    /// Newton's method with its products modulo `B^m - 1` folded, and none by the transforms: a
+    /// second look at its thresholds, which leaves them as the first one placed them.
+    folded: bool,
 }
 
 const fn t(name: &'static str, kind: Kind, what: &'static str, lo: usize, hi: usize, step: usize) -> Threshold {
-    Threshold { name, kind, what, lo, hi, step }
+    Threshold { name, kind, what, lo, hi, step, folded: false }
 }
 
 const THRESHOLDS: &[Threshold] = &[
@@ -58,14 +61,22 @@ const THRESHOLDS: &[Threshold] = &[
     t("TOOM3_SQR", Kind::Sqr, "sqr n: Toom-3 over Karatsuba", 80, 320, 8),
     t("TOOM4_MUL", Kind::Mul, "mul n x n: Toom-4 over Toom-3", 128, 512, 12),
     t("TOOM4_SQR", Kind::Sqr, "sqr n: Toom-4 over Toom-3", 128, 512, 12),
-    t("FFT_MUL", Kind::Mul, "mul n x n: transforms over Toom", 200, 40_000, 0),
-    t("FFT_SQR", Kind::Sqr, "sqr n: transforms over Toom", 200, 40_000, 0),
-    t("FFT_MUL_UNBALANCED", Kind::MulTwice, "mul 2n x n: transforms over Toom", 100, 20_000, 0),
+    t("FFT_MUL", Kind::Mul, "mul n x n: transforms over Toom", 200, 150_000, 0),
+    t("FFT_SQR", Kind::Sqr, "sqr n: transforms over Toom", 200, 150_000, 0),
+    t("FFT_MUL_UNBALANCED", Kind::MulTwice, "mul 2n x n: transforms over Toom", 100, 75_000, 0),
     t("MULHIGH_DC", Kind::MulHigh, "mulhigh n: Mulders over rows", 16, 160, 6),
     t("SQRHIGH_DC", Kind::SqrHigh, "sqrhigh n: Mulders over rows", 9, 48, 1),
     t("DC_DIV", Kind::DivQr, "div_qr 2n / n: divide and conquer over schoolbook", 12, 120, 4),
-    t("MU_DIV", Kind::DivLong, "div_qr 9n / n: Newton over divide and conquer", 32, 512, 0),
-    t("MU_QUOTIENT", Kind::DivBy1024, "div_qr (1024 + n) / 1024: Newton over divide and conquer", 128, 3000, 0),
+    t("MU_DIV", Kind::DivLong, "div_qr 9n / n: Newton over divide and conquer", 32, 3000, 0),
+    t("MU_QUOTIENT", Kind::DivBy1024, "div_qr (1024 + n) / 1024: Newton over divide and conquer", 128, 30_000, 0),
+    Threshold {
+        folded: true,
+        ..t("MU_DIV", Kind::DivLong, "div_qr 9n / n: Newton with folded products over divide and conquer", 32, 3000, 0)
+    },
+    Threshold {
+        folded: true,
+        ..t("MU_QUOTIENT", Kind::DivBy1024, "div_qr (1024 + n) / 1024: Newton with folded products over divide and conquer", 128, 30_000, 0)
+    },
 ];
 
 /// One run of the operation of `kind` at size `n`, over operands made once.
@@ -133,6 +144,9 @@ fn operation(kind: Kind, n: usize, rng: &mut Rng) -> Box<dyn FnMut()> {
 pub fn main(samples: usize) {
     let only = std::env::var("NUMBERS_FILTER").unwrap_or_default();
     let mut rng = Rng(0x7a11_5eed);
+    // What was kept for the thresholds that a later one moves aside while it is placed (0: the
+    // constant).
+    let (mut kept_fft_mul, mut kept_divisor, mut kept_quotient) = (0, 0, 0);
     for th in THRESHOLDS {
         if !only.is_empty() && !only.split(',').any(|o| o == th.name) {
             continue;
@@ -140,6 +154,14 @@ pub fn main(samples: usize) {
         // Newton's method for any quotient while its divisor's threshold is placed.
         if matches!(th.kind, Kind::DivLong) {
             tune::set("MU_QUOTIENT", 3);
+        }
+        // The balanced product's threshold out of the way of the unbalanced one's.
+        if matches!(th.kind, Kind::MulTwice) {
+            tune::set("FFT_MUL", OFF);
+        }
+        if th.folded {
+            tune::set("CYCLIC_MIN", OFF);
+            tune::set("CYCLIC_MIN_SHARED", OFF);
         }
         let mut sizes = Vec::new();
         let mut n = th.lo;
@@ -164,8 +186,9 @@ pub fn main(samples: usize) {
                 },
             );
             println!(
-                "tune\t{}\t{}\tn={n}\t{tb:.4e}\tthe method below\t{ta:.4e}\t{:.3}\t",
+                "tune\t{}{}\t{}\tn={n}\t{tb:.4e}\tthe method below\t{ta:.4e}\t{:.3}\t",
                 th.name,
+                if th.folded { "/folded" } else { "" },
                 th.what,
                 tb / ta
             );
@@ -181,7 +204,23 @@ pub fn main(samples: usize) {
         };
         let cut = (0..=sizes.len()).min_by(|&a, &b| cost(a).total_cmp(&cost(b))).unwrap();
         if matches!(th.kind, Kind::DivLong) {
-            tune::set("MU_QUOTIENT", 0);
+            tune::set("MU_QUOTIENT", kept_quotient);
+        }
+        if matches!(th.kind, Kind::MulTwice) {
+            tune::set("FFT_MUL", kept_fft_mul);
+        }
+        if th.folded {
+            tune::set("CYCLIC_MIN", 0);
+            tune::set("CYCLIC_MIN_SHARED", 0);
+            tune::set(th.name, if th.name == "MU_DIV" { kept_divisor } else { kept_quotient });
+            eprintln!("{} (folded products): {}", th.name, if cut == sizes.len() { "not ahead".to_string() } else { sizes[cut].to_string() });
+            continue;
+        }
+        match th.name {
+            "FFT_MUL" => kept_fft_mul = if cut == sizes.len() { 0 } else { sizes[cut] },
+            "MU_DIV" => kept_divisor = if cut == sizes.len() { 0 } else { sizes[cut] },
+            "MU_QUOTIENT" => kept_quotient = if cut == sizes.len() { 0 } else { sizes[cut] },
+            _ => {}
         }
         if cut == sizes.len() {
             // Never ahead in the range: the constant stays.

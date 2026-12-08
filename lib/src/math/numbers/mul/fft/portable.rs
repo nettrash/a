@@ -12,20 +12,31 @@ use super::{Crt, Lanes, Prime};
 
 tunable!(
     /// From this many limbs in the shorter operand, a product is computed by the transforms; under
-    /// Miri, from 250, past the products that test Toom's methods.
-    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 16_384 }
+    /// Miri, from 250, past the products that test Toom's methods. Measured on the x86_64 runners
+    /// (EPYC 7763, 9V74 and 9V45, Xeon 8573C and 6975P-C; `bench/tune`), a product by these lanes
+    /// took 1.15 to 1.22 of Toom-4's time at 15,752 limbs (1.06 on the EPYC 9V45), 0.94 to 1.07 at
+    /// 25,366 and 0.91 to 1.10 at 33,761.
+    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 32_768 }
 );
 
 tunable!(
     /// From this many limbs in the shorter operand, a product whose longer operand has at least
-    /// twice as many is computed by the transforms.
-    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 8192 }
+    /// twice as many is computed by the transforms. Measured on the same runners with a longer
+    /// operand of twice the limbs: 1.23 to 1.33 of the time of Toom's methods at 8540 limbs, and
+    /// 1.00 to 1.19 at 15,127.
+    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 16_384 }
 );
 
 tunable!(
-    /// From this many limbs, a square is computed by the transforms.
-    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 16_384 }
+    /// From this many limbs, a square is computed by the transforms. Measured on the same runners:
+    /// 1.13 to 1.28 of Toom-4's time at 15,752 limbs, and still 1.00 to 1.13 at 33,761 and 1.05 to
+    /// 1.19 at 37,137, the longest measured; the threshold is past them.
+    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 65_536 }
 );
+
+/// Whether the transforms overtake Toom's methods within a few hundred limbs, which is what
+/// Newton's division needs of them: these lanes do not.
+pub(in super::super::super) const FAST: bool = false;
 
 /// The lanes of the transforms on this target.
 pub(super) type V = Port;

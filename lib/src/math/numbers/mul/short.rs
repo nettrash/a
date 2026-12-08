@@ -61,16 +61,24 @@ tunable!(
     // Measured on an Apple M4 Max (sweep 12..=192 limbs), Mulders' method on rows took 1.31 of the
     // rows' time at 12 limbs, 1.14 to 1.21 from 16 to 48, 1.11 at 56, 1.02 to 1.04 from 64 to 72,
     // 1.00 at 74, 0.95 at 80, 0.93 at 96 and 0.80 at 128: the rows, half of the schoolbook
-    // product's limb products in the multiplication's kernels, keep ahead of Karatsuba's whole part
-    // up to there.
-    pub(in super::super) MULHIGH_DC = if cfg!(miri) { 10 } else { 74 }
+    // product's limb products in the multiplication's kernels, keep ahead of Karatsuba's whole
+    // part up to there. Measured on the x86_64 runners (EPYC 7763, 9V74 and 9V45, Xeon 8573C and
+    // 6975P-C; `bench/tune`): 0.94 to 0.99 of the rows' time at 82 limbs on four of them (1.04 on
+    // the EPYC 7763), 0.97 to 1.08 at 76.
+    pub(in super::super) MULHIGH_DC = if cfg!(miri) {
+        10
+    } else if cfg!(target_arch = "x86_64") {
+        82
+    } else {
+        74
+    }
 );
 
 tunable!(
     /// From this many limbs, a short square is computed by Mulders' method; below, by rows.
     // Measured on an Apple M4 Max (sweep 9..=96 limbs, the square's split [`split_sqr`]), Mulders'
-    // method took 1.04 to 1.08 of the rows' time from 9 to 11 limbs, 0.95 at 12, 0.99 at 13 and 14,
-    // and 0.83 to 0.97 from 15 to 96.
+    // method took 1.04 to 1.08 of the rows' time from 9 to 11 limbs, 0.95 at 12, 0.99 at 13 and
+    // 14, and 0.83 to 0.97 from 15 to 96.
     pub(in super::super) SQRHIGH_DC = if cfg!(miri) { 10 } else { 12 }
 );
 
@@ -78,9 +86,9 @@ derived!(
     /// From this many limbs, a short product is the whole product: past the threshold of the
     /// transforms, whose cost is about linear in the length, Mulders' method soon saves nothing.
     // Measured on an Apple M4 Max with the transforms of aarch64 (`FFT_MUL` 360, so 450 limbs;
-    // sweep 256..=1000 limbs), the whole product took 1.17 to 1.22 of Mulders' time from 256 to 340
-    // limbs, 1.01 to 1.12 from 360 to 440, 0.85 to 0.99 from 448 to 512, 0.95 to 1.05 from 520 to
-    // 720 (the transforms' lengths go by steps) and 0.84 to 0.89 from 760.
+    // sweep 256..=1000 limbs), the whole product took 1.17 to 1.22 of Mulders' time from 256 to
+    // 340 limbs, 1.01 to 1.12 from 360 to 440, 0.85 to 0.99 from 448 to 512, 0.95 to 1.05 from 520
+    // to 720 (the transforms' lengths go by steps) and 0.84 to 0.89 from 760.
     pub(in super::super) MULHIGH_FULL = FFT_MUL + FFT_MUL / 4
 );
 
@@ -95,10 +103,10 @@ pub(in super::super) const TRANSFORMS: usize = FFT_MUL.constant();
 derived!(
     /// From this many limbs, a short square is the whole square, as for [`MULHIGH_FULL`].
     // Measured on an Apple M4 Max with the transforms of aarch64 (`FFT_SQR` 380, so 665 limbs;
-    // sweep 256..=1000 limbs, the square's split [`split_sqr`]), the whole square took 1.22 to 1.36
-    // of Mulders' time from 256 to 440 limbs, 1.07 to 1.19 from 480 to 640, 1.02 at 660, 0.96 to
-    // 0.99 from 680 to 740, 0.92 to 0.94 from 760 to 800, 1.04 at 840, 1.00 at 880 and 0.86 from
-    // 960.
+    // sweep 256..=1000 limbs, the square's split [`split_sqr`]), the whole square took 1.22 to
+    // 1.36 of Mulders' time from 256 to 440 limbs, 1.07 to 1.19 from 480 to 640, 1.02 at 660, 0.96
+    // to 0.99 from 680 to 740, 0.92 to 0.94 from 760 to 800, 1.04 at 840, 1.00 at 880 and 0.86
+    // from 960.
     pub(in super::super) SQRHIGH_FULL = FFT_SQR + FFT_SQR * 3 / 4
 );
 
