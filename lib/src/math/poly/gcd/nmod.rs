@@ -11,6 +11,7 @@ use super::super::arith::nmod::WordMod;
 use super::super::arith::wmul;
 use super::hgcd::Mat;
 use crate::math::numbers::nat::{self, div_2by1, invert_limb};
+use core::hint::select_unpredictable;
 
 /// The modulus `n ≥ 1`, prepared for remainders by it: shifted so that its top bit is set, with
 /// its reciprocal (Möller and Granlund), and the shift.
@@ -90,18 +91,14 @@ impl Nmod {
     #[inline(always)]
     pub(crate) fn add(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_add(b);
-        if c || s >= self.n {
-            s.wrapping_sub(self.n)
-        } else {
-            s
-        }
+        select_unpredictable(c | (s >= self.n), s.wrapping_sub(self.n), s)
     }
 
     /// `a - b mod n` for residues.
     #[inline(always)]
     pub(crate) fn sub(&self, a: u64, b: u64) -> u64 {
         let (s, b) = a.overflowing_sub(b);
-        if b { s.wrapping_add(self.n) } else { s }
+        select_unpredictable(b, s.wrapping_add(self.n), s)
     }
 
     /// `-a mod n` for a residue.
@@ -307,7 +304,9 @@ impl Mont {
         let q = lo.wrapping_mul(self.ninv);
         let t = ((u128::from(q) * u128::from(self.n)) >> 64) as u64;
         let (r, b) = hi.overflowing_sub(t);
-        if b { r.wrapping_add(self.n) } else { r }
+        // The borrow is as good as a coin's toss: said so, or x86_64 gets a branch for it in the
+        // loops over coefficients, mispredicted every other time on coefficients not seen before.
+        select_unpredictable(b, r.wrapping_add(self.n), r)
     }
 
     /// `a·b·2^-64 mod n`.
@@ -333,7 +332,7 @@ impl Mont {
     #[inline(always)]
     fn sub(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_sub(b);
-        if c { s.wrapping_add(self.n) } else { s }
+        select_unpredictable(c, s.wrapping_add(self.n), s)
     }
 }
 
@@ -585,11 +584,7 @@ impl Mont {
     #[inline(always)]
     fn add(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_add(b);
-        if c || s >= self.n {
-            s.wrapping_sub(self.n)
-        } else {
-            s
-        }
+        select_unpredictable(c | (s >= self.n), s.wrapping_sub(self.n), s)
     }
 }
 
