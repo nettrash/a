@@ -8,6 +8,37 @@ publish = false
 # ../../../lib/src), so there is no dependency on the crate itself. GMP is linked by build.rs.
 [dependencies]
 
+# The crate's source asks for its sections by feature (lib/Cargo.toml), and here it is compiled
+# whole: the same names, all on.
+[features]
+default = [
+    "dual", "ec", "fft", "field", "float", "hash", "lattice", "matrix", "mpoly", "numbers",
+    "numerics", "pairing", "poly", "quaternion", "random", "rational", "sort", "sparse", "special",
+    "stats", "uint", "full",
+]
+dual = []
+ec = []
+fft = []
+field = []
+float = []
+full = []
+hash = []
+lattice = []
+matrix = []
+mpoly = []
+numbers = []
+numerics = []
+pairing = []
+poly = []
+quaternion = []
+random = []
+rational = []
+sort = []
+sparse = []
+special = []
+stats = []
+uint = []
+
 [profile.release]
 debug = false
 
@@ -15,4 +46,4 @@ debug = false
 
 # The crate's own cfg (lib/Cargo.toml declares it the same way).
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(a_baseline)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(a_baseline)', 'cfg(a_tune)'] }

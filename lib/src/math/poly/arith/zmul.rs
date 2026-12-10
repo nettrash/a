@@ -169,7 +169,10 @@ pub(crate) fn multimodular(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Num
     let x = small(a);
     let y = b.map(small).unwrap_or_default();
     let mut out = vec![([0u64; 4], false); la + lb - 1];
-    nat::int_poly_mul(&mut out, &x, &y, p);
+    // On x86-64 with AVX2 and FMA, by the transforms on lanes of `f64`.
+    if !super::wmul::mul_int(&mut out, &x, &y, ba.max(bb) as u32, bound as u32) {
+        nat::int_poly_mul(&mut out, &x, &y, p);
+    }
     Some(
         out.into_iter()
             .map(|(m, neg)| {

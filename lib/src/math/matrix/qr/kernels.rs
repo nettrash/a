@@ -6,8 +6,15 @@ use super::super::Scalar;
 use super::super::householder::{norm2, reflection};
 use crate::math::complex::Float;
 
+// The kernels below are a macro so that x86-64 can compile them twice: as they are, and for
+// AVX2 and FMA with the multiply-adds fused, for a processor found to have both when the
+// program runs. `$fma` is whether the multiply-adds are fused, and `$feature` the features the
+// functions are compiled for; the functions marked `#[inline(always)]` take those of their
+// callers.
+macro_rules! kernels {
+    ($fma:expr $(, $feature:literal)?) => {
 /// Whether the target fuses multiply-adds in hardware; elsewhere `mul_add` is a library call.
-const FMA: bool = cfg!(any(target_arch = "aarch64", target_feature = "fma"));
+const FMA: bool = $fma;
 
 /// `c + a·b`, rounded once where the target fuses multiply-adds.
 #[inline(always)]
@@ -166,7 +173,8 @@ fn axpy1<T: Scalar, const L: usize>(v: &[T], a: &mut [T], w: T) {
 }
 
 /// `out[c] = v*·a_c` for the `cols` columns `a_c = a[c·lda..c·lda + v.len()]`.
-pub(super) fn dots<T: Scalar>(v: &[T], a: &[T], lda: usize, cols: usize, out: &mut [T]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::qr) fn dots<T: Scalar>(v: &[T], a: &[T], lda: usize, cols: usize, out: &mut [T]) {
     if T::IS_COMPLEX {
         dots_by::<T, 2>(v, a, lda, cols, out);
     } else if narrow::<T>(v.len()) {
@@ -186,6 +194,7 @@ fn narrow<T: Scalar>(len: usize) -> bool {
 }
 
 /// [`dots`] in `L` lanes, four columns a pass.
+$(#[target_feature(enable = $feature)])?
 fn dots_by<T: Scalar, const L: usize>(v: &[T], a: &[T], lda: usize, cols: usize, out: &mut [T]) {
     let len = v.len();
     if len == 0 {
@@ -209,7 +218,8 @@ fn dots_by<T: Scalar, const L: usize>(v: &[T], a: &[T], lda: usize, cols: usize,
 /// a reflection `I - τ·(1, v)·(1, v)*` applied with `s = τ`, or its conjugate transpose with
 /// `s = conj(τ)`. Four columns a pass, each read for the products and again, from the cache,
 /// for the update.
-pub(super) fn reflect<T: Scalar>(v: &[T], s: T, a: &mut [T], lda: usize, cols: usize) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::qr) fn reflect<T: Scalar>(v: &[T], s: T, a: &mut [T], lda: usize, cols: usize) {
     if cols == 1 && v.len() >= LONG {
         // One long column, as for a single right-hand side: more sums, which the latency of
         // the multiply-adds would otherwise hold up.
@@ -241,6 +251,7 @@ pub(super) fn reflect<T: Scalar>(v: &[T], s: T, a: &mut [T], lda: usize, cols: u
 }
 
 /// [`reflect`] in `L` lanes.
+$(#[target_feature(enable = $feature)])?
 fn reflect_by<T: Scalar, const L: usize>(v: &[T], s: T, a: &mut [T], lda: usize, cols: usize) {
     let len = v.len() + 1;
     let mut rest = a;
@@ -276,7 +287,8 @@ fn reflect_by<T: Scalar, const L: usize>(v: &[T], s: T, a: &mut [T], lda: usize,
 }
 
 /// `[v_0*·y, v_1*·y, v_2*·y, v_3*·y]` for four columns `v_i` as long as `y`.
-pub(super) fn dots4<T: Scalar>(y: &[T], v: [&[T]; 4]) -> [T; 4] {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::qr) fn dots4<T: Scalar>(y: &[T], v: [&[T]; 4]) -> [T; 4] {
     let s = if T::IS_COMPLEX {
         dot4::<T, 2>(y, v)
     } else if narrow::<T>(y.len()) {
@@ -288,7 +300,8 @@ pub(super) fn dots4<T: Scalar>(y: &[T], v: [&[T]; 4]) -> [T; 4] {
 }
 
 /// `y -= Σ w_i·v_i` for four columns `v_i` as long as `y`, `y` read and written once.
-pub(super) fn axpys4<T: Scalar>(y: &mut [T], v: [&[T]; 4], w: [T; 4]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::qr) fn axpys4<T: Scalar>(y: &mut [T], v: [&[T]; 4], w: [T; 4]) {
     if T::IS_COMPLEX {
         axpys4_by::<T, 2>(y, v, w);
     } else if narrow::<T>(y.len()) {
@@ -299,6 +312,7 @@ pub(super) fn axpys4<T: Scalar>(y: &mut [T], v: [&[T]; 4], w: [T; 4]) {
 }
 
 /// [`axpys4`] by chunks of `L`.
+$(#[target_feature(enable = $feature)])?
 fn axpys4_by<T: Scalar, const L: usize>(y: &mut [T], v: [&[T]; 4], w: [T; 4]) {
     let (yb, yt) = y.as_chunks_mut::<L>();
     let body = yb.len() * L;
@@ -334,7 +348,8 @@ fn axpys4_by<T: Scalar, const L: usize>(y: &mut [T], v: [&[T]; 4], w: [T; 4]) {
 const LONG: usize = 32;
 
 /// `a -= w·v` for a column `a` as long as `v`.
-pub(super) fn axpy<T: Scalar>(v: &[T], w: T, a: &mut [T]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::qr) fn axpy<T: Scalar>(v: &[T], w: T, a: &mut [T]) {
     if T::IS_COMPLEX {
         axpy1::<T, 4>(v, a, w);
     } else if narrow::<T>(v.len()) {
@@ -345,6 +360,7 @@ pub(super) fn axpy<T: Scalar>(v: &[T], w: T, a: &mut [T]) {
 }
 
 /// The sum of the squares of the absolute values of `x`, in eight sums.
+$(#[target_feature(enable = $feature)])?
 fn squares<T: Scalar>(x: &[T]) -> T::Real {
     let (body, rest) = x.as_chunks::<8>();
     let mut s = [T::Real::ZERO; 8];
@@ -371,7 +387,8 @@ fn safe<R: Float>(t: R) -> bool {
 /// [`reflector`](super::super::householder::reflector), but with the norm of `(alpha, x)` from
 /// one pass of sums of squares where that is safe: overwrites `x` with the rest of `v` and
 /// returns `(τ, β)`.
-pub(super) fn reflector<T: Scalar>(alpha: T, x: &mut [T]) -> (T, T) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::matrix::qr) fn reflector<T: Scalar>(alpha: T, x: &mut [T]) -> (T, T) {
     let t = squares(x);
     let norm = if safe(t) {
         let a = alpha.abs2();
@@ -388,4 +405,39 @@ pub(super) fn reflector<T: Scalar>(alpha: T, x: &mut [T]) -> (T, T) {
         alpha.abs().hypot(xnorm)
     };
     reflection(alpha, norm, x)
+}
+    };
+}
+
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
+kernels!(cfg!(any(target_arch = "aarch64", target_feature = "fma")));
+
+/// The kernels as the crate is built.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod base {
+    use super::*;
+    kernels!(cfg!(target_feature = "fma"));
+}
+
+/// The kernels compiled for AVX2 and FMA, to run on a processor that has both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod avx2 {
+    use super::*;
+    kernels!(true, "avx2,fma");
+}
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+avx2_fma_choice! {
+    /// [`base::dots`], or [`avx2::dots`] on a processor that has AVX2 and FMA.
+    pub(super) fn dots<T: Scalar>(v: &[T], a: &[T], lda: usize, cols: usize, out: &mut [T]);
+    /// [`base::reflect`], or [`avx2::reflect`] on a processor that has AVX2 and FMA.
+    pub(super) fn reflect<T: Scalar>(v: &[T], s: T, a: &mut [T], lda: usize, cols: usize);
+    /// [`base::dots4`], or [`avx2::dots4`] on a processor that has AVX2 and FMA.
+    pub(super) fn dots4<T: Scalar>(y: &[T], v: [&[T]; 4]) -> [T; 4];
+    /// [`base::axpys4`], or [`avx2::axpys4`] on a processor that has AVX2 and FMA.
+    pub(super) fn axpys4<T: Scalar>(y: &mut [T], v: [&[T]; 4], w: [T; 4]);
+    /// [`base::axpy`], or [`avx2::axpy`] on a processor that has AVX2 and FMA.
+    pub(super) fn axpy<T: Scalar>(v: &[T], w: T, a: &mut [T]);
+    /// [`base::reflector`], or [`avx2::reflector`] on a processor that has AVX2 and FMA.
+    pub(super) fn reflector<T: Scalar>(alpha: T, x: &mut [T]) -> (T, T);
 }

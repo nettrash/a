@@ -14,6 +14,22 @@ name: Benchmarks (x86_64)
 #   fields-1 ~2.3 h, fields-2 ~3 h, lattice-1..3 ~1.5-2.5 h each, sparse-1..3 ~1.5-2.5 h each.
 # Each shard's Run step stops at 5 hours (the rows of its finished groups stay in the uploaded
 # working files).
+#
+# The runners are of several CPU families, one to a shard at random, so a shard's ratios are of
+# one machine but two runs of a shard may be of two: the summary names each shard's CPU, and runs
+# compare shard by shard on the same one.
+#
+# The area tune is not a scoreboard and is not part of "all": bench/tune/run.sh times each method
+# of Number's products and divisions against the one below it, to place the thresholds between
+# them for x86_64. It runs on twelve runners at once, for as many of the CPU families as that
+# draws, and leaves its rows in the working files of each (bench/work/tune).
+#
+# target_cpu: the published crate is built with no target-cpu, so on x86_64 it is baseline code
+# (SSE2) but for the paths it chooses at run time, while the distribution's C libraries are built
+# for x86-64-v3. A run with target_cpu x86-64-v3 compiles the crate, and the Rust references with
+# it, for AVX2, FMA and BMI2 (x86-64-v4: AVX-512 too): a loss that such a run no longer has is
+# one of the baseline code, which a kernel chosen at run time recovers, and one that stays is the
+# algorithm's. The C and C++ references and our drivers of them are the same in every run.
 
 on:
   workflow_dispatch:
@@ -21,9 +37,20 @@ on:
       areas:
         description: >-
           Areas to run, separated by spaces: nt numbers numerics lp float curves special rational
-          fft poly numtypes fields lattice sparse, or all
+          fft poly numtypes fields lattice sparse, or all; or tune, the thresholds of Number
+          (bench/tune) on twelve runners
         type: string
         default: all
+      target_cpu:
+        description: >-
+          The CPU the crate and the Rust references are compiled for: baseline (as a user gets
+          the crate), or x86-64-v3 or x86-64-v4 to see which losses the baseline code makes
+        type: choice
+        options:
+          - baseline
+          - x86-64-v3
+          - x86-64-v4
+        default: baseline
 
 permissions:
   contents: read
@@ -32,6 +59,9 @@ env:
   CARGO_TERM_COLOR: never
   # One runner per shard and one timing process at a time on it: no slot wrapper needed.
   BENCH_SLOT: ""
+  # Empty for the baseline: the crate as a user gets it.
+  RUSTFLAGS: ${{ inputs.target_cpu != 'baseline' && format('-C target-cpu={0}', inputs.target_cpu) || '' }}
+  TARGET_CPU: ${{ inputs.target_cpu }}
 
 jobs:
   plan:
@@ -65,11 +95,24 @@ jobs:
             {"name": "lattice-3", "area": "lattice", "args": "modp:* modp:ple modp:rank modp:det modp:solve modp:inverse modp:rref modp:null_space modp:from_matrix,+,-,scale,transpose gf2:n=256,n=1024 gf2:n=4096 gf2:n=8192 gf2:n=16384 gf2:add_row,swap_rows"},
             {"name": "sparse-1", "area": "sparse", "args": "ops io ordering chol"},
             {"name": "sparse-2", "area": "sparse", "args": "lu qr iter eigen"},
-            {"name": "sparse-3", "area": "sparse", "args": "py-storage py-io py-ordering py-lu py-iter py-eigen"}
+            {"name": "sparse-3", "area": "sparse", "args": "py-storage py-io py-ordering py-lu py-iter py-eigen"},
+            {"name": "tune-1", "area": "tune", "args": ""},
+            {"name": "tune-2", "area": "tune", "args": ""},
+            {"name": "tune-3", "area": "tune", "args": ""},
+            {"name": "tune-4", "area": "tune", "args": ""},
+            {"name": "tune-5", "area": "tune", "args": ""},
+            {"name": "tune-6", "area": "tune", "args": ""},
+            {"name": "tune-7", "area": "tune", "args": ""},
+            {"name": "tune-8", "area": "tune", "args": ""},
+            {"name": "tune-9", "area": "tune", "args": ""},
+            {"name": "tune-10", "area": "tune", "args": ""},
+            {"name": "tune-11", "area": "tune", "args": ""},
+            {"name": "tune-12", "area": "tune", "args": ""}
           ]'
           areas=$(echo "${AREAS:-all}" | tr ',' ' ')
           if [ "$areas" = all ] || [ -z "${areas// /}" ]; then
-            sel=$shards
+            # Not tune: it is no scoreboard, and runs when it is asked for.
+            sel=$(jq -c '[.[] | select(.area != "tune")]' <<< "$shards")
           else
             want=$(printf '%s\n' $areas | jq -R . | jq -cs .)
             unknown=$(jq -r --argjson w "$want" '[.[].area] as $k | $w - $k | join(" ")' <<< "$shards")
@@ -93,6 +136,29 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check that the runner has the instructions of the target CPU
+        if: inputs.target_cpu != 'baseline'
+        run: |
+          # A binary built for instructions that the runner lacks stops with an illegal
+          # instruction somewhere in the run: say so now. Every family in the pool has those of
+          # x86-64-v3; the EPYC 7763 lacks the AVX-512 of x86-64-v4 (run the shard again for
+          # another machine).
+          case $TARGET_CPU in
+            x86-64-v3) need="avx2 fma bmi1 bmi2 movbe" ;;
+            x86-64-v4) need="avx2 fma bmi1 bmi2 movbe avx512f avx512bw avx512cd avx512dq avx512vl" ;;
+            *) need="" ;;
+          esac
+          model=$(lscpu | sed -n 's/^Model name: *//p')
+          missing=
+          for flag in $need; do
+            grep -m 1 '^flags' /proc/cpuinfo | grep -qw "$flag" || missing="$missing $flag"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::$model lacks$missing, which $TARGET_CPU needs"
+            exit 1
+          fi
+          echo "$model has the instructions of $TARGET_CPU"
 
       - name: Install the C and C++ references
         run: |
@@ -141,6 +207,7 @@ jobs:
           {
             echo "shard: ${{ matrix.name }} (${{ matrix.area }} ${{ matrix.args }})"
             echo "commit: $GITHUB_SHA"
+            echo "target-cpu: $TARGET_CPU"
             uname -a
             lscpu
             free -h

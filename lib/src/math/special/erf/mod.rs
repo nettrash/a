@@ -16,8 +16,8 @@
 //! are this area's own minimax fits (`tables.rs`, made by `gen_tables.py` with mpmath); the `f32`
 //! form's interpolants (`ERF_F32`) are printed by `gen_f32.py`.
 
-mod complex;
-mod tables;
+pub(crate) mod complex;
+pub(crate) mod tables;
 
 use super::dd::{Dd, fast_two_sum, two_prod, two_sum};
 use super::{Real, via};
@@ -36,11 +36,13 @@ const SQRT_PI_2_LO: f64 = -3.833_293_249_912_899_3e-17;
 /// (for the polynomials only; the exact products of [`two_prod`] use `mul_add` always).
 #[inline(always)]
 fn fma(a: f64, b: f64, c: f64) -> f64 {
-    if cfg!(any(
-        target_arch = "aarch64",
-        target_arch = "s390x",
-        target_feature = "fma"
-    )) {
+    if super::FUSED
+        || cfg!(any(
+            target_arch = "aarch64",
+            target_arch = "s390x",
+            target_feature = "fma"
+        ))
+    {
         a.mul_add(b, c)
     } else {
         a * b + c
@@ -181,9 +183,11 @@ fn erfc_pos(x: f64) -> (Dd, i64) {
     (mul_dd(e, erfcx_pos(x)), k)
 }
 
+fma_entry!(erf, #[inline] pub(crate) fn erf_f64(x: f64) -> f64 = erf_f64_k);
+
 /// `erf(x)` of an `f64`.
-#[inline]
-pub(crate) fn erf_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn erf_f64_k(x: f64) -> f64 {
     let a = x.abs();
     if a < 0.5 {
         return x.mul_add(erf_q(x * x), x);
@@ -309,11 +313,13 @@ const ERF_F32: [[f64; 13]; 7] = [
     ],
 ];
 
+fma_entry!(erf, #[inline] pub(crate) fn erf_f32(x: f64) -> f64 = erf_f32_k);
+
 /// `erf(x)` for the `f32` form: on `1/2 ≤ |x| < 4` a polynomial of `ERF_F32`, good to `2⁻⁵⁰`, so
 /// that the `f32` rounding is that of the true value but within `2⁻²⁶` ulp of a halfway point
 /// (from `erfc(3.92) < 2⁻²⁵` the `f32` is ±1); elsewhere `erf_f64`.
-#[inline]
-pub(crate) fn erf_f32(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn erf_f32_k(x: f64) -> f64 {
     let a = x.abs();
     if !(0.5..4.0).contains(&a) {
         return erf_f64(x);
@@ -322,9 +328,11 @@ pub(crate) fn erf_f32(x: f64) -> f64 {
     super::bessel::kernels::estrin(a - (0.75 + 0.5 * i as f64), &ERF_F32[i]).copysign(x)
 }
 
+fma_entry!(erf, #[inline] pub(crate) fn erfc_f64(x: f64) -> f64 = erfc_f64_k);
+
 /// `erfc(x)` of an `f64`.
-#[inline]
-pub(crate) fn erfc_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn erfc_f64_k(x: f64) -> f64 {
     let a = x.abs();
     if a < 0.5 {
         // (1 − x) − x·q, with 1 − x exact as two doubles.
@@ -349,13 +357,14 @@ pub(crate) fn erfc_f64(x: f64) -> f64 {
     s + (e - pl)
 }
 
+fma_fn!(#[cold] #[inline(never)] fn erfcx_huge(x: f64) -> f64 = erfcx_huge_k);
+
 /// `erfcx(x)` for `2⁹⁶⁰ ≤ x < ∞`: `1/(√π x)` to the last bit (`1/(2x²) < 2⁻¹⁹²⁰`), with `x`
 /// scaled by `2⁻⁵¹²` first, so that `1/x` and the product stay double-doubles of normal words
 /// (beyond about `2¹⁰¹⁵` their low words would fall into the subnormals), and the result scaled
 /// back with one rounding, also where it is subnormal.
-#[cold]
-#[inline(never)]
-fn erfcx_huge(x: f64) -> f64 {
+#[inline(always)]
+fn erfcx_huge_k(x: f64) -> f64 {
     // 1/√π as a double-double (the exact limit, not the fit's constant term).
     const C: Dd = Dd {
         hi: 0.564_189_583_547_756_3,
@@ -366,19 +375,22 @@ fn erfcx_huge(x: f64) -> f64 {
     scale_dd(Dd { hi, lo }, -512)
 }
 
+fma_fn!(#[cold] #[inline(never)] fn dawson_huge(x: f64) -> f64 = dawson_huge_k);
+
 /// `F(x)` for `2⁹⁶⁰ ≤ x < ∞`: `1/(2x)` to the last bit, `1/x` of `x·2⁻⁵¹²` as a double-double
 /// scaled back with one rounding, as in [`erfcx_huge`].
-#[cold]
-#[inline(never)]
-fn dawson_huge(x: f64) -> f64 {
+#[inline(always)]
+fn dawson_huge_k(x: f64) -> f64 {
     let p = recip_dd(x * pow2(-512));
     let (hi, lo) = fast_two_sum(p.hi, p.lo);
     scale_dd(Dd { hi, lo }, -513)
 }
 
+fma_entry!(erf, #[inline] pub(crate) fn erfcx_f64(x: f64) -> f64 = erfcx_f64_k);
+
 /// `erfcx(x) = e^(x²)·erfc(x)` of an `f64`.
-#[inline]
-pub(crate) fn erfcx_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn erfcx_f64_k(x: f64) -> f64 {
     if x >= 0.5 {
         // 2⁹⁶⁰.
         if x >= 9.745_314_011_4e288 {
@@ -482,8 +494,10 @@ fn erfc_inv_tail(c: f64) -> f64 {
     y0 - u / y0.mul_add(u, 1.0)
 }
 
-#[inline]
-fn erf_inv_f64(x: f64) -> f64 {
+fma_entry!(erf, #[inline] pub(crate) fn erf_inv_f64(x: f64) -> f64 = erf_inv_f64_k);
+
+#[inline(always)]
+pub(crate) fn erf_inv_f64_k(x: f64) -> f64 {
     let a = x.abs();
     if a <= 0.5 {
         if a < 1e-150 {
@@ -507,8 +521,10 @@ fn erf_inv_f64(x: f64) -> f64 {
     f64::NAN
 }
 
-#[inline]
-fn erfc_inv_f64(c: f64) -> f64 {
+fma_entry!(erf, #[inline] pub(crate) fn erfc_inv_f64(c: f64) -> f64 = erfc_inv_f64_k);
+
+#[inline(always)]
+pub(crate) fn erfc_inv_f64_k(c: f64) -> f64 {
     if c > 0.0 && c <= 0.5 {
         return erfc_inv_tail(c);
     }
@@ -545,9 +561,11 @@ pub fn dawson<T: Real>(x: T) -> T {
     via(x, dawson_f64)
 }
 
+fma_entry!(erf, #[inline] pub(crate) fn dawson_f64(x: f64) -> f64 = dawson_f64_k);
+
 /// Dawson's integral of an `f64`.
-#[inline]
-pub(crate) fn dawson_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn dawson_f64_k(x: f64) -> f64 {
     let a = x.abs();
     if a < 0.5 {
         let t = x * x;
@@ -596,8 +614,11 @@ fn sin_cos_half_pi_sq(x: f64) -> (f64, f64) {
     }
 }
 
+fma_entry!(erf, pub(crate) fn fresnel_f64(x: f64) -> (f64, f64) = fresnel_f64_k);
+
 /// The Fresnel integrals of an `f64`.
-pub(crate) fn fresnel_f64(x: f64) -> (f64, f64) {
+#[inline(always)]
+pub(crate) fn fresnel_f64_k(x: f64) -> (f64, f64) {
     let a = x.abs();
     if a < 1.0 {
         if a < 4.5e-100 {

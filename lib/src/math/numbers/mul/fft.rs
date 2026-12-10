@@ -121,6 +121,7 @@ mod arch;
 
 use arch::{V, four};
 
+pub(in super::super) use arch::FAST;
 pub(super) use arch::{FFT_MUL, FFT_MUL_UNBALANCED, FFT_SQR};
 
 // Products of polynomials modulo a word by these transforms.

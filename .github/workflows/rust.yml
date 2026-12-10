@@ -73,6 +73,32 @@ jobs:
           echo "::endgroup::"
         done
 
+  target-cpu:
+    # The published crate needs no target CPU, but a user may set one. A release build for
+    # x86-64-v3 lets the compiler inline and vectorise what the baseline build keeps apart: it
+    # once failed to compile (an assembly block left without registers), and its code paths are
+    # not those of the other jobs.
+    name: test (target-cpu x86-64-v3)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: lib
+
+    env:
+      RUSTFLAGS: -C target-cpu=x86-64-v3
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: stable
+
+    - name: Run tests
+      run: cargo test --release --verbose
+
   baseline:
     # `--cfg a_baseline` makes every run-time CPU feature check report "absent" (see lib/Cargo.toml),
     # so this run tests the portable fallbacks that the runners' own instructions would skip.

@@ -74,22 +74,14 @@ impl Odd {
     pub(in super::super) fn plus(&self, a: u64, b: u64) -> u64 {
         let m = self.ring.m;
         let (s, carry) = a.overflowing_add(b);
-        if carry || s >= m {
-            s.wrapping_sub(m)
-        } else {
-            s
-        }
+        select_unpredictable(carry | (s >= m), s.wrapping_sub(m), s)
     }
 
     /// `a - b` for residues.
     #[inline(always)]
     pub(in super::super) fn minus(&self, a: u64, b: u64) -> u64 {
         let (d, borrow) = a.overflowing_sub(b);
-        if borrow {
-            d.wrapping_add(self.ring.m)
-        } else {
-            d
-        }
+        select_unpredictable(borrow, d.wrapping_add(self.ring.m), d)
     }
 
     /// The residue `a` to the power `e`: 1 for `e = 0`. From the low bit up, the bits in pairs:
@@ -174,44 +166,36 @@ pub(in super::super) fn gcd(mut a: u64, mut b: u64) -> u64 {
 }
 
 /// The inverse of `a` modulo `m >= 1`, below `m`, or `None` when they have a common factor:
-/// Euclid's algorithm with the cofactor of `a`, the quotients of 1, 2 and 3 (more than three
-/// quarters of them) by subtractions and the others by a division. Modulo 1 it is 0.
+/// Euclid's algorithm with the cofactor of `a`, two steps a turn so that nothing changes places,
+/// and every quotient by a division. Modulo 1 it is 0.
+///
+/// Three quotients in four are 1, 2 or 3, and subtractions behind branches find those without a
+/// division, but which branch is taken depends on the data: on inputs the processor has not seen
+/// before most of them are mispredicted, and the inverse then takes 1.4 to 2 times as long as
+/// this one (measured on an Apple M4 Max, three EPYC and three Xeon models; `numbers-wb inverse`
+/// of the repository's `bench` times the two). The division's only branch is the end of the loop.
 pub(in super::super) fn inverse(a: u64, m: u64) -> Option<u64> {
     if m == 1 {
         return Some(0);
     }
     let (mut r0, mut r1) = (m, a % m);
-    // The cofactors of `a`, with their signs apart: `t0` and `t1` alternate in sign.
+    // The magnitudes of the cofactors of `a`: that of `r0` is negative, that of `r1` positive.
+    // Neither passes `m`, which the cofactor of a remainder of 0 is at most.
     let (mut t0, mut t1) = (0u64, 1u64);
-    let mut odd = false;
-    while r1 != 0 {
-        let mut r = r0 - r1;
-        let q = if r < r1 {
-            1
-        } else {
-            r -= r1;
-            if r < r1 {
-                2
-            } else {
-                r -= r1;
-                if r < r1 {
-                    3
-                } else {
-                    let q = r0 / r1;
-                    r = r0 - q * r1;
-                    q
-                }
-            }
-        };
-        (r0, r1) = (r1, r);
-        (t0, t1) = (t1, t0 + q * t1);
-        odd = !odd;
+    loop {
+        if r1 == 0 {
+            return if r0 == 1 { Some(m - t0) } else { None };
+        }
+        let q = r0 / r1;
+        r0 -= q * r1;
+        t0 += q * t1;
+        if r0 == 0 {
+            return if r1 == 1 { Some(t1) } else { None };
+        }
+        let q = r1 / r0;
+        r1 -= q * r0;
+        t1 += q * t0;
     }
-    if r0 != 1 {
-        return None;
-    }
-    // `t0` is the magnitude of the cofactor; it is negative after an even number of steps.
-    Some(if odd { t0 } else { m - t0 })
 }
 
 /// The integer square root, rounded down.

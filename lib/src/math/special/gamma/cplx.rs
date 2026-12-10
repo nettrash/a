@@ -46,7 +46,7 @@ struct Cdd {
 }
 
 impl Cdd {
-    #[inline]
+    #[inline(always)]
     fn mul(self, b: Cdd) -> Cdd {
         Cdd {
             re: self.re.mul(b.re).sub(self.im.mul(b.im)),
@@ -54,7 +54,7 @@ impl Cdd {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn sub(self, b: Cdd) -> Cdd {
         Cdd {
             re: self.re.sub(b.re),
@@ -62,7 +62,7 @@ impl Cdd {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn add_re(self, k: f64) -> Cdd {
         Cdd {
             re: self.re.add_f64(k),
@@ -70,6 +70,8 @@ impl Cdd {
         }
     }
 }
+
+fma_fn!(fn arg_over_pi(x: Dd, y: Dd) -> Dd = arg_over_pi_k);
 
 /// `θ/π` with `θ = arg(x + iy) ∈ [−π, π]` (the signs of the zeros as for `atan2`), as a
 /// double-double to about `2⁻¹⁰⁰` absolute, for a finite nonzero `x + iy`. The octant from the
@@ -79,7 +81,8 @@ impl Cdd {
 /// `atan(u) = u − u³/3 + u⁵/5 − u⁷T(u²)` with the first three terms in double-double. (Stirling's
 /// series multiplies the error of the argument by `|z|`: a rounded `atan2` corrected by the sine
 /// and cosine, which are good to `2⁻⁵⁷`, gave errors of 2.4 ε at `|z| = 130`.)
-fn arg_over_pi(x: Dd, y: Dd) -> Dd {
+#[inline(always)]
+fn arg_over_pi_k(x: Dd, y: Dd) -> Dd {
     let ax = if x.hi < 0.0 { x.neg() } else { x };
     let ay = if y.hi < 0.0 { y.neg() } else { y };
     // |y| > |x|: φ is the angle from the imaginary axis.
@@ -121,14 +124,17 @@ fn arg_over_pi(x: Dd, y: Dd) -> Dd {
 }
 
 /// `2^e` for any `e` in `−2044..=2046`, as two factors in range.
-#[inline]
+#[inline(always)]
 fn pow2_pair(e: i32) -> (f64, f64) {
     let a = e / 2;
     (pow2i(a), pow2i(e - a))
 }
 
+fma_fn!(fn ln_c(w: Cdd) -> Cdd = ln_c_k);
+
 /// The principal `ln w` of a nonzero finite complex double-double.
-fn ln_c(w: Cdd) -> Cdd {
+#[inline(always)]
+fn ln_c_k(w: Cdd) -> Cdd {
     let m = w.re.hi.abs().max(w.im.hi.abs());
     // ⌊log₂ m⌋, then x² + y² of the scaled parts (no overflow or underflow).
     let k = if m < f64::MIN_POSITIVE {
@@ -159,8 +165,11 @@ fn ln_c(w: Cdd) -> Cdd {
     Cdd { re, im }
 }
 
+fma_fn!(fn stirling_c(w: Cdd) -> Cdd = stirling_c_k);
+
 /// Stirling's series of `ln Γ(w)` for `|w| ≥ 10`, `Re w ≥ 0`.
-fn stirling_c(w: Cdd) -> Cdd {
+#[inline(always)]
+fn stirling_c_k(w: Cdd) -> Cdd {
     let l = ln_c(w);
     let xm = w.re.add_f64(-0.5);
     let re = xm.mul(l.re).sub(w.im.mul(l.im)).sub(w.re).add(LN_SQRT_2PI);
@@ -179,8 +188,11 @@ fn stirling_c(w: Cdd) -> Cdd {
     }
 }
 
+fma_fn!(fn lgamma_right(w: Cdd) -> Cdd = lgamma_right_k);
+
 /// `ln Γ(w)` for `Re w ≥ 0`, `Im w > 0`, by Stirling's series after shifting `|w|` past 10.
-fn lgamma_right(w: Cdd) -> Cdd {
+#[inline(always)]
+fn lgamma_right_k(w: Cdd) -> Cdd {
     let (x, y) = (w.re.hi, w.im.hi);
     if x * x + y * y >= 100.0 {
         return stirling_c(w);
@@ -206,6 +218,7 @@ fn lgamma_right(w: Cdd) -> Cdd {
 }
 
 /// `Σ c[k] w^(k+1)` in complex f64.
+#[inline(always)]
 fn taylor(w: Complex<f64>, c: &[f64]) -> Complex<f64> {
     let mut s = Complex::new(c[c.len() - 1], 0.0);
     for &ck in c.iter().rev().skip(1) {
@@ -214,8 +227,11 @@ fn taylor(w: Complex<f64>, c: &[f64]) -> Complex<f64> {
     s * w
 }
 
+fma_fn!(fn lgamma_upper(z: Complex<f64>) -> Cdd = lgamma_upper_k);
+
 /// `ln Γ(z)` for `Im z > 0`, as a complex double-double.
-fn lgamma_upper(z: Complex<f64>) -> Cdd {
+#[inline(always)]
+fn lgamma_upper_k(z: Complex<f64>) -> Cdd {
     let (x, y) = (z.re, z.im);
     let d1 = Complex::new(x - 1.0, y);
     if d1.norm_sqr() < 0.0625 {
@@ -266,8 +282,11 @@ fn lgamma_upper(z: Complex<f64>) -> Cdd {
     Cdd { re, im }
 }
 
+fma_entry!(gamma::cplx, pub(crate) fn lgamma_c64(z: Complex<f64>) -> Complex<f64> = lgamma_c64_k);
+
 /// The principal branch of `ln Γ(z)` of a `Complex<f64>`.
-pub(crate) fn lgamma_c64(z: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn lgamma_c64_k(z: Complex<f64>) -> Complex<f64> {
     let (x, y) = (z.re, z.im);
     if !(x.is_finite() && y.is_finite()) {
         if x.is_nan() || y.is_nan() {
@@ -309,8 +328,11 @@ pub(crate) fn lgamma_c64(z: Complex<f64>) -> Complex<f64> {
     }
 }
 
+fma_entry!(gamma::cplx, pub(crate) fn gamma_c64(z: Complex<f64>) -> Complex<f64> = gamma_c64_k);
+
 /// `Γ(z)` of a `Complex<f64>`.
-pub(crate) fn gamma_c64(z: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn gamma_c64_k(z: Complex<f64>) -> Complex<f64> {
     let (x, y) = (z.re, z.im);
     if !(x.is_finite() && y.is_finite()) {
         if x.is_nan() || y.is_nan() {
@@ -347,6 +369,7 @@ pub(crate) fn gamma_c64(z: Complex<f64>) -> Complex<f64> {
 
 /// `θ/π` of a double-double angle `θ`, as a double-double (`θ − q_h·π` exact, `q_h·π_lo` with
 /// its rounding error: `θ` is `Im ln Γ(z)`, of the size of `|z| ln |z|`).
+#[inline(always)]
 fn over_pi(t: Dd) -> Dd {
     let qh = t.hi / PI_HI;
     let (p, e) = two_prod(qh, PI_LO);
@@ -357,11 +380,13 @@ fn over_pi(t: Dd) -> Dd {
 /// `sin θ` of a double-double angle, to about `2⁻⁵⁷` relative: `sin(πq)` with both parts of
 /// `q = θ/π` reduced exactly (from `|q|` of about 10⁷ on, the low part alone is too large for a
 /// first-order step).
+#[inline(always)]
 fn sin_of(t: Dd) -> Dd {
     sin_pi_of_dd(over_pi(t))
 }
 
 /// `cos θ` of a double-double angle, to about `2⁻⁵⁷` relative (as `sin_of`).
+#[inline(always)]
 fn cos_of(t: Dd) -> Dd {
     cos_pi_of_dd(over_pi(t))
 }

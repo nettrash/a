@@ -7,8 +7,13 @@ use super::aarch64::{
     pseudo_mul_4, pseudo_sqr_4, pseudo_sub_4, redc_wide_4, redc_wide_6, sub_wide_4, sub_wide_6,
     sub_wide_mod_4, sub_wide_mod_6,
 };
-#[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", target_endian = "little", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+))]
 use super::same;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+use super::x86_64;
 use super::{Field, array_of, halve, number_of};
 use crate::math::field::TypedKernel;
 #[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
@@ -52,9 +57,13 @@ pub(crate) struct Mont<const N: usize> {
     r2: [u64; N],
     /// Whether the top bit of `m` is clear, `m < R / 2`: then a product's rows never carry out of
     /// `N + 1` limbs and keep below `2 m`, and the kernels of four and six limbs on aarch64 drop
-    /// the carries above (decided here, once).
+    /// the carries above, as those of four to six limbs on x86-64 with BMI2 and ADX do (decided
+    /// here, once).
     #[cfg_attr(
-        not(all(target_arch = "aarch64", target_endian = "little", not(miri))),
+        not(any(
+            all(target_arch = "aarch64", target_endian = "little", not(miri)),
+            all(target_arch = "x86_64", not(miri))
+        )),
         allow(dead_code)
     )]
     spare: bool,
@@ -62,7 +71,10 @@ pub(crate) struct Mont<const N: usize> {
     /// is one, and the products of two such sums below `m R`, which the lazy reduction of
     /// [`mul_complex`](Mont::mul_complex) takes (decided here, once).
     #[cfg_attr(
-        not(all(target_arch = "aarch64", target_endian = "little", not(miri))),
+        not(any(
+            all(target_arch = "aarch64", target_endian = "little", not(miri)),
+            all(target_arch = "x86_64", not(miri))
+        )),
         allow(dead_code)
     )]
     spare2: bool,
@@ -108,6 +120,10 @@ impl<const N: usize> Mont<N> {
                 }
             }
         }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if let Some(r) = x86_product(a, b, &k.m, k.minv, k.spare) {
+            return r;
+        }
         if N >= KERNEL {
             let mut t = MaybeUninit::<[u64; 2 * MAX]>::uninit();
             let t = t.as_mut_ptr().cast::<u64>();
@@ -139,6 +155,10 @@ impl<const N: usize> Mont<N> {
                 }
             }
         }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if let Some(r) = x86_product(a, a, &k.m, k.minv, k.spare) {
+            return r;
+        }
         if N >= KERNEL {
             let mut t = MaybeUninit::<[u64; 2 * MAX]>::uninit();
             let t = t.as_mut_ptr().cast::<u64>();
@@ -160,9 +180,7 @@ impl<const N: usize> Mont<N> {
             6 => return *same(&mont_add_6(same(a), same(b), same(&k.m))),
             _ => {}
         }
-        let (s, carry) = add_n(a, b);
-        let (d, borrow) = sub_n(&s, &k.m);
-        select(carry || !borrow, &d, &s)
+        portable_add(a, b, &k.m)
     }
 
     /// `a - b mod m` for a typed field.
@@ -174,9 +192,7 @@ impl<const N: usize> Mont<N> {
             6 => return *same(&mont_sub_6(same(a), same(b), same(&k.m))),
             _ => {}
         }
-        let (d, borrow) = sub_n(a, b);
-        let (s, _) = add_n(&d, &k.m);
-        select(borrow, &s, &d)
+        portable_sub(a, b, &k.m)
     }
 
     /// `-a mod m` for a typed field.
@@ -243,6 +259,10 @@ impl<const N: usize> Mont<N> {
                 _ => {}
             }
         }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if let Some(r) = x86_product(a, b, &self.m, self.minv, self.spare) {
+            return r;
+        }
         if N >= KERNEL {
             let mut t = MaybeUninit::<[u64; 2 * MAX]>::uninit();
             let t = t.as_mut_ptr().cast::<u64>();
@@ -269,6 +289,11 @@ impl<const N: usize> Mont<N> {
                 _ => {}
             }
         }
+        // On x86-64 too the product by itself is the square: one block of rows.
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if let Some(r) = x86_product(a, a, &self.m, self.minv, self.spare) {
+            return r;
+        }
         if N >= KERNEL {
             let mut t = MaybeUninit::<[u64; 2 * MAX]>::uninit();
             let t = t.as_mut_ptr().cast::<u64>();
@@ -285,7 +310,8 @@ impl<const N: usize> Mont<N> {
     /// `−1` is not a square: `(a₀b₀ − a₁b₁) + ((a₀ + a₁)(b₀ + b₁) − a₀b₀ − a₁b₁)u`, Karatsuba's
     /// three products.
     ///
-    /// For a prime with two spare bits, by four and six limbs on aarch64, by a lazy reduction: the
+    /// For a prime with two spare bits, by four and six limbs on aarch64 (and on x86-64 with BMI2
+    /// and ADX), by a lazy reduction: the
     /// three products as double-width values, of `2 N` limbs and not reduced, the sums `a₀ + a₁`
     /// and `b₀ + b₁` not reduced either (below `2 m`, so their product is below `4 m² < m R`), then
     /// `a₀b₀ − a₁b₁` modulo `m R` (plus `m R` on a borrow) and `(a₀ + a₁)(b₀ + b₁) − a₀b₀ − a₁b₁`,
@@ -331,6 +357,38 @@ impl<const N: usize> Mont<N> {
                 _ => {}
             }
         }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if self.spare2 && (N == 4 || N == 6) && x86_64::adx() {
+            macro_rules! lazy {
+                ($n:literal, $mul:ident, $sub:ident, $sub_mod:ident, $redc:ident) => {{
+                    let (a0, a1, b0, b1): (&[u64; $n], _, _, _) =
+                        (same(&a[0]), same(&a[1]), same(&b[0]), same(&b[1]));
+                    let m: &[u64; $n] = same(&self.m);
+                    // SAFETY: BMI2 and ADX were detected just above.
+                    let (t0, t1, t2) = unsafe {
+                        (
+                            x86_64::$mul(a0, b0),
+                            x86_64::$mul(a1, b1),
+                            x86_64::$mul(&add_n(a0, a1).0, &add_n(b0, b1).0),
+                        )
+                    };
+                    let c0 = x86_64::$sub_mod(&t0, &t1, m);
+                    let c1 = x86_64::$sub(&x86_64::$sub(&t2, &t0), &t1);
+                    // SAFETY: BMI2 and ADX were detected just above.
+                    return unsafe {
+                        [
+                            *same(&x86_64::$redc(&c0, m, self.minv)),
+                            *same(&x86_64::$redc(&c1, m, self.minv)),
+                        ]
+                    };
+                }};
+            }
+            match N {
+                4 => lazy!(4, mul_wide_4, sub_wide_4, sub_wide_mod_4, redc_wide_4),
+                6 => lazy!(6, mul_wide_6, sub_wide_6, sub_wide_mod_6, redc_wide_6),
+                _ => {}
+            }
+        }
         let v0 = self.redc_product(&a[0], &b[0]);
         let v1 = self.redc_product(&a[1], &b[1]);
         let s = self.redc_product(&self.add(&a[0], &a[1]), &self.add(&b[0], &b[1]));
@@ -340,7 +398,8 @@ impl<const N: usize> Mont<N> {
     /// The square `(a₀ + a₁u)²` in `F_m[u] / (u² + 1)`: `(a₀ + a₁)(a₀ − a₁) + 2a₀a₁u`, two
     /// products.
     ///
-    /// For a prime with two spare bits, by four and six limbs on aarch64, the operands of the
+    /// For a prime with two spare bits, by four and six limbs on aarch64 (and on x86-64 with BMI2
+    /// and ADX), the operands of the
     /// products are not reduced: `a₀ + a₁`, `a₀ + (m − a₁)` and `2a₀`, each below `2m`. The
     /// kernel's rows then stay below `3m < R` and its result `(xy + Qm)/R < (4m² + Rm)/R < 2m`, so
     /// that its one subtraction still gives a residue below `m`.
@@ -361,6 +420,33 @@ impl<const N: usize> Mont<N> {
             match N {
                 4 => lazy!(4, mont_mul_nc_4, add_plain_4),
                 6 => lazy!(6, mont_mul_nc_6, add_plain_6),
+                _ => {}
+            }
+        }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if self.spare2 && (N == 4 || N == 6) && x86_64::adx() {
+            macro_rules! lazy {
+                ($n:literal, $mul:ident) => {{
+                    let (a0, a1): (&[u64; $n], &[u64; $n]) = (same(&a[0]), same(&a[1]));
+                    let m: &[u64; $n] = same(&self.m);
+                    let (neg, _) = sub_n(m, a1);
+                    // SAFETY: BMI2 and ADX were detected just above.
+                    return unsafe {
+                        [
+                            *same(&x86_64::$mul(
+                                &add_n(a0, a1).0,
+                                &add_n(a0, &neg).0,
+                                m,
+                                self.minv,
+                            )),
+                            *same(&x86_64::$mul(&add_n(a0, a0).0, a1, m, self.minv)),
+                        ]
+                    };
+                }};
+            }
+            match N {
+                4 => lazy!(4, mont_mul_nc_4),
+                6 => lazy!(6, mont_mul_nc_6),
                 _ => {}
             }
         }
@@ -391,10 +477,33 @@ impl<const N: usize> Mont<N> {
     }
 }
 
+/// `a + b mod m` for `a` and `b` below `m`, where there is no kernel: the sum, and the sum less
+/// `m` when that is not negative.
+#[inline(always)]
+pub(super) fn portable_add<const N: usize>(a: &[u64; N], b: &[u64; N], m: &[u64; N]) -> [u64; N] {
+    let (s, carry) = add_n(a, b);
+    let (d, borrow) = sub_n(&s, m);
+    select(carry || !borrow, &d, &s)
+}
+
+/// `a - b mod m` for `a` and `b` below `m`, where there is no kernel: the difference, plus `m`
+/// when it borrowed.
+#[inline(always)]
+pub(super) fn portable_sub<const N: usize>(a: &[u64; N], b: &[u64; N], m: &[u64; N]) -> [u64; N] {
+    let (d, borrow) = sub_n(a, b);
+    let (s, _) = add_n(&d, m);
+    select(borrow, &s, &d)
+}
+
 /// `a b / R mod m`, a row of the product and a row of the reduction for each limb, for the prime
 /// `m` with `minv = -1 / m mod 2^64`.
 #[inline(always)]
-fn rows<const N: usize>(a: &[u64; N], b: &[u64; N], m: &[u64; N], minv: u64) -> [u64; N] {
+pub(super) fn rows<const N: usize>(
+    a: &[u64; N],
+    b: &[u64; N],
+    m: &[u64; N],
+    minv: u64,
+) -> [u64; N] {
     let mut t = [0u64; N];
     let mut top = 0u64;
     for &bi in b {
@@ -441,6 +550,37 @@ unsafe fn reduce<const N: usize>(t: *mut u64, m: &[u64; N], minv2: [u64; 2]) -> 
     // The kernel's result is below `R + m`, and a residue here below `m`.
     let (d, borrow) = sub_n(&r, m);
     select(over || !borrow, &d, &r)
+}
+
+/// `a b / R mod m` by the x86-64 kernel of `N` limbs, when there is one and the CPU has BMI2 and
+/// ADX: the rows on registers up to six limbs, without the limb above them for a prime with a
+/// `spare` top bit, and the rows on the stack from seven.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[inline(always)]
+fn x86_product<const N: usize>(
+    a: &[u64; N],
+    b: &[u64; N],
+    m: &[u64; N],
+    minv: u64,
+    spare: bool,
+) -> Option<[u64; N]> {
+    if !(4..=9).contains(&N) || !x86_64::adx() {
+        return None;
+    }
+    // SAFETY: BMI2 and ADX were detected just above.
+    unsafe {
+        Some(match (N, spare) {
+            (4, true) => *same(&x86_64::mont_mul_nc_4(same(a), same(b), same(m), minv)),
+            (5, true) => *same(&x86_64::mont_mul_nc_5(same(a), same(b), same(m), minv)),
+            (6, true) => *same(&x86_64::mont_mul_nc_6(same(a), same(b), same(m), minv)),
+            (4, false) => *same(&x86_64::mont_mul_4(same(a), same(b), same(m), minv)),
+            (5, false) => *same(&x86_64::mont_mul_5(same(a), same(b), same(m), minv)),
+            (6, false) => *same(&x86_64::mont_mul_6(same(a), same(b), same(m), minv)),
+            (7, _) => *same(&x86_64::mont_mul_7(same(a), same(b), same(m), minv)),
+            (8, _) => *same(&x86_64::mont_mul_8(same(a), same(b), same(m), minv)),
+            _ => *same(&x86_64::mont_mul_9(same(a), same(b), same(m), minv)),
+        })
+    }
 }
 
 /// `a + b` and the carry out.
@@ -519,9 +659,7 @@ impl<const N: usize> Field for Mont<N> {
             6 => return *same(&mont_add_6(same(a), same(b), same(&self.m))),
             _ => {}
         }
-        let (s, carry) = add_n(a, b);
-        let (d, borrow) = sub_n(&s, &self.m);
-        select(carry || !borrow, &d, &s)
+        portable_add(a, b, &self.m)
     }
 
     #[inline(always)]
@@ -532,9 +670,7 @@ impl<const N: usize> Field for Mont<N> {
             6 => return *same(&mont_sub_6(same(a), same(b), same(&self.m))),
             _ => {}
         }
-        let (d, borrow) = sub_n(a, b);
-        let (s, _) = add_n(&d, &self.m);
-        select(borrow, &s, &d)
+        portable_sub(a, b, &self.m)
     }
 
     #[inline(always)]

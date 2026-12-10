@@ -29,6 +29,12 @@
 //!   eigenvalues and functions of matrices, the exact determinants, solutions and inverses of
 //!   matrices of numbers and rationals, the Hermite and Smith normal forms, and matrices over the
 //!   prime fields `GF(p)` and over `GF(2)`.
+//! * [`mpoly`]: polynomials in several variables with coefficients that are numbers, rationals or
+//!   residues modulo a prime, in the lexicographic, graded, weighted and block orders: their
+//!   products and division by several divisors, greatest common divisors, resultants and
+//!   square-free factorisations, Gröbner bases by Buchberger's algorithm and by F4 with the
+//!   operations on ideals, the change of order of a basis, and the solutions of systems that have
+//!   finitely many, exact, in certain boxes or over a prime field.
 //! * [`numbers`]: integers of any size, stored as a sign and the bytes of the absolute value
 //!   in either byte order; they add with `+` and `+=`, subtract with `-` and `-=`, multiply
 //!   with `*` and `*=`, divide with `/`, `/=`, `%` and `%=`, shift with `<<`, `>>`, `<<=` and
@@ -48,6 +54,10 @@
 //! * [`quaternion`]: quaternions with `f32` or `f64` parts, their arithmetic, exponentials,
 //!   logarithms and powers, and rotations: axis and angle, rotation vectors and matrices, Euler
 //!   angles in SciPy's 24 conventions, rotating vectors, slerp, nlerp and shortest arcs.
+//! * [`random`]: seeded pseudorandom generators (SplitMix64, xoshiro256**, PCG64 and the
+//!   counter-based Philox4x32) behind one trait, with uniform floats, integers in a range without
+//!   bias, shuffles and samples without replacement; the same stream on every platform; not for
+//!   cryptography.
 //! * [`rational`]: rational numbers in lowest terms over [`numbers`], their arithmetic with `+`,
 //!   `-`, `*` and `/`, with numbers and primitive integers too, comparisons, rounding, and their
 //!   conversions from and to integers, text and floats; continued fractions, best approximations
@@ -61,6 +71,9 @@
 //!   with the incomplete gamma and beta functions and their inverses, the error functions,
 //!   Bessel and Airy functions, the Riemann and Hurwitz zeta functions and polylogarithms, the
 //!   Lambert W function, exponential and elliptic integrals and the orthogonal polynomials.
+//! * [`stats`]: probability distributions of `f32` and `f64` behind the traits `Continuous`,
+//!   `Discrete`, `Moments` and `Sample`: densities, distribution functions with the upper tail
+//!   computed as such, quantiles and moments, each to a stated bound in units in the last place.
 //! * [`uint`]: fixed-width integers of `N` 64-bit limbs on the stack, unsigned and signed, with
 //!   the operators and the checked, wrapping, overflowing and saturating arithmetic of the
 //!   primitive integers, text in any radix, and conversions to and from [`numbers`]; Montgomery
@@ -81,6 +94,8 @@ pub mod float;
 pub mod lattice;
 #[cfg(feature = "matrix")]
 pub mod matrix;
+#[cfg(feature = "mpoly")]
+pub mod mpoly;
 #[cfg(feature = "numbers")]
 pub mod numbers;
 #[cfg(feature = "numerics")]
@@ -91,11 +106,15 @@ pub mod pairing;
 pub mod poly;
 #[cfg(feature = "quaternion")]
 pub mod quaternion;
+#[cfg(feature = "random")]
+pub mod random;
 #[cfg(feature = "rational")]
 pub mod rational;
 #[cfg(feature = "sparse")]
 pub mod sparse;
 #[cfg(feature = "special")]
 pub mod special;
+#[cfg(feature = "stats")]
+pub mod stats;
 #[cfg(feature = "uint")]
 pub mod uint;

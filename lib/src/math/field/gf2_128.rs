@@ -9,6 +9,8 @@
 //! reversing the bits. A product is the carry-less product of two 128-bit polynomials by
 //! Karatsuba's method, three products of words by the CPU's instruction where it has one
 //! ([`Clmul::detect`]), then the reduction by `x¹²⁸ = x⁷ + x² + x + 1`, two folds of the top half.
+//! Where the CPU has `PMULL` (aarch64) or `PCLMULQDQ` (x86_64, found at run time) the product and
+//! its reduction stay in vector registers, and GHASH reduces once for every eight or four blocks.
 //! A square spreads the bits, a zero after each, and reduces the same way, with no products. The
 //! inverse is Itoh and Tsujii's `a⁻¹ = (a^(2¹²⁷ − 1))²`, 12 products and 127 squares.
 //!
@@ -17,6 +19,8 @@
 
 use super::binary::Clmul;
 use super::binary_clmul as clmul;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+use super::gf2_128_pclmul as pclmul;
 #[cfg(all(target_arch = "aarch64", target_feature = "aes", not(miri)))]
 use super::gf2_128_pmull as pmull;
 use core::fmt;
@@ -169,9 +173,18 @@ impl Gf2_128 {
     pub fn square(self) -> Gf2_128 {
         #[cfg(all(target_arch = "aarch64", target_feature = "aes", not(miri)))]
         return Gf2_128(pmull::sqr(self.0));
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if pclmul::has_mul() {
+            // SAFETY: the CPU has `PCLMULQDQ`, found just above.
+            return Gf2_128(unsafe { pclmul::sqr(self.0) });
+        }
         #[allow(unreachable_code)]
         let mut p = [0u64; 4];
-        clmul::square(&[self.0 as u64, (self.0 >> 64) as u64], &mut p);
+        clmul::square(
+            Clmul::Portable,
+            &[self.0 as u64, (self.0 >> 64) as u64],
+            &mut p,
+        );
         reduce(p)
     }
 
@@ -315,6 +328,18 @@ fn absorb(mut y: Gf2_128, h: Gf2_128, x: &[u8]) -> Gf2_128 {
         block[..x.len() - whole].copy_from_slice(&x[whole..]);
         return (y + Gf2_128::from_bytes(block)) * h;
     }
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if pclmul::has_ghash() {
+        let whole = x.len() & !15;
+        // SAFETY: the CPU has `PCLMULQDQ` and SSSE3, found just above.
+        y = Gf2_128(unsafe { pclmul::ghash(y.0, h.0, &x[..whole]) });
+        if whole == x.len() {
+            return y;
+        }
+        let mut block = [0u8; 16];
+        block[..x.len() - whole].copy_from_slice(&x[whole..]);
+        return (y + Gf2_128::from_bytes(block)) * h;
+    }
     #[allow(unreachable_code)]
     for chunk in x.chunks(16) {
         let mut block = [0u8; 16];
@@ -367,6 +392,11 @@ impl Mul for Gf2_128 {
     fn mul(self, rhs: Gf2_128) -> Gf2_128 {
         #[cfg(all(target_arch = "aarch64", target_feature = "aes", not(miri)))]
         return Gf2_128(pmull::mul(self.0, rhs.0));
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if pclmul::has_mul() {
+            // SAFETY: the CPU has `PCLMULQDQ`, found just above.
+            return Gf2_128(unsafe { pclmul::mul(self.0, rhs.0) });
+        }
         #[allow(unreachable_code)]
         self.mul_with(rhs, Clmul::detect())
     }

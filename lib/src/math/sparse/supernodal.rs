@@ -32,7 +32,7 @@ use super::SparseMatrix;
 use super::symbolic::{Lower, NONE, Symbolic};
 use crate::math::complex::Float;
 use crate::math::matrix::blas::{Op, Side, Uplo, gemm, trsm};
-use crate::math::matrix::{Matrix, Scalar, cholesky_in_place};
+use crate::math::matrix::{Matrix, Scalar, avx2_fma_copy, avx2_fma_method, cholesky_in_place};
 
 /// The supernodal factor of `P·A·Pᵀ`: `L` with `L·Lᴴ`, or the unit `L` and `D` with `L·D·Lᴴ`.
 #[derive(Clone)]
@@ -500,11 +500,17 @@ impl<T: Scalar> Factor<T> {
 const NARROW: usize = 4;
 
 impl<T: Scalar> Factor<T> {
+    avx2_fma_method! {
+        /// [`solve_one_body`](Self::solve_one_body), compiled for AVX2 and FMA too on x86-64.
+        fn solve_one(&self, y: &mut [T]) = solve_one_body, solve_one_avx2
+    }
+
     /// [`solve_in_place`](Self::solve_in_place) for one right-hand side, by loops over the blocks
     /// instead of `gemm` calls, which cost more than their arithmetic for the narrow supernodes of
     /// thin patterns: the rows below by one product with the panel, gathered and scattered once,
     /// and a block on the diagonal of a narrow supernode solved column by column.
-    fn solve_one(&self, y: &mut [T]) {
+    #[inline(always)]
+    fn solve_one_body(&self, y: &mut [T]) {
         let s = &self.symbolic;
         let count = s.supernodes();
         let tallest = (0..count).map(|sn| self.rows(sn).len()).max().unwrap_or(0);
@@ -717,9 +723,15 @@ pub(super) fn ldl_in_place<T: Scalar>(a: &mut [T], n: usize, ld: usize, work: &m
     ldl_in_place(a22, n2, ld, work)
 }
 
+avx2_fma_copy! {
+    /// [`ldl_leaf_body`], compiled for AVX2 and FMA too on x86-64.
+    fn ldl_leaf<T: Scalar>(a: &mut [T], n: usize, ld: usize) -> bool = ldl_leaf_body
+}
+
 /// [`ldl_in_place`] of a small block, column by column: the pivot, then what the column takes out
 /// of the columns after it, then its division by the pivot.
-fn ldl_leaf<T: Scalar>(a: &mut [T], n: usize, ld: usize) -> bool {
+#[inline(always)]
+fn ldl_leaf_body<T: Scalar>(a: &mut [T], n: usize, ld: usize) -> bool {
     for j in 0..n {
         // The imaginary part of a pivot is the rounding of products of conjugates: dropped.
         let pivot = a[j + j * ld].re();

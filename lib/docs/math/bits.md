@@ -132,7 +132,7 @@ The other operations, measured as above over operands of the length given, a ran
 - `!a` writes eight bytes in place, in constant time, but takes `a` by value and returns it, which costs as much again as the work: about as long as num-bigint's `!a`, and 1.4 to 2.2 times GMP's `mpz_com(a, a)` up to 1 KiB, which changes `a` where it is. `!&a` allocates its result: up to 256 bytes that is most of its time; from 1 KiB it is a copy, 0.46 to 0.91 times GMP's time, and 1.06 to 1.4 times num-bigint's (whose operands here were compact, ours not).
 - `count_ones` is within a few cycles of GMP's up to 1 KiB and faster beyond, 0.41 times its time and 0.75 times num-bigint's at 64 KiB; up to 128 bytes num-bigint's loop, inlined into the caller, takes a few cycles less.
 - `bits` and `trailing_zeros` take 6 to 13 cycles at every length, as GMP's do; `bit` of a negative number 8 to 15, 1 to 6 more than GMP's; `set_bit` 10 to 19, up to 1.9 times GMP's (which keeps no byte order and no shortest form), and 1.2 to 1.8 times faster than num-bigint's.
-- The x86_64 kernels are the portable ones, tested for correctness under emulation only; their speed has not been measured.
+- On x86_64 the kernels are the portable ones and, where the CPU has AVX2 (looked up at run time), kernels of 32 bytes a step from 32 bytes on, with the ones counted by `vpshufb` and `vpsadbw` from 64 bytes and by `popcnt` below; they have been tested for correctness under emulation only, and their speed has not been measured.
 
 ## Examples
 

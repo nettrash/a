@@ -1376,6 +1376,26 @@ fn fma<R: Float>(a: R, b: R, c: R) -> R {
 /// then waits for the rotation of the vectors instead of running beside it.
 #[inline(never)]
 fn rotate<S: Scalar>(x: &mut [S], y: &mut [S], c: S::Real, s: S::Real) {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if super::x86::avx2_fma() {
+        // SAFETY: the processor has AVX2 and FMA.
+        return unsafe { rotate_avx2(x, y, c, s) };
+    }
+    rotate_by::<S, FMA>(x, y, c, s)
+}
+
+/// [`rotate`] compiled for AVX2 and FMA, its multiply-adds fused, to run on a processor found
+/// to have both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "avx2,fma")]
+fn rotate_avx2<S: Scalar>(x: &mut [S], y: &mut [S], c: S::Real, s: S::Real) {
+    rotate_by::<S, true>(x, y, c, s)
+}
+
+/// [`rotate`], its multiply-adds fused when `F` is set.
+#[inline(always)]
+fn rotate_by<S: Scalar, const F: bool>(x: &mut [S], y: &mut [S], c: S::Real, s: S::Real) {
+    let fma = |a: S::Real, b: S::Real, c: S::Real| if F { a.mul_add(b, c) } else { a * b + c };
     for (x, y) in x.iter_mut().zip(y.iter_mut()) {
         let (a, b) = (*x, *y);
         *x = S::from_parts(fma(-b.re(), s, a.re() * c), fma(-b.im(), s, a.im() * c));

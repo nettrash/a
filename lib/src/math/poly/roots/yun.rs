@@ -20,7 +20,8 @@ fn mulmod(a: u64, b: u64) -> u64 {
 /// `a − b mod 2^61 − 1`.
 #[inline]
 fn submod(a: u64, b: u64) -> u64 {
-    if a >= b { a - b } else { a + P - b }
+    let (d, borrow) = a.overflowing_sub(b);
+    core::hint::select_unpredictable(borrow, d.wrapping_add(P), d)
 }
 
 /// The coefficient `c` modulo `2^61 − 1`, from its limbs (`2^64 ≡ 8`).

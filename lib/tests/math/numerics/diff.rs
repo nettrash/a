@@ -536,7 +536,12 @@ fn no_step_is_finer_than_sixteen_units_in_the_last_place() {
 fn any_number_of_columns_can_be_asked_for() {
     // Audit n_interp-13: the table reserved max_levels rows up front, and usize::MAX panicked
     // with a capacity overflow.
-    for levels in [usize::MAX, usize::MAX / 2, 1 << 40, 64] {
+    for levels in [
+        usize::MAX,
+        usize::MAX / 2,
+        (1u64 << 40).min(usize::MAX as u64) as usize,
+        64,
+    ] {
         let opts = DiffOptions::new().with_max_levels(levels);
         let d = derivative_with(|x: f64| x.sin(), 1.0, &opts).unwrap();
         assert!((d - 1f64.cos()).abs() < 1e-14);

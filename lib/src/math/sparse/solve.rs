@@ -94,6 +94,7 @@ use super::operator::LinearOperator;
 use super::precond::Preconditioner;
 use crate::math::complex::ordered;
 use crate::math::complex::{Complex, Float};
+use crate::math::matrix::avx2_fma_copy;
 use crate::math::matrix::{Matrix, Scalar};
 
 /// When an iterative method stops, and where it starts.
@@ -333,10 +334,16 @@ fn m_norm<T: Scalar>(
     }
 }
 
+avx2_fma_copy! {
+    /// [`dot_parts_body`], compiled for AVX2 and FMA too on x86-64.
+    fn dot_parts<T: Scalar>(u: &[T], v: &[T], s: f64, t: f64) -> (f64, f64) = dot_parts_body
+}
+
 /// The two parts of `Σ conj(s·uᵢ)·(t·vᵢ)` in `f64`, in four running sums: the term of the index
 /// `i` to the sum `i mod 4` (the last `n mod 4` to the first), added as `(s₀ + s₁) + (s₂ + s₃)`
 /// — four independent chains of additions, in the same order every time.
-fn dot_parts<T: Scalar>(u: &[T], v: &[T], s: f64, t: f64) -> (f64, f64) {
+#[inline(always)]
+fn dot_parts_body<T: Scalar>(u: &[T], v: &[T], s: f64, t: f64) -> (f64, f64) {
     let n = u.len().min(v.len());
     let (u, v) = (&u[..n], &v[..n]);
     let (mut re, mut im) = ([0.0f64; 4], [0.0f64; 4]);
@@ -373,9 +380,15 @@ fn dot_parts<T: Scalar>(u: &[T], v: &[T], s: f64, t: f64) -> (f64, f64) {
     )
 }
 
+avx2_fma_copy! {
+    /// [`sum_squares_body`], compiled for AVX2 and FMA too on x86-64.
+    fn sum_squares<T: Scalar>(x: &[T], scale: f64) -> f64 = sum_squares_body
+}
+
 /// `Σ |xᵢ|²` in `f64`, in four running sums as [`dot_parts`] has them; the elements are divided
 /// by `scale` first (1 for none).
-fn sum_squares<T: Scalar>(x: &[T], scale: f64) -> f64 {
+#[inline(always)]
+fn sum_squares_body<T: Scalar>(x: &[T], scale: f64) -> f64 {
     let mut lanes = [0.0f64; 4];
     let square = |x: T| {
         let (a, b) = (x.re().to_f64() / scale, x.im().to_f64() / scale);
@@ -393,8 +406,14 @@ fn sum_squares<T: Scalar>(x: &[T], scale: f64) -> f64 {
     (lanes[0] + lanes[1]) + (lanes[2] + lanes[3])
 }
 
+avx2_fma_copy! {
+    /// [`largest_part_body`], compiled for AVX2 and FMA too on x86-64.
+    fn largest_part<T: Scalar>(x: &[T]) -> f64 = largest_part_body
+}
+
 /// The largest part of an element of `x` in absolute value, in `f64`.
-fn largest_part<T: Scalar>(x: &[T]) -> f64 {
+#[inline(always)]
+fn largest_part_body<T: Scalar>(x: &[T]) -> f64 {
     x.iter().fold(0.0f64, |top, x| {
         top.max(x.re().to_f64().abs()).max(x.im().to_f64().abs())
     })
@@ -494,9 +513,21 @@ fn norm2_from<T: Scalar>(x: &[T], sum: f64) -> T::Real {
     T::Real::from_f64(top * sum_squares(x, top).sqrt())
 }
 
+avx2_fma_copy! {
+    /// [`advance_body`], compiled for AVX2 and FMA too on x86-64.
+    fn advance<T: Scalar>(
+        x: &mut [T],
+        p: &[T],
+        r: &mut [T],
+        q: &[T],
+        alpha: T::Real,
+    ) -> f64 = advance_body
+}
+
 /// `x ← x + α·p` and `r ← r − α·q` in one pass, returning the sum of the squares of the new `r`
 /// as [`sum_squares`] takes it (the same bits), for [`norm2_from`].
-fn advance<T: Scalar>(x: &mut [T], p: &[T], r: &mut [T], q: &[T], alpha: T::Real) -> f64 {
+#[inline(always)]
+fn advance_body<T: Scalar>(x: &mut [T], p: &[T], r: &mut [T], q: &[T], alpha: T::Real) -> f64 {
     let n = x.len();
     debug_assert!(p.len() == n && r.len() == n && q.len() == n);
     let mut lanes = [0.0f64; 4];
@@ -538,10 +569,16 @@ fn advance<T: Scalar>(x: &mut [T], p: &[T], r: &mut [T], q: &[T], alpha: T::Real
 // it.
 const GS_BLOCK: usize = 2048;
 
+avx2_fma_copy! {
+    /// [`multi_dot_body`], compiled for AVX2 and FMA too on x86-64.
+    fn multi_dot<T: Scalar>(basis: &[Vec<T>], w: &[T], h: &mut Vec<T>) = multi_dot_body
+}
+
 /// `h[i] = basis[i]ᴴ·w` for every basis vector, in one pass over the basis, each inner product
 /// summed in `f64` in four running sums (the term of the index `e` to the sum `e mod 4`), the
 /// same order every time.
-fn multi_dot<T: Scalar>(basis: &[Vec<T>], w: &[T], h: &mut Vec<T>) {
+#[inline(always)]
+fn multi_dot_body<T: Scalar>(basis: &[Vec<T>], w: &[T], h: &mut Vec<T>) {
     let n = w.len();
     let mut re = vec![[0.0f64; 4]; basis.len()];
     let mut im = vec![[0.0f64; 4]; basis.len()];
@@ -591,9 +628,15 @@ fn multi_dot<T: Scalar>(basis: &[Vec<T>], w: &[T], h: &mut Vec<T>) {
     }
 }
 
+avx2_fma_copy! {
+    /// [`multi_subtract_body`], compiled for AVX2 and FMA too on x86-64.
+    fn multi_subtract<T: Scalar>(w: &mut [T], basis: &[Vec<T>], h: &[T]) = multi_subtract_body
+}
+
 /// `w ← w − Σ h[i]·basis[i]`, in one pass over the basis, the terms of each element taken out
 /// in the order of the basis.
-fn multi_subtract<T: Scalar>(w: &mut [T], basis: &[Vec<T>], h: &[T]) {
+#[inline(always)]
+fn multi_subtract_body<T: Scalar>(w: &mut [T], basis: &[Vec<T>], h: &[T]) {
     let n = w.len();
     let mut start = 0;
     while start < n {
@@ -608,17 +651,48 @@ fn multi_subtract<T: Scalar>(w: &mut [T], basis: &[Vec<T>], h: &[T]) {
     }
 }
 
+avx2_fma_copy! {
+    /// [`add_scaled_body`], compiled for AVX2 and FMA too on x86-64.
+    fn add_scaled<T: Scalar>(y: &mut [T], alpha: T, x: &[T]) = add_scaled_body
+}
+
 /// `y ← y + α·x`.
-fn add_scaled<T: Scalar>(y: &mut [T], alpha: T, x: &[T]) {
+#[inline(always)]
+fn add_scaled_body<T: Scalar>(y: &mut [T], alpha: T, x: &[T]) {
     for (y, &x) in y.iter_mut().zip(x) {
         *y += alpha * x;
     }
 }
 
+avx2_fma_copy! {
+    /// [`subtract_scaled_body`], compiled for AVX2 and FMA too on x86-64.
+    fn subtract_scaled<T: Scalar>(y: &mut [T], alpha: T, x: &[T]) = subtract_scaled_body
+}
+
 /// `y ← y − α·x`.
-fn subtract_scaled<T: Scalar>(y: &mut [T], alpha: T, x: &[T]) {
+#[inline(always)]
+fn subtract_scaled_body<T: Scalar>(y: &mut [T], alpha: T, x: &[T]) {
     for (y, &x) in y.iter_mut().zip(x) {
         *y = y.mul_sub(alpha, x);
+    }
+}
+
+avx2_fma_copy! {
+    /// [`next_direction_body`], compiled for AVX2 and FMA too on x86-64.
+    fn next_direction<T: Scalar>(
+        p: &mut [T],
+        r: &[T],
+        v: &[T],
+        beta: T,
+        smooth: T,
+    ) = next_direction_body
+}
+
+/// `p ← r + β·(p − ω·v)`, the next direction of BiCGSTAB, `smooth` being `ω`.
+#[inline(always)]
+fn next_direction_body<T: Scalar>(p: &mut [T], r: &[T], v: &[T], beta: T, smooth: T) {
+    for ((p, &r), &v) in p.iter_mut().zip(r).zip(v) {
+        *p = r + beta * p.mul_sub(smooth, v);
     }
 }
 
@@ -718,10 +792,22 @@ fn check_residual<T>(rows: usize, cols: usize, x: &[T], b: &[T], r: &[T]) {
     );
 }
 
+avx2_fma_copy! {
+    /// [`residual_sparse_body`], compiled for AVX2 and FMA too on x86-64.
+    #[track_caller]
+    pub(super) fn residual_sparse<T: Scalar>(
+        a: &SparseMatrix<T>,
+        x: &[T],
+        b: &[T],
+        r: &mut [T],
+    ) = residual_sparse_body
+}
+
 /// `r = b − A·x` for a sparse matrix, each element in twice the working precision:
 /// [`LinearOperator::residual`] of a [`SparseMatrix`].
 #[track_caller]
-pub(super) fn residual_sparse<T: Scalar>(a: &SparseMatrix<T>, x: &[T], b: &[T], r: &mut [T]) {
+#[inline(always)]
+fn residual_sparse_body<T: Scalar>(a: &SparseMatrix<T>, x: &[T], b: &[T], r: &mut [T]) {
     check_residual(a.rows(), a.cols(), x, b, r);
     let (pointers, columns, values) = (a.row_pointers(), a.col_indices(), a.values());
     for (i, r) in r.iter_mut().enumerate() {
@@ -730,10 +816,22 @@ pub(super) fn residual_sparse<T: Scalar>(a: &SparseMatrix<T>, x: &[T], b: &[T], 
     }
 }
 
+avx2_fma_copy! {
+    /// [`residual_dense_body`], compiled for AVX2 and FMA too on x86-64.
+    #[track_caller]
+    pub(super) fn residual_dense<T: Scalar>(
+        a: &Matrix<T>,
+        x: &[T],
+        b: &[T],
+        r: &mut [T],
+    ) = residual_dense_body
+}
+
 /// `r = b − A·x` for a dense matrix, each element in twice the working precision:
 /// [`LinearOperator::residual`] of a [`Matrix`].
 #[track_caller]
-pub(super) fn residual_dense<T: Scalar>(a: &Matrix<T>, x: &[T], b: &[T], r: &mut [T]) {
+#[inline(always)]
+fn residual_dense_body<T: Scalar>(a: &Matrix<T>, x: &[T], b: &[T], r: &mut [T]) {
     let (rows, cols) = a.shape();
     check_residual(rows, cols, x, b, r);
     let elements = a.as_slice();
@@ -2128,9 +2226,7 @@ where
         } else {
             let beta: T = narrow((rho / rho_before) * (alpha / omega));
             let smooth: T = narrow(omega);
-            for ((p, &r), &v) in p.iter_mut().zip(&r).zip(&v) {
-                *p = r + beta * p.mul_sub(smooth, v);
-            }
+            next_direction(&mut p, &r, &v, beta, smooth);
         }
         fresh = false;
         if iterations == s.max_iter {

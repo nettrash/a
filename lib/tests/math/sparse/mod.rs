@@ -4,6 +4,7 @@ mod constructions;
 mod eigen;
 mod formats;
 mod io;
+mod kernels;
 mod ldl;
 mod lu;
 mod ops;

@@ -830,3 +830,45 @@ fn roots_next_to_powers_of_two() {
         check_rounding(&q, 8);
     }
 }
+
+#[test]
+fn the_taylor_pass_kernel_agrees_with_the_portable_pass() {
+    // The pass on coefficients of three limbs and more is an assembly kernel on aarch64 and
+    // x86-64: against the portable loop on random limbs, on limbs of all ones and of zeros
+    // (carries through a whole coefficient), for every width and start.
+    use a::math::poly::roots_testing::taylor_pass;
+    let mut state = 0x243F_6A88_85A3_08D3u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for w in 3..=11usize {
+        for n in [1usize, 2, 3, 7, 12] {
+            for i in 0..=n {
+                for kind in 0..4 {
+                    let d: Vec<u64> = (0..(n + 1) * w)
+                        .map(|_| match (kind, next() % 4) {
+                            (0, _) => next(),
+                            (1, _) => u64::MAX,
+                            (2, 0) => 0,
+                            (2, 1) => 1,
+                            (2, _) => u64::MAX,
+                            (_, 0) => next(),
+                            (_, 1) => 1u64 << 63,
+                            _ => u64::MAX - next() % 3,
+                        })
+                        .collect();
+                    let (mut a, mut b) = (d.clone(), d.clone());
+                    taylor_pass(&mut a, w, i, n, false);
+                    taylor_pass(&mut b, w, i, n, true);
+                    assert_eq!(a, b, "w = {w}, n = {n}, i = {i}, kind {kind}");
+                    // The coefficients below `i` and the top one are untouched.
+                    assert_eq!(a[..i * w], d[..i * w]);
+                    assert_eq!(a[n * w..], d[n * w..]);
+                }
+            }
+        }
+    }
+}

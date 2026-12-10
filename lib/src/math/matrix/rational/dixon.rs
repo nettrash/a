@@ -29,6 +29,7 @@ use super::multimodular::{Primes, hadamard_bits};
 use super::{Acc, B, Exact, Int, S, Work, combine, mul, trim};
 use crate::math::numbers::{ByteOrder, Number, nat};
 use core::cmp::Ordering;
+use core::hint::select_unpredictable;
 
 /// The primes modulo which a matrix must be singular before the search tries to prove it
 /// singular: they are the four largest below `2^62`, whose products of two fit in 124 bits,
@@ -65,7 +66,7 @@ impl Field {
         let m = (t as u64).wrapping_mul(self.neg_inv);
         // `t + m·p < 2^126 + 2^126`, and divisible by `2^64`.
         let u = ((t + m as u128 * self.p as u128) >> 64) as u64;
-        if u >= self.p { u - self.p } else { u }
+        select_unpredictable(u >= self.p, u.wrapping_sub(self.p), u)
     }
 
     #[inline(always)]
@@ -75,7 +76,8 @@ impl Field {
 
     #[inline(always)]
     fn sub(self, a: u64, b: u64) -> u64 {
-        if a >= b { a - b } else { a + self.p - b }
+        let (d, borrow) = a.overflowing_sub(b);
+        select_unpredictable(borrow, d.wrapping_add(self.p), d)
     }
 
     /// The form of `a < p`.

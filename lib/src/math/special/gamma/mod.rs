@@ -3,15 +3,129 @@
 
 use super::{Real, via};
 
-mod beta;
-mod cplx;
-mod ddm;
-mod ibeta;
-mod igamma;
-mod igamma_tab;
-mod psi;
-mod real;
-mod tab;
+pub(crate) mod beta;
+pub(crate) mod cplx;
+pub(crate) mod ddm;
+pub(crate) mod ibeta;
+pub(crate) mod igamma;
+pub(crate) mod igamma_tab;
+pub(crate) mod psi;
+pub(crate) mod real;
+pub(crate) mod tab;
+
+/// The double-double kernels that `a::math::stats` builds its densities and tails on.
+#[cfg(feature = "stats")]
+pub(crate) mod kernels {
+    use super::super::dd::Dd;
+
+    /// `ln x` as a double-double, for finite `x > 0`, to `2⁻⁷²` absolute.
+    #[inline]
+    pub(crate) fn ln_dd(x: f64) -> Dd {
+        super::ddm::ln_dd(x)
+    }
+
+    /// `e^x` of a double-double, rounded once to an `f64` (also into the subnormals).
+    #[inline]
+    pub(crate) fn exp_of_dd(x: Dd) -> f64 {
+        super::ddm::exp_f64(x)
+    }
+
+    /// `e^v − 1` of a double-double, for `|v| < 700`, relative to its value.
+    #[inline]
+    pub(crate) fn expm1_of_dd(v: Dd) -> Dd {
+        super::igamma::expm1_dd(v)
+    }
+
+    /// `ln(1 + q)` of a double-double `q ≥ −1/2`, relative to its value.
+    #[inline]
+    pub(crate) fn ln_1p_of_dd(q: Dd) -> Dd {
+        super::ibeta::ln1p_of_dd(q)
+    }
+
+    /// `x^a e^(−x)/Γ(a + 1)` for `a > 0` and finite `x > 0`.
+    #[inline]
+    pub(crate) fn gamma_prefix(a: f64, x: f64) -> f64 {
+        super::igamma::prefix_f64(a, x)
+    }
+
+    /// `a ln x − x − ln Γ(a + 1)` as a double-double, for `a > 0` and finite `x > 0`.
+    #[inline]
+    pub(crate) fn ln_gamma_prefix(a: f64, x: f64) -> Dd {
+        super::igamma::ln_prefix_dd(a, x)
+    }
+
+    /// `ln(hi + lo)` of a double-double with a positive normal `hi`, to about `2⁻¹⁰⁰` absolute.
+    #[inline]
+    pub(crate) fn ln_acc_of_dd(x: Dd) -> Dd {
+        super::ddm::ln_acc_of_dd(x)
+    }
+
+    /// `e^x` of a double-double as a double-double, for `−708 < x < 709`, to `2⁻⁷⁴` of its
+    /// value.
+    #[inline]
+    pub(crate) fn exp_to_dd(x: Dd) -> Dd {
+        super::ddm::exp_dd(x)
+    }
+
+    /// `(P(a, x), Q(a, x))` at a double-double `x`, its low part to first order through the
+    /// density.
+    #[inline]
+    pub(crate) fn gamma_pq_of_dd(a: f64, x: Dd) -> (f64, f64) {
+        super::igamma::pq_of_dd(a, x)
+    }
+
+    /// `ln Γ(x)` for `0 < x < 2⁵²`, as a double-double (to about `2⁻⁶⁰`).
+    #[inline]
+    pub(crate) fn lgamma_dd(x: f64) -> Dd {
+        super::real::lgamma_pos_dd(x)
+    }
+
+    /// `ψ(x)` for `x > 0`, as a double-double.
+    #[inline]
+    pub(crate) fn digamma_dd(x: f64) -> Dd {
+        super::psi::psi_pos_dd(x)
+    }
+
+    /// Stirling's remainder `ln Γ(z) − ((z − 1/2) ln z − z + ln √(2π))`, for `z > 0`.
+    #[inline]
+    pub(crate) fn stirling_rem(z: f64) -> Dd {
+        super::ibeta::stirling_rem(z)
+    }
+
+    /// `ln B(a, b)` for finite `a, b > 0`, as a double-double.
+    #[inline]
+    pub(crate) fn lbeta_dd(a: f64, b: f64) -> Dd {
+        super::beta::lbeta_pos_dd(a, b)
+    }
+
+    /// `ln(x^a y^b / B(a, b))` of double-doubles `x + y = 1` in `(0, 1)`, for finite
+    /// `a, b > 0` below `2⁹⁹⁶`.
+    #[inline]
+    pub(crate) fn ln_beta_prefix(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
+        super::ibeta::ln_power_terms_dd(a, b, x, y, false)
+    }
+
+    /// `ln(x^(a−1) y^(b−1) / B(a, b))`, the logarithm of the beta density, of double-doubles
+    /// `x + y = 1` in `(0, 1)`, for finite `a, b > 0` below `2⁹⁹⁶`.
+    #[inline]
+    pub(crate) fn ln_beta_density(a: f64, b: f64, x: Dd, y: Dd) -> Dd {
+        super::ibeta::ln_power_terms_dd(a, b, x, y, true)
+    }
+
+    /// `(I_x(a, b), 1 − I_x(a, b))` of double-doubles `x + y = 1` in `(0, 1)`, for finite
+    /// `a, b > 0` below `2⁹⁹⁶`.
+    #[inline]
+    pub(crate) fn beta_inc_pair(a: f64, b: f64, x: Dd, y: Dd) -> (Dd, Dd) {
+        super::ibeta::beta_inc_pair_dd(a, b, x, y)
+    }
+
+    /// `(x, 1 − x)` of the root of `I_x(a, b) = t` (`1 − I_x(a, b) = t` with `upper`), the
+    /// smaller of the two computed as such.
+    #[inline]
+    pub(crate) fn beta_inc_inv_pair(a: f64, b: f64, t: f64, upper: bool) -> (f64, f64) {
+        super::ibeta::beta_inc_inv_pair(a, b, t, upper)
+    }
+}
 
 pub(crate) use cplx::{gamma_c64, lgamma_c64};
 // `sin_pi` is for the other areas.

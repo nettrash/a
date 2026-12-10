@@ -17,8 +17,8 @@
 //! `L_(2k+1) = 5 F_(k-1) (2 F_k + F_(k-1)) - 4 (-1)^k`, or from the table.
 
 // The kernel of the doublings' linear part: assembly on 64-bit little-endian aarch64 where the
-// system allows unaligned accesses, as the multiplication's kernels, and portable Rust elsewhere
-// and under Miri.
+// system allows unaligned accesses and on 64-bit x86_64, as the multiplication's kernels, and
+// portable Rust elsewhere (x32 too) and under Miri.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -37,24 +37,33 @@
 ))]
 #[path = "fibonacci/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "fibonacci/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
 )))]
 #[path = "fibonacci/portable.rs"]
 mod kernels;
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "fibonacci/portable.rs"]
+mod portable;
 
 use super::super::mul::basecase;
 use super::super::mul::limbs::{add_1, add_n, mul, mul_itch, sqr, sqr_itch, sub_1, sub_n};

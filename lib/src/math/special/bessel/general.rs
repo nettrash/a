@@ -34,6 +34,7 @@ const LN2_DD: Dd = Dd {
 const BIG: i32 = 600;
 
 /// `(sin πx, cos πx)`, exact at the integers and half-integers.
+#[inline(always)]
 pub(crate) fn sin_cos_pi(x: f64) -> (f64, f64) {
     let (s, c) = sin_cos_pi_dd(x);
     (s.value(), c.value())
@@ -41,6 +42,7 @@ pub(crate) fn sin_cos_pi(x: f64) -> (f64, f64) {
 
 /// `(sin πx, cos πx)` as double-doubles (to about 2⁻¹⁰⁴), exact at the integers and
 /// half-integers.
+#[inline(always)]
 pub(crate) fn sin_cos_pi_dd(x: f64) -> (Dd, Dd) {
     if !x.is_finite() {
         return (Dd::new(f64::NAN), Dd::new(f64::NAN));
@@ -53,6 +55,8 @@ pub(crate) fn sin_cos_pi_dd(x: f64) -> (Dd, Dd) {
     sin_cos_quadrant_dd(n as i64, Dd { hi: h, lo: l })
 }
 
+fma_fn!(pub(crate) fn i_neg_series(a: f64, x: f64, scaled: bool) -> f64 = i_neg_series_k);
+
 /// `I_(−a)(x) = Σ (x/2)^(2k−a)/(k!·Γ(k + 1 − a))` for a non-integer `a` below 100 and `x ≤ 2a + 30`
 /// (times `e^(−x)` when `scaled`), its terms and sum in double-double from
 /// `t₀ = (x/2)^(−a)/Γ(1 − a) = sin(πa)/(πa·(x/2)^a/Γ(a + 1))`: for the arguments where the reflection
@@ -61,7 +65,8 @@ pub(crate) fn sin_cos_pi_dd(x: f64) -> (Dd, Dd) {
 /// 49.5, `2^20.6` at 75.5 and `2^28` at 99.5, and the sum keeps about `2⁻¹⁰⁶` of it: the result keeps
 /// its relative accuracy (within an ulp of the value down to `|I_(−a)| ≈ 10⁻¹⁰·T` up to `a = 75`),
 /// but near `a = 100` it is 8 ulps of the value at `10⁻⁹·T` and 300 at `10⁻¹⁰·T`.
-pub(crate) fn i_neg_series(a: f64, x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn i_neg_series_k(a: f64, x: f64, scaled: bool) -> f64 {
     let (m, k) = series_prefactor(a, x);
     let (s, _) = sin_cos_pi_dd(a);
     let mut t = s.div(PI_DD.mul_f64(a).mul(m));
@@ -89,9 +94,12 @@ pub(crate) fn i_neg_series(a: f64, x: f64, scaled: bool) -> f64 {
     ldexp(sum.value(), -k)
 }
 
+fma_fn!(pub(crate) fn add_scaled(a: Dd, b: Dd, e: i32) -> f64 = add_scaled_k);
+
 /// `a + b·2^e` rounded once, `a` and `b` double-doubles (where one is below `2⁻¹¹⁰` of the other,
 /// the other; an infinite `b`, out of range by far, wins).
-pub(crate) fn add_scaled(a: Dd, b: Dd, e: i32) -> f64 {
+#[inline(always)]
+fn add_scaled_k(a: Dd, b: Dd, e: i32) -> f64 {
     if !b.hi.is_finite() {
         return b.hi;
     }
@@ -123,7 +131,7 @@ pub(crate) fn add_scaled(a: Dd, b: Dd, e: i32) -> f64 {
 }
 
 /// `⌊log₂ |v|⌋` of a finite nonzero `v`.
-#[inline]
+#[inline(always)]
 fn exponent(v: f64) -> i32 {
     let a = v.abs();
     if a < f64::MIN_POSITIVE {
@@ -133,10 +141,12 @@ fn exponent(v: f64) -> i32 {
     }
 }
 
+fma_fn!(#[inline] fn temme_gammas(mu: f64) -> (f64, f64, f64, f64) = temme_gammas_k);
+
 /// `1/Γ(1 + μ)`, `1/Γ(1 − μ)` and Temme's `Γ₁ = (1/Γ(1 − μ) − 1/Γ(1 + μ))/(2μ)`,
 /// `Γ₂ = (1/Γ(1 − μ) + 1/Γ(1 + μ))/2`, for `|μ| ≤ 1/2`.
-#[inline]
-fn temme_gammas(mu: f64) -> (f64, f64, f64, f64) {
+#[inline(always)]
+fn temme_gammas_k(mu: f64) -> (f64, f64, f64, f64) {
     let m2 = mu * mu;
     let mut even = 0.0f64;
     let mut odd = 0.0f64;
@@ -155,9 +165,11 @@ fn temme_gammas(mu: f64) -> (f64, f64, f64, f64) {
     (plus, minus, -odd, even)
 }
 
+fma_fn!(#[inline] fn sinhc_cosh(s: f64) -> (f64, f64) = sinhc_cosh_k);
+
 /// `sinh(σ)/σ` and `cosh σ`.
-#[inline]
-fn sinhc_cosh(s: f64) -> (f64, f64) {
+#[inline(always)]
+fn sinhc_cosh_k(s: f64) -> (f64, f64) {
     if s.abs() < 0.5 {
         let s2 = s * s;
         let sc = 1.0
@@ -180,14 +192,14 @@ fn sinhc_cosh(s: f64) -> (f64, f64) {
 }
 
 /// `e^(hi + lo)` of a double-double exponent in the finite range.
-#[inline]
+#[inline(always)]
 fn exp_dd_value(e: Dd) -> f64 {
     let (m, k) = exp_parts(e.hi, e.lo);
     ldexp(m.value(), k)
 }
 
 /// `sinh(σ)/σ` and `cosh σ` given `e^σ`.
-#[inline]
+#[inline(always)]
 fn sinhc_cosh_with(s: f64, es: f64) -> (f64, f64) {
     if s.abs() < 0.5 {
         return sinhc_cosh(s);
@@ -197,13 +209,13 @@ fn sinhc_cosh_with(s: f64, es: f64) -> (f64, f64) {
 }
 
 /// `e^x`, finite range.
-#[inline]
+#[inline(always)]
 pub(crate) fn exp(x: f64) -> f64 {
     super::kernels::exp(x)
 }
 
 /// `μπ/sin(μπ)`, 1 at 0.
-#[inline]
+#[inline(always)]
 fn pi_over_sinc(mu: f64) -> f64 {
     if mu == 0.0 {
         1.0
@@ -212,8 +224,11 @@ fn pi_over_sinc(mu: f64) -> f64 {
     }
 }
 
+fma_fn!(pub(crate) fn ln_gamma_large(z: f64) -> Dd = ln_gamma_large_k);
+
 /// `ln Γ(z)` for `z ≥ 10` as a double-double: Stirling's series to `z⁻¹⁵`.
-pub(crate) fn ln_gamma_large(z: f64) -> Dd {
+#[inline(always)]
+fn ln_gamma_large_k(z: f64) -> Dd {
     // (z − 1/2)·ln z − z + ln √(2π) + Σ B₂ₖ/(2k(2k − 1) z^(2k−1)).
     const LN_SQRT_2PI: Dd = Dd {
         hi: 0.918_938_533_204_672_8,
@@ -235,10 +250,13 @@ pub(crate) fn ln_gamma_large(z: f64) -> Dd {
     a.add_f64(-z).add(LN_SQRT_2PI).add_f64(series)
 }
 
+fma_fn!(fn series_prefactor(nu: f64, x: f64) -> (Dd, i32) = series_prefactor_k);
+
 /// `(x/2)^ν / Γ(ν + 1)` as `m·2^e` (`m` a double-double), for `ν ≥ 0`, `x > 0`, and for
 /// `ν > 10³⁰` with `x ≤ 4√(ν + 1)` (as all the callers have it), where it is below `(2e/√ν)^ν`, 0
 /// (its logarithm formed as below would be `∞ − ∞` at the top of the range).
-fn series_prefactor(nu: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn series_prefactor_k(nu: f64, x: f64) -> (Dd, i32) {
     if nu > 1.0e30 {
         return (Dd::new(0.0), 0);
     }
@@ -279,11 +297,14 @@ fn series_prefactor(nu: f64, x: f64) -> (Dd, i32) {
     (m.mul(rg).div(g), k)
 }
 
+fma_fn!(fn series_sum(nu: f64, x: f64, minus: bool) -> Dd = series_sum_k);
+
 /// `Σ (∓x²/4)^k / (k!·(ν + 1)ₖ)` (minus for `J`, plus for `I`), terms and sum compensated: each
 /// with its error to first order, the ratio `(∓x²/4)/(k(ν + k))` of two terms a double-double
 /// formed off the chain (in plain `f64` the roundings of the terms, `k` of them in the `k`-th, add
 /// up to several ulps once the terms grow; this is the double-double run's accuracy).
-fn series_sum(nu: f64, x: f64, minus: bool) -> Dd {
+#[inline(always)]
+fn series_sum_k(nu: f64, x: f64, minus: bool) -> Dd {
     let (qh, ql) = two_prod(0.5 * x, 0.5 * x);
     let (qh, ql) = if minus { (-qh, -ql) } else { (qh, ql) };
     let (mut t, mut et) = (1.0f64, 0.0f64);
@@ -304,8 +325,11 @@ fn series_sum(nu: f64, x: f64, minus: bool) -> Dd {
     Dd { hi, lo }
 }
 
+fma_fn!(fn series(nu: f64, x: f64, minus: bool, scaled: bool) -> f64 = series_k);
+
 /// `J_ν(x)` or `I_ν(x)` by the power series, times `scale` (`e^(−x)` for the scaled `I`).
-fn series(nu: f64, x: f64, minus: bool, scaled: bool) -> f64 {
+#[inline(always)]
+fn series_k(nu: f64, x: f64, minus: bool, scaled: bool) -> f64 {
     let (m, k) = series_prefactor(nu, x);
     if m.hi == 0.0 {
         // Below every range. Neither the sum nor e^(−x) is formed: near the top of the range
@@ -330,14 +354,18 @@ struct Scaled {
 }
 
 impl Scaled {
+    #[inline(always)]
     fn value(self) -> f64 {
         ldexp(self.m, self.e)
     }
 }
 
+fma_fn!(fn cf1_j_lentz(nu: f64, x: f64) -> (f64, u64) = cf1_j_lentz_k);
+
 /// CF1 for `J`, `r = J_(ν+1)/J_ν = 1/(2(ν + 1)/x − 1/(2(ν + 2)/x − …))`, by Lentz's method in
 /// `f64`: `(r, n)` with `n` the terms it takes to converge.
-fn cf1_j_lentz(nu: f64, x: f64) -> (f64, u64) {
+#[inline(always)]
+fn cf1_j_lentz_k(nu: f64, x: f64) -> (f64, u64) {
     const TINY: f64 = 1e-300;
     let xi2 = 2.0 / x;
     let mut b = xi2 * nu + xi2;
@@ -367,6 +395,8 @@ fn cf1_j_lentz(nu: f64, x: f64) -> (f64, u64) {
     (h, n)
 }
 
+fma_fn!(pub(crate) fn ratio_j(nu: f64, x: f64, whole: bool) -> Dd = ratio_j_k);
+
 /// `J_(ν+1)(x)/J_ν(x)` by CF1 summed from the tail in double-double, for `x ≤ ν + 1`. Near the
 /// turning point `x ≈ ν` the partial ratios are close to 1 for about `7ν^(1/3)` terms, through
 /// which the rounding errors of an `f64` run (forward or backward) are not damped and pile up (86
@@ -382,7 +412,8 @@ fn cf1_j_lentz(nu: f64, x: f64) -> (f64, u64) {
 /// the ratio's error with the factor `r/|r − Y_(ν+1)/Y_ν| < 0.08`, so `J` does not see it. The
 /// spherical `jₙ`, normalised by a run down from the ratio, takes its error whole and asks for
 /// the tail sum (`whole`), whose ratios below `1/4` there damp the roundings instead.
-pub(crate) fn ratio_j(nu: f64, x: f64, whole: bool) -> Dd {
+#[inline(always)]
+fn ratio_j_k(nu: f64, x: f64, whole: bool) -> Dd {
     let (r64, n) = cf1_j_lentz(nu, x);
     if !whole && x < 0.5 * nu {
         return Dd::new(r64);
@@ -434,9 +465,12 @@ pub(crate) fn ratio_j(nu: f64, x: f64, whole: bool) -> Dd {
     Dd { hi, lo }
 }
 
+fma_fn!(fn cf1_i(nu: f64, x: f64) -> f64 = cf1_i_k);
+
 /// CF1 for `I`: `f = I′_ν/I_ν = ν/x + 1/(2(ν + 1)/x + 1/(2(ν + 2)/x + …))`: a forward pass
 /// (Lentz) finds the length, then the fraction is summed from the tail with 16 more terms.
-fn cf1_i(nu: f64, x: f64) -> f64 {
+#[inline(always)]
+fn cf1_i_k(nu: f64, x: f64) -> f64 {
     const TINY: f64 = 1e-300;
     let xi = 1.0 / x;
     let xi2 = 2.0 * xi;
@@ -472,9 +506,12 @@ const SIXTH: Dd = Dd {
     lo: 9.251_858_538_542_97e-18,
 };
 
+fma_fn!(fn sinhc_cosh_dd(s: Dd, es: Dd) -> (Dd, Dd) = sinhc_cosh_dd_k);
+
 /// `(sinh σ/σ, cosh σ)` as double-doubles, given `e^σ`: their series below `|σ| = 1/2` (the
 /// first two terms in double-double), else from `e^(±σ)`.
-fn sinhc_cosh_dd(s: Dd, es: Dd) -> (Dd, Dd) {
+#[inline(always)]
+fn sinhc_cosh_dd_k(s: Dd, es: Dd) -> (Dd, Dd) {
     if s.hi.abs() < 0.5 {
         // 1/(2k + 1)! and 1/(2k)! for k = 2..=9.
         const ODD: [f64; 8] = [
@@ -513,9 +550,12 @@ fn sinhc_cosh_dd(s: Dd, es: Dd) -> (Dd, Dd) {
     (es.sub(ei).div(s).mul_f64(0.5), es.add(ei).mul_f64(0.5))
 }
 
+fma_fn!(fn temme_gammas_dd(mu: f64) -> (Dd, Dd, Dd, Dd) = temme_gammas_dd_k);
+
 /// `1/Γ(1 + μ)`, `1/Γ(1 − μ)`, `Γ₁` and `Γ₂` (see `temme_gammas`) as double-doubles, from the
 /// fit `RGAM_DD` (its error, `2⁻⁵⁵·⁵`, the limit of these).
-fn temme_gammas_dd(mu: f64) -> (Dd, Dd, Dd, Dd) {
+#[inline(always)]
+fn temme_gammas_dd_k(mu: f64) -> (Dd, Dd, Dd, Dd) {
     let c = &RGAM_DD;
     // even = c₀ + c₂μ² + …, odd = c₁ + c₃μ² + …: from c₄ on in f64, c₂ and c₃ in double-double.
     let m2 = mu * mu;
@@ -539,11 +579,14 @@ fn temme_gammas_dd(mu: f64) -> (Dd, Dd, Dd, Dd) {
     (even.add(mo), even.sub(mo), odd.neg(), even)
 }
 
+fma_fn!(fn temme_y(mu: f64, x: f64) -> (f64, f64) = temme_y_k);
+
 /// Temme's series for `x ≤ 2`, `|μ| ≤ 1/2`: `(Y_μ, Y_(μ+1))`. Its leading terms are of order 1
 /// and cancel (`f₀` against `r·q₀`: 1.03 against −1.01 at `μ = 0.48`, `x = 1.9`), so its
 /// ingredients and first `TEMME_DD` steps are formed in double-double (in `f64` throughout `Y`
 /// reached 6 ulps of `M`); the steps after, below `(x²/4)^k/k!` of the start, in `f64`.
-fn temme_y(mu: f64, x: f64) -> (f64, f64) {
+#[inline(always)]
+fn temme_y_k(mu: f64, x: f64) -> (f64, f64) {
     // μπ/sin(μπ) and r = (2/μ)·sin²(μπ/2).
     let (fact, r) = if mu == 0.0 {
         (Dd::new(1.0), Dd::new(0.0))
@@ -626,11 +669,14 @@ fn temme_y(mu: f64, x: f64) -> (f64, f64) {
     (-sum.value(), -sum1.mul(Dd { hi: th, lo: tl }).value())
 }
 
+fma_fn!(fn cf2_jy(mu: f64, x: f64) -> (f64, f64) = cf2_jy_k);
+
 /// Steed's CF2 for `J`, `Y` at `x ≥ 2`: `p + iq = (J′_μ + iY′_μ)/(J_μ + iY_μ)
 /// = −1/(2x) + i + (i/x)·a₁/(b₁ + a₂/(b₂ + …))`, `aₖ = (k − 1/2)² − μ²`, `bₖ = 2(x + ki)`,
 /// summed from the tail, `120/x + 8` terms (measured for `|μ| ≤ 3/2` against mpmath: 57 terms
 /// at `x = 2`, 14 at 8, 7 at 30 reach 2⁻⁵⁷), which keeps the rounding errors from piling up.
-fn cf2_jy(mu: f64, x: f64) -> (f64, f64) {
+#[inline(always)]
+fn cf2_jy_k(mu: f64, x: f64) -> (f64, f64) {
     let mu2 = mu * mu;
     let (mut tr, mut ti) = (0.0f64, 0.0f64);
     let mut k = (120.0 / x).ceil() + 8.0;
@@ -658,17 +704,30 @@ fn two_over(x: f64) -> (f64, f64) {
 /// `Y` (or `J`, for `x` above the orders; `K` with `plus`) up from `(F_μ, F_(μ+1))` to
 /// `(F_ν, F_(ν+1)/F_ν)`, `ν = μ + n`, in double-double (an `f64` run gathers an ulp every few
 /// steps), the scale kept apart.
+#[inline(always)]
 fn up_dd(mu: f64, x: f64, n: u64, f_mu: f64, f_mu1: f64, plus: bool) -> (Scaled, f64) {
     let (a, b, e) = up_parts(mu, x, n, f_mu, f_mu1, plus);
     (Scaled { m: a.value(), e }, b.value() / a.value())
 }
+
+fma_fn!(
+    fn up_parts(
+        mu: f64,
+        x: f64,
+        n: u64,
+        f_mu: f64,
+        f_mu1: f64,
+        plus: bool,
+    ) -> (Dd, Dd, i32) = up_parts_k
+);
 
 /// The recurrence of `up_dd`, its last two values `(F_ν, F_(ν+1))` as double-doubles scaled by
 /// `2^(−e)`. It runs compensated: each value with its error to first order, the coefficient
 /// `(2/x)·(μ + i)` from `2/x` as a double-double and the exact `μ + i`, the product's and the
 /// sum's roundings exact (for `K`, whose terms are positive, the value chain is one fused
 /// multiply-add): as accurate as a double-double run at about the cost of an `f64` one.
-fn up_parts(mu: f64, x: f64, n: u64, f_mu: f64, f_mu1: f64, plus: bool) -> (Dd, Dd, i32) {
+#[inline(always)]
+fn up_parts_k(mu: f64, x: f64, n: u64, f_mu: f64, f_mu1: f64, plus: bool) -> (Dd, Dd, i32) {
     let (xh, xl) = two_over(x);
     let (mut a, mut ea, mut b, mut eb) = (f_mu, 0.0, f_mu1, 0.0);
     let mut e = 0i32;
@@ -698,6 +757,7 @@ fn up_parts(mu: f64, x: f64, n: u64, f_mu: f64, f_mu1: f64, plus: bool) -> (Dd, 
 }
 
 /// `Y` (or `J`) up, see `up_dd`.
+#[inline(always)]
 fn up(mu: f64, x: f64, n: u64, f_mu: f64, f_mu1: f64) -> (Scaled, f64) {
     up_dd(mu, x, n, f_mu, f_mu1, false)
 }
@@ -708,7 +768,7 @@ fn pow2(e: i32) -> f64 {
 }
 
 /// `1/Γ(1 + μ)` for `|μ| ≤ 1/2` as a double-double.
-#[inline]
+#[inline(always)]
 fn rgam_dd(mu: f64) -> Dd {
     super::int01::poly_dd(
         mu,
@@ -719,9 +779,12 @@ fn rgam_dd(mu: f64) -> Dd {
     )
 }
 
+fma_fn!(fn j_pair_series(mu: f64, x: f64) -> (Dd, Dd) = j_pair_series_k);
+
 /// `J_μ(x)` and `J_(μ+1)(x)` for `|μ| ≤ 1/2`, `0 < x ≤ 32`, by the power series summed in
 /// double-double (its terms cancel down to `e^(−x)` of the largest).
-fn j_pair_series(mu: f64, x: f64) -> (Dd, Dd) {
+#[inline(always)]
+fn j_pair_series_k(mu: f64, x: f64) -> (Dd, Dd) {
     let l = if x > 4.0 * f64::MIN_POSITIVE {
         ln_dd(0.5 * x)
     } else {
@@ -744,9 +807,12 @@ fn j_pair_series(mu: f64, x: f64) -> (Dd, Dd) {
     (j0, j1)
 }
 
+fma_fn!(fn pair_sum(mu: f64, x: f64, minus: bool) -> (Dd, Dd) = pair_sum_k);
+
 /// `(Σ tₖ, Σ k·tₖ)`, `tₖ = (∓x²/4)^k/(k!·(μ + 1)ₖ)` (minus for `J`), compensated as
 /// `series_sum` (the double-double run's accuracy), to a relative 2⁻⁶⁴ of the larger sum.
-fn pair_sum(mu: f64, x: f64, minus: bool) -> (Dd, Dd) {
+#[inline(always)]
+fn pair_sum_k(mu: f64, x: f64, minus: bool) -> (Dd, Dd) {
     let (qh, ql) = two_prod(0.5 * x, 0.5 * x);
     let (qh, ql) = if minus { (-qh, -ql) } else { (qh, ql) };
     let (mut t, mut et) = (1.0f64, 0.0f64);
@@ -784,6 +850,7 @@ fn recip_dd(k: f64, mu: f64) -> Dd {
 
 /// `(e^(−x)·I_μ, e^(−x)·I_(μ+1))` (or without the factor) for `|μ| ≤ 1/2` and `x` below 32:
 /// `I_(μ+1) = (2/x)·pre·Σ k·tₖ`.
+#[inline(always)]
 fn i_pair_series(mu: f64, x: f64, scaled: bool) -> (f64, f64) {
     let (m, k) = series_prefactor(mu, x);
     let (s0, s1) = pair_sum(mu, x, false);
@@ -799,9 +866,12 @@ fn i_pair_series(mu: f64, x: f64, scaled: bool) -> (f64, f64) {
     )
 }
 
+fma_fn!(fn base(mu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, f64, f64, f64) = base_k);
+
 /// `(J_μ, J_(μ+1), Y_μ, Y_(μ+1))` at `x > 0` for `|μ| ≤ 1/2` (`μ = 0` from the dedicated `J₀`,
 /// `J₁`, `Y₀`, `Y₁`); `want_j`, `want_y` false skip what is not needed (NaN in its place).
-fn base(mu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, f64, f64, f64) {
+#[inline(always)]
+fn base_k(mu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, f64, f64, f64) {
     if mu == 0.0 {
         if x >= 24.0 {
             return super::int01::jy01_large_both(x);
@@ -843,6 +913,7 @@ fn base(mu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, f64, f64, f64) {
 
 /// `Y_ν(x) = −Γ(ν)(2/x)^ν/π·(1 + O(x²))` for `ν ≥ 1/2` and `x < 10⁻¹⁵⁰` (the next terms are `O(x^(2ν))`), as `m·2^e`:
 /// `−1/(πν·(x/2)^ν/Γ(ν + 1))`.
+#[inline(always)]
 pub(crate) fn y_tiny(nu: f64, x: f64) -> (Dd, i32) {
     let (m, k) = series_prefactor(nu, x);
     if m.hi == 0.0 {
@@ -854,6 +925,7 @@ pub(crate) fn y_tiny(nu: f64, x: f64) -> (Dd, i32) {
 }
 
 /// `K_ν(x) = Γ(ν)(2/x)^ν/2·(1 + O(x²))` for `ν ≥ 1/2` and `x < 10⁻¹⁵⁰` (the next terms are `O(x^(2ν))`), as `m·2^e`.
+#[inline(always)]
 pub(crate) fn k_tiny(nu: f64, x: f64) -> (Dd, i32) {
     let (m, k) = series_prefactor(nu, x);
     if m.hi == 0.0 {
@@ -870,6 +942,7 @@ const NU_MAX: f64 = 1.0e7;
 /// Debye's exponent `ν·η(x/ν)`, `η(z) = √(1 + z²) + ln(z/(1 + √(1 + z²)))`, of `I_ν ~ e^(νη)`
 /// and `K_ν ~ e^(−νη)` (negative for `x ≪ ν`); and for `x < ν` that of `J_ν ~ e^(−ν(α − tanh α))`,
 /// `sech α = x/ν` (`Y_ν ~ −e^(+…)`).
+#[inline(always)]
 fn debye_exponents(nu: f64, x: f64) -> (f64, f64) {
     let z = x / nu;
     let r = (1.0 + z * z).sqrt();
@@ -900,6 +973,7 @@ const TEMME_K_X: f64 = 0.5;
 
 /// Debye's uniform expansions of `I_ν(x)` (`want_i`) or `K_ν(x)`, scaled by `e^(∓x)` when
 /// `scaled`, for `ν ≥ 50`, see `debye_parts`.
+#[inline(always)]
 fn ik_debye(nu: f64, x: f64, want_i: bool, scaled: bool) -> f64 {
     let (m, e) = debye_parts(nu, x, want_i, scaled);
     ldexp(m.value(), e)
@@ -940,6 +1014,15 @@ const INV_ODD: [f64; 37] = {
     a
 };
 
+fma_fn!(
+    pub(crate) fn debye_parts(
+        nu: f64,
+        x: f64,
+        want_i: bool,
+        scaled: bool,
+    ) -> (Dd, i32) = debye_parts_k
+);
+
 /// Debye's uniform expansions of `I_ν(x)` (`want_i`) or `K_ν(x)`, scaled by `e^(∓x)` when
 /// `scaled`, for `ν ≥ 50`: with `r = √(ν² + x²)` and `p = ν/r`,
 /// `I = e^(νη)/√(2πr)·Σ Uₖ(p)/νᵏ`, `K = √(π/2)·e^(−νη)/√r·Σ (−1)ᵏ Uₖ(p)/νᵏ`, `k ≤ 12`, as `m·2^e`
@@ -960,7 +1043,8 @@ const INV_ODD: [f64; 37] = {
 ///
 /// `ν` and `x` are scaled by `2⁻⁶⁰⁰` at the top of the range (the exponents and `r` are
 /// homogeneous of degree 1).
-pub(crate) fn debye_parts(nu: f64, x: f64, want_i: bool, scaled: bool) -> (Dd, i32) {
+#[inline(always)]
+fn debye_parts_k(nu: f64, x: f64, want_i: bool, scaled: bool) -> (Dd, i32) {
     let huge = (Dd::new(f64::INFINITY), 0);
     let tiny = (Dd::new(0.0), 0);
     if x < nu * pow2(-30) {
@@ -1031,9 +1115,21 @@ pub(crate) fn debye_parts(nu: f64, x: f64, want_i: bool, scaled: bool) -> (Dd, i
     debye_value(nu, r, p, e, want_i, sh)
 }
 
+fma_fn!(
+    fn debye_value(
+        nu: f64,
+        r: Dd,
+        p: f64,
+        e: Dd,
+        want_i: bool,
+        sh: i32,
+    ) -> (Dd, i32) = debye_value_k
+);
+
 /// Debye's `Σ (±1)ᵏUₖ(p)/νᵏ` over `√(2πr)` (`want_i`) or `√(2r/π)`, times `e^e`, as `m·2^k`, for
 /// `r` in the units `2^sh` (the rest of `debye_parts`, given its exponent `e`).
-fn debye_value(nu: f64, r: Dd, p: f64, e: Dd, want_i: bool, sh: i32) -> (Dd, i32) {
+#[inline(always)]
+fn debye_value_k(nu: f64, r: Dd, p: f64, e: Dd, want_i: bool, sh: i32) -> (Dd, i32) {
     let p2 = p * p;
     let t = 1.0 / nu;
     let sg = if want_i { t } else { -t };
@@ -1064,11 +1160,14 @@ fn debye_value(nu: f64, r: Dd, p: f64, e: Dd, want_i: bool, sh: i32) -> (Dd, i32
     (val.mul(m), k - sh / 2)
 }
 
+fma_fn!(fn debye_a(nu: f64, v: f64, w: f64, r: Dd, p: Dd) -> Dd = debye_a_k);
+
 /// `ν·(atanh p − p)` in the units of `v` (`ν` scaled), `p = v/r`, `w` the scaled `x`: by the series
 /// `νp³·Σ p^(2j)/(2j + 3)` up to `p = 1/4`, and up to `p = 1/2` from `ν = 2¹⁶` on (its first four
 /// terms in double-double), else by `ν·ln((r + ν)/x) − νp` (`atanh p = ln((1 + p)/(1 − p))/2 =
 /// ln((r + ν)/x)`), whose error `ν·2⁻⁷²·⁴` stays below `2⁻⁵⁶` there.
-fn debye_a(nu: f64, v: f64, w: f64, r: Dd, p: Dd) -> Dd {
+#[inline(always)]
+fn debye_a_k(nu: f64, v: f64, w: f64, r: Dd, p: Dd) -> Dd {
     if p.hi <= 0.25 || (p.hi <= 0.5 && nu >= NU_Z0) {
         let q = p.mul(p);
         // Σ_(j≥4) q^(j−4)/(2j + 3) in f64, as many terms as q needs for 2⁻⁶⁴ (q ≤ 1/4).
@@ -1102,17 +1201,30 @@ const Z0_HI: f64 = 0.662_743_419_349_181_6;
 
 /// Debye's exponent `νη(x/ν)` for `ν ≥ 2¹⁶` from `D = x − z₀ν` (see `root_exponent`). `Err(D > 0)`
 /// where `|D| > 1300`, where `|νη| > |D|` (as `η′ > 1`) is out of range for every order.
+#[inline(always)]
 fn laplace_exponent(nu: f64, x: f64) -> Result<Dd, bool> {
     use super::tables_olver::{ETA_Z0, ETA_Z0_DD, Z0_BITS};
     root_exponent(nu, x, Z0_HI, &Z0_BITS, &ETA_Z0_DD, &ETA_Z0)
 }
+
+fma_fn!(
+    fn root_exponent(
+        nu: f64,
+        x: f64,
+        z_hi: f64,
+        bits: &[u64; 18],
+        dd: &[[f64; 2]; 3],
+        c: &[f64; 13],
+    ) -> Result<Dd, bool> = root_exponent_k
+);
 
 /// `ν·g(x/ν)` for `ν ≥ 2¹⁶` and a function `g` with the root `z` (`z_hi` rounded, `bits` its bits
 /// after the binary point), from `D = x − zν`: `D·P(D/ν)`, `P(u) = g₁ + g₂u + …` to `g₁₆u¹⁵`
 /// (`gₖ = g^(k)(z)/k!`, the first three, `dd`, in double-double, then `c`). `Err(D > 0)` where
 /// `|D| > 1300` (beyond the range for Debye's `η` about `z₀` and `η(z) + z` about `z₁`, whose
 /// slopes exceed 1).
-fn root_exponent(
+#[inline(always)]
+fn root_exponent_k(
     nu: f64,
     x: f64,
     z_hi: f64,
@@ -1142,7 +1254,7 @@ fn root_exponent(
 }
 
 /// The significand and exponent of a positive normal `v`: `v = m·2^q`, `m` in `[2⁵², 2⁵³)`.
-#[inline]
+#[inline(always)]
 fn mant_exp(v: f64) -> (u64, i32) {
     let b = v.to_bits();
     (
@@ -1151,12 +1263,15 @@ fn mant_exp(v: f64) -> (u64, i32) {
     )
 }
 
+fma_fn!(fn laplace_offset(nu: f64, x: f64, bits: &[u64; 18]) -> Dd = laplace_offset_k);
+
 /// `x − zν` to about `2⁻⁷⁰` absolute, for `ν ≥ 2¹⁶`, a `z` in `(0, 1)` given by the bits after
 /// its binary point and `x/ν` in `(1/4, 1)` (`z₀`, `z₁` and `x` near `zν`): with `ν = M·2^q` and
 /// `x = X·2^p` (`q − p` is 0, 1 or 2), `x − zν = 2^p·(X − z·M·2^(q−p))`, the product `z·M·2^(q−p)`
 /// (below `2¹¹⁹` a word) by long multiplication with the bits of `z`: its integer part and as
 /// many words of its fraction as `p` needs (the rest, below `2^(55 + p − 64n)`, under `2⁻⁷²`).
-fn laplace_offset(nu: f64, x: f64, bits: &[u64; 18]) -> Dd {
+#[inline(always)]
+fn laplace_offset_k(nu: f64, x: f64, bits: &[u64; 18]) -> Dd {
     let (m, q) = mant_exp(nu);
     let (xm, p) = mant_exp(x);
     let y = (m as u128) << (q - p);
@@ -1229,6 +1344,7 @@ fn laplace_offset(nu: f64, x: f64, bits: &[u64; 18]) -> Dd {
 
 /// `x^e` for `x > 0` and a double-double exponent (own arithmetic, for the same bits
 /// everywhere), as `m·2^k`.
+#[inline(always)]
 fn pow_pos(x: f64, e: Dd) -> (Dd, i32) {
     let l = ln_dd(x).mul(e);
     exp_parts(l.hi, l.lo)
@@ -1239,9 +1355,12 @@ const TWO_THIRDS: Dd = Dd {
     lo: 3.700_743_415_417_188e-17,
 };
 
+fma_fn!(fn atan(u: f64) -> f64 = atan_k);
+
 /// `atan u` for `u ≥ 0`: `π/2 − atan(1/u)` above 1, then `atan(k/8) + atan((u − k/8)/(1 + uk/8))`
 /// with the nearest `k`, and the series to `v¹⁷` (`|v| ≤ 1/16`).
-fn atan(u: f64) -> f64 {
+#[inline(always)]
+fn atan_k(u: f64) -> f64 {
     let (inv, a) = if u > 1.0 { (true, 1.0 / u) } else { (false, u) };
     let kf = (a * 8.0).round_ties_even();
     let c = 0.125 * kf;
@@ -1266,12 +1385,15 @@ fn atan(u: f64) -> f64 {
     }
 }
 
+fma_fn!(fn jy_olver(nu: f64, x: f64) -> (f64, f64) = jy_olver_k);
+
 /// Olver's uniform expansion for `ν > NU_MAX`, to the terms `A₀ = 1` and `B₀`:
 /// `J_ν(νz) ≈ φ·(Ai(ν^(2/3)ζ)/ν^(1/3) + B₀·Ai′(ν^(2/3)ζ)/ν^(5/3))`, `Y` with `−Bi`, `−Bi′`;
 /// `ζ`, `φ = (4ζ/(1 − z²))^(1/4)` and `B₀` by their series about `z = 1` for `|1 − z| ≤ 0.06`,
 /// else by their closed forms (the next terms are below `10⁻¹⁶` of the value for these orders;
 /// the argument of the Airy functions, rounded, bounds the error by a few `max(ν, x)·ε` of `M`).
-fn jy_olver(nu: f64, x: f64) -> (f64, f64) {
+#[inline(always)]
+fn jy_olver_k(nu: f64, x: f64) -> (f64, f64) {
     use super::tables_olver::{B0, PHI, ZW};
     let z = x / nu;
     let w = 1.0 - z;
@@ -1319,14 +1441,25 @@ fn jy_olver(nu: f64, x: f64) -> (f64, f64) {
 
 /// `(J_ν(x), Y_ν(x))` for `ν ≥ 0`, `x > 0` finite (`want_j`, `want_y` skip the work of the
 /// other where they can).
+#[inline(always)]
 pub(crate) fn jy(nu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, f64) {
     let (j, ym, ye) = jy_parts(nu, x, want_j, want_y);
     (j, ldexp(ym.value(), ye))
 }
 
+fma_fn!(
+    pub(crate) fn jy_parts(
+        nu: f64,
+        x: f64,
+        want_j: bool,
+        want_y: bool,
+    ) -> (f64, Dd, i32) = jy_parts_k
+);
+
 /// `(J_ν(x), Y_ν(x))` as `jy`, with `Y_ν = m·2^e` given as `(m, e)` (it may overflow where
 /// `sin(νπ)·Y_ν` does not).
-pub(crate) fn jy_parts(nu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, Dd, i32) {
+#[inline(always)]
+fn jy_parts_k(nu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, Dd, i32) {
     let plain = |(j, y): (f64, f64)| (j, Dd::new(y), 0);
     if nu == 0.0 || nu == 1.0 {
         let one = nu == 1.0;
@@ -1398,10 +1531,13 @@ pub(crate) fn jy_parts(nu: f64, x: f64, want_j: bool, want_y: bool) -> (f64, Dd,
     (jv, yn, ye)
 }
 
+fma_fn!(fn hankel(nu: f64, x: f64) -> Option<(Dd, Dd)> = hankel_k);
+
 /// Hankel's expansions `P, Q` of `J_ν, Y_ν` for large `x` (`None` when the terms do not get
 /// small enough), summed in double-double; the rounding of `1/x`, common to the terms (`k`
 /// times in the `k`-th), is corrected through `Σ k·tₖ`.
-fn hankel(nu: f64, x: f64) -> Option<(Dd, Dd)> {
+#[inline(always)]
+fn hankel_k(nu: f64, x: f64) -> Option<(Dd, Dd)> {
     let mu = 4.0 * nu * nu;
     let xi = 1.0 / x;
     let rel = (-x).mul_add(xi, 1.0);
@@ -1441,8 +1577,11 @@ fn hankel(nu: f64, x: f64) -> Option<(Dd, Dd)> {
     None
 }
 
+fma_fn!(fn hankel_ik(nu: f64, x: f64, alternate: bool) -> Option<Dd> = hankel_ik_k);
+
 /// `Σ aₖ(ν)/xᵏ` with `aₖ` of Hankel's expansion, signs `(±1)^k`, for `I` (`−`) and `K` (`+`).
-fn hankel_ik(nu: f64, x: f64, alternate: bool) -> Option<Dd> {
+#[inline(always)]
+fn hankel_ik_k(nu: f64, x: f64, alternate: bool) -> Option<Dd> {
     let mu = 4.0 * nu * nu;
     let xi = 1.0 / x;
     let rel = (-x).mul_add(xi, 1.0);
@@ -1481,12 +1620,13 @@ fn hankel_ik(nu: f64, x: f64, alternate: bool) -> Option<Dd> {
 // J, Y, K are within 1.5, 1.4, 2.4 ulps (J, Y of M) and I within 2.7 (3.2 without FMA; 80,000
 // cases a function, mpmath on the 20,000–32,000 whose result changed and 1,000 more), against 30
 // and 0.6ν² before.
-#[inline]
+#[inline(always)]
 fn hankel_region(nu: f64, x: f64) -> bool {
     x >= 20.0 && x >= 0.5 * nu * nu
 }
 
 /// `(J_ν(x), Y_ν(x))` from Hankel's expansion, `x` large.
+#[inline(always)]
 fn jy_hankel(nu: f64, x: f64, p: Dd, q: Dd) -> (f64, f64) {
     // ω = x − (ν/2 + 1/4)π: φ = −(ν/2 + 1/4)π modulo 2π.
     let r = nu - 4.0 * (0.25 * nu).floor();
@@ -1500,8 +1640,11 @@ fn jy_hankel(nu: f64, x: f64, p: Dd, q: Dd) -> (f64, f64) {
     )
 }
 
+fma_fn!(fn temme_k(mu: f64, x: f64) -> (f64, f64) = temme_k_k);
+
 /// Temme's series for `x ≤ 2`: `(K_μ, K_(μ+1))`.
-fn temme_k(mu: f64, x: f64) -> (f64, f64) {
+#[inline(always)]
+fn temme_k_k(mu: f64, x: f64) -> (f64, f64) {
     let x2 = 0.5 * x;
     let fact = pi_over_sinc(mu);
     // −ln(x/2) = ln 2 − ln x (x/2 is inexact in the subnormals).
@@ -1540,8 +1683,11 @@ fn temme_k(mu: f64, x: f64) -> (f64, f64) {
     (sum, sum1 * (2.0 / x))
 }
 
+fma_fn!(fn cf2_k(mu: f64, x: f64) -> (f64, f64) = cf2_k_k);
+
 /// Steed's CF2 for `K` at `x ≥ 2`: `(e^x·K_μ, e^x·K_(μ+1))`.
-fn cf2_k(mu: f64, x: f64) -> (f64, f64) {
+#[inline(always)]
+fn cf2_k_k(mu: f64, x: f64) -> (f64, f64) {
     let xi = 1.0 / x;
     let mut b = 2.0 * (1.0 + x);
     let mut d = 1.0 / b;
@@ -1579,11 +1725,14 @@ fn cf2_k(mu: f64, x: f64) -> (f64, f64) {
     (kmu, k1)
 }
 
+fma_fn!(fn k_ratio(mu: f64, x: f64) -> f64 = k_ratio_k);
+
 /// `K_(μ+1)(x)/K_μ(x)` by its continued fraction (Steed's CF2 for `K`) summed from the tail,
 /// `60/x + 8` terms (measured against mpmath: 56 at `x = 1`, 31 at 2, 11 at 8, 6 at 30 reach
 /// 2⁻⁵⁷): `(μ + x + 1/2 − (1/4 − μ²)/(b₁ + a₂/(b₂ + …)))/x`, `aᵢ = −((i − 1/2)² − μ²)`,
 /// `bᵢ = 2(x + i)`.
-fn k_ratio(mu: f64, x: f64) -> f64 {
+#[inline(always)]
+fn k_ratio_k(mu: f64, x: f64) -> f64 {
     let mu2 = mu * mu;
     // The fraction cf = 1/(b₁ + t₂), t_i = a_i/(b_i + t_(i+1)), a_i = μ² − (i − 1/2)²,
     // b_i = 2(i + x), from t_(N+1) = 0, as the backward recurrence of its denominators, which needs
@@ -1611,6 +1760,7 @@ fn k_ratio(mu: f64, x: f64) -> f64 {
 /// `(e^x·K_μ, e^x·K_(μ+1))` for `x ≥ 1/2`, `|μ| ≤ 1/2`: Hankel's expansion from 30 on, below it
 /// the Wronskian `I_μ·K_(μ+1) + I_(μ+1)·K_μ = 1/x` with `I` from its series (positive terms)
 /// and `K_(μ+1)/K_μ` from CF2, so that no step cancels.
+#[inline(always)]
 fn k_base_scaled(mu: f64, x: f64) -> (f64, f64) {
     if x >= 30.0 {
         if let (Some(a), Some(b)) = (hankel_ik(mu, x, false), hankel_ik(mu + 1.0, x, false)) {
@@ -1626,6 +1776,7 @@ fn k_base_scaled(mu: f64, x: f64) -> (f64, f64) {
 }
 
 /// `K` up from `(K_μ, K_(μ+1))` to `(K_ν, K_(ν+1)/K_ν)`, `ν = μ + n`.
+#[inline(always)]
 fn k_up(mu: f64, x: f64, n: u64, k_mu: f64, k_mu1: f64) -> (Scaled, f64) {
     up_dd(mu, x, n, k_mu, k_mu1, true)
 }
@@ -1636,6 +1787,7 @@ const K_APART_X: f64 = 700.0;
 
 /// `K` up as `k_up` from `(e^x·K_μ, e^x·K_(μ+1))` to `(K_ν, K_(ν+1)/K_ν)`: the recurrence's last
 /// value times `e^(−x)` in double-double, its scale apart, rounded once.
+#[inline(always)]
 fn k_up_exp_neg(mu: f64, x: f64, n: u64, k_mu: f64, k_mu1: f64) -> (Scaled, f64) {
     let (a, b, e) = up_parts(mu, x, n, k_mu, k_mu1, true);
     let (m, k) = exp_parts(-x, 0.0);
@@ -1648,9 +1800,12 @@ fn k_up_exp_neg(mu: f64, x: f64, n: u64, k_mu: f64, k_mu1: f64) -> (Scaled, f64)
     )
 }
 
+fma_fn!(fn k_scaled(nu: f64, x: f64, scaled: bool) -> (Scaled, f64) = k_scaled_k);
+
 /// `(K_ν(x), K_(ν+1)(x)/K_ν(x))` with `K` scaled by `e^x` when `scaled`, `ν ≥ 0`, `x > 0`;
 /// the value as `m·2^e`.
-fn k_scaled(nu: f64, x: f64, scaled: bool) -> (Scaled, f64) {
+#[inline(always)]
+fn k_scaled_k(nu: f64, x: f64, scaled: bool) -> (Scaled, f64) {
     let is_int = nu == nu.floor() && nu < 1e15;
     if is_int {
         if !scaled && x > K_APART_X {
@@ -1696,13 +1851,17 @@ fn k_scaled(nu: f64, x: f64, scaled: bool) -> (Scaled, f64) {
 }
 
 /// `K_ν(x)` (scaled by `e^x` when `scaled`), `ν ≥ 0`, `x > 0` finite.
+#[inline(always)]
 pub(crate) fn k(nu: f64, x: f64, scaled: bool) -> f64 {
     let (m, e) = k_parts(nu, x, scaled);
     ldexp(m.value(), e)
 }
 
+fma_fn!(pub(crate) fn k_parts(nu: f64, x: f64, scaled: bool) -> (Dd, i32) = k_parts_k);
+
 /// `K_ν(x)` as `k`, as `m·2^e` given as `(m, e)` (it may overflow where `sin(νπ)·K_ν` does not).
-pub(crate) fn k_parts(nu: f64, x: f64, scaled: bool) -> (Dd, i32) {
+#[inline(always)]
+fn k_parts_k(nu: f64, x: f64, scaled: bool) -> (Dd, i32) {
     if x < 1.0e-150 && nu >= 0.5 {
         return k_tiny(nu, x);
     }
@@ -1734,11 +1893,13 @@ pub(crate) fn k_parts(nu: f64, x: f64, scaled: bool) -> (Dd, i32) {
 }
 
 /// `v·e^t` as `m·2^e`, for `|t| ≤ 2²⁰`.
-#[inline]
+#[inline(always)]
 pub(crate) fn exp_times(v: Dd, t: f64) -> (Dd, i32) {
     let (m, k) = exp_parts(t, 0.0);
     (m.mul(v), k)
 }
+
+fma_fn!(pub(crate) fn k_exp_neg_parts(nu: f64, x: f64) -> (Dd, i32) = k_exp_neg_parts_k);
 
 /// `e^(−x)·K_ν(x)` as `m·2^e` (`m` infinite or 0 where it is beyond the range by far), for the
 /// reflection of the scaled `I` at a negative order: `(e^x·K_ν)·e^(−2x)`, the scales apart.
@@ -1748,7 +1909,8 @@ pub(crate) fn exp_times(v: Dd, t: f64) -> (Dd, i32) {
 /// took the error `ν·2⁻⁷²` of the scaled exponent's logarithm (2.4 ulps by `ν = 3·10⁷`), and its
 /// factors leave `exp_parts`' reach from `ν = 3.3·10⁷` on (`∞` there). Below 50, from `x = 10⁶` on
 /// it is 0 (below `e^(−2x)` of `e^x·K_ν`).
-pub(crate) fn k_exp_neg_parts(nu: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn k_exp_neg_parts_k(nu: f64, x: f64) -> (Dd, i32) {
     if nu >= NU_Z0 {
         return k_exp_neg_debye(nu, x);
     }
@@ -1772,11 +1934,14 @@ pub(crate) fn k_exp_neg_parts(nu: f64, x: f64) -> (Dd, i32) {
     (m.mul(m2), e + k2)
 }
 
+fma_fn!(fn k_exp_neg_debye(nu: f64, x: f64) -> (Dd, i32) = k_exp_neg_debye_k);
+
 /// `e^(−x)·K_ν(x)` for `ν ≥ 2¹⁶` by Debye's expansion with its exponent
 /// `−νη − x = −ν·(η(z) + z)`, `z = x/ν`, as `−D·P(D/ν)` from `D = x − z₁ν` formed exactly (see
 /// `root_exponent`), so that its absolute error, the result's relative error, does not grow with
 /// `ν`: `∞` below the band about `z₁ν` where it is in range, 0 above.
-fn k_exp_neg_debye(nu: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn k_exp_neg_debye_k(nu: f64, x: f64) -> (Dd, i32) {
     use super::tables_olver::{ETA_Z1, ETA_Z1_DD, Z1_BITS, Z1_HI};
     let f = match root_exponent(nu, x, Z1_HI, &Z1_BITS, &ETA_Z1_DD, &ETA_Z1) {
         Ok(f) => f,
@@ -1797,8 +1962,11 @@ fn k_exp_neg_debye(nu: f64, x: f64) -> (Dd, i32) {
     debye_value(nu, r, v / r.hi, f.neg(), false, sh)
 }
 
+fma_fn!(pub(crate) fn i(nu: f64, x: f64, scaled: bool) -> f64 = i_k);
+
 /// `I_ν(x)` (scaled by `e^(−x)` when `scaled`), `ν ≥ 0`, `x > 0` finite.
-pub(crate) fn i(nu: f64, x: f64, scaled: bool) -> f64 {
+#[inline(always)]
+fn i_k(nu: f64, x: f64, scaled: bool) -> f64 {
     if nu == 0.0 {
         return i0(x, scaled);
     }

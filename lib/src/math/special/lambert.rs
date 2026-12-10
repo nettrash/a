@@ -437,9 +437,11 @@ const E_LO: f64 = 1.445_646_891_729_250_2e-16;
 const MINUS_INV_E_F64: f64 = -0.367_879_441_171_442_33;
 const MINUS_INV_E_F32: f64 = -0.367_879_450_321_197_5;
 
+fma_fn!(#[cold] fn below_branch(x: f64) -> f64 = below_branch_k);
+
 /// The `W` of an `x` with `1 + e·x < 0`: NaN, but `−1` at `−1/e` rounded.
-#[cold]
-fn below_branch(x: f64) -> f64 {
+#[inline(always)]
+fn below_branch_k(x: f64) -> f64 {
     if x == MINUS_INV_E_F64 || x == MINUS_INV_E_F32 {
         -1.0
     } else {
@@ -466,7 +468,7 @@ fn branch_p(x: f64) -> (f64, f64) {
 
 /// `s = √(−2 ln(1 − q))`, `q = 1 + e·x`, as a double-double: `q` and `1 − q` as double-doubles,
 /// `ln` by `ln_dd`.
-#[inline]
+#[inline(always)]
 fn branch_s(x: f64) -> (f64, f64) {
     let (m, me) = two_prod(E_HI, x);
     let (s, se) = two_sum(1.0, m);
@@ -566,8 +568,11 @@ fn asymptotic(big_l: f64, l: f64) -> f64 {
     big_l - l + r * (l + r * (c2 + r * (c3 + r * c4)))
 }
 
+fma_entry!(lambert, pub(crate) fn w0_f64(x: f64) -> f64 = w0_f64_k);
+
 /// `W₀(x)` of an `f64`.
-pub(crate) fn w0_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn w0_f64_k(x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -767,11 +772,14 @@ const W0_F32: [[f64; 14]; 9] = [
     ],
 ];
 
+fma_entry!(lambert, pub(crate) fn w0_f32(x: f64) -> f64 = w0_f32_k);
+
 /// `W₀(x)` for the `f32` form: on `1/1024 ≤ |x| ≤ 3` (above the branch point) `x·e^(−W)` with
 /// `e^(−W)` from `W0_F32` in `p` (`1 + e·x` from the double-double `e`), good to `2⁻⁴⁹`, so that
 /// the `f32` rounding is that of the true value but within `2⁻²⁵` ulp of a halfway point;
 /// elsewhere `w0_f64`.
-pub(crate) fn w0_f32(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn w0_f32_k(x: f64) -> f64 {
     if !(x <= 3.0 && x.abs() >= 1.0 / 1024.0) {
         return w0_f64(x);
     }
@@ -784,9 +792,11 @@ pub(crate) fn w0_f32(x: f64) -> f64 {
     x * super::bessel::kernels::estrin(p - (0.25 + 0.5 * i as f64), &W0_F32[i])
 }
 
+fma_entry!(lambert, #[inline] pub(crate) fn wm1_f64(x: f64) -> f64 = wm1_f64_k);
+
 /// `W₋₁(x)` of an `f64`.
-#[inline]
-pub(crate) fn wm1_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn wm1_f64_k(x: f64) -> f64 {
     if x.is_nan() || x >= 0.0 {
         return if x == 0.0 {
             f64::NEG_INFINITY

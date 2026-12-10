@@ -12,7 +12,10 @@ pub mod hash;
 pub mod sort;
 
 mod gmp;
+mod inverse;
 mod probe;
+#[cfg(a_tune)]
+mod tune;
 
 fn main() {
     probe::main();

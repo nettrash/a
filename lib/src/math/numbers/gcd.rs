@@ -22,8 +22,8 @@
 //! the modulus and the modulus, and keeps the cofactor of the operand.
 
 // The kernels under the name `kernels`, chosen as those of the multiplication are: assembly on
-// 64-bit little-endian aarch64 where the system allows unaligned accesses, and portable Rust
-// elsewhere and under Miri.
+// 64-bit little-endian aarch64 where the system allows unaligned accesses, portable Rust
+// elsewhere and under Miri, and on 64-bit x86_64 the portable ones and a copy for BMI.
 mod euclid;
 pub(crate) mod fraction;
 mod hgcd;
@@ -45,25 +45,34 @@ mod hgcd;
 ))]
 #[path = "gcd/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "gcd/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
 )))]
 #[path = "gcd/portable.rs"]
 mod kernels;
 pub(super) mod limbs;
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "gcd/portable.rs"]
+mod portable;
 
 pub(crate) use euclid::euclid_steps;
 pub(crate) use euclid::{Bound, common_prefix, partial, quotients, quotients_into};

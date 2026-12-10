@@ -3,6 +3,7 @@
 //! products by a constant with its precomputed quotient.
 
 use crate::math::numbers::nat::{div_2by1, invert_limb};
+use core::hint::select_unpredictable;
 
 /// The arithmetic modulo a word `n ≥ 2`.
 #[derive(Clone, Copy, Debug)]
@@ -51,18 +52,14 @@ impl WordMod {
     #[inline(always)]
     pub(crate) fn add(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_add(b);
-        if c || s >= self.n {
-            s.wrapping_sub(self.n)
-        } else {
-            s
-        }
+        select_unpredictable(c | (s >= self.n), s.wrapping_sub(self.n), s)
     }
 
     /// `a - b` for residues.
     #[inline(always)]
     pub(crate) fn sub(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_sub(b);
-        if c { s.wrapping_add(self.n) } else { s }
+        select_unpredictable(c, s.wrapping_add(self.n), s)
     }
 
     /// `-a` for a residue.

@@ -24,6 +24,7 @@ use super::super::modular::word::{Odd, inverse, isqrt};
 use super::super::pow::montgomery::{Mont1, Mont2};
 use super::super::pow::window::Registers;
 use super::super::prime::tables::PRIMES;
+use core::hint::select_unpredictable;
 
 /// The largest primes taken, in bits: beyond, the base would need primes past the tables'.
 pub(in super::super) const MOST_BITS: u32 = 112;
@@ -174,7 +175,7 @@ impl Field for One {
     #[inline(always)]
     fn sub(&self, a: u64, b: u64) -> u64 {
         let (d, borrow) = a.overflowing_sub(b);
-        if borrow { d.wrapping_add(self.m) } else { d }
+        select_unpredictable(borrow, d.wrapping_add(self.m), d)
     }
 
     #[inline(always)]
@@ -269,11 +270,7 @@ fn join(x: [u64; 2]) -> u128 {
 #[inline(always)]
 fn double(x: u128, m: u128) -> u128 {
     let (d, carry) = x.overflowing_add(x);
-    if carry || d >= m {
-        d.wrapping_sub(m)
-    } else {
-        d
-    }
+    select_unpredictable(carry | (d >= m), d.wrapping_sub(m), d)
 }
 
 impl Two {
@@ -311,7 +308,7 @@ impl Field for Two {
     #[inline(always)]
     fn sub(&self, a: [u64; 2], b: [u64; 2]) -> [u64; 2] {
         let (d, borrow) = join(a).overflowing_sub(join(b));
-        limbs(if borrow { d.wrapping_add(self.m) } else { d })
+        limbs(select_unpredictable(borrow, d.wrapping_add(self.m), d))
     }
 
     #[inline(always)]
@@ -1081,7 +1078,7 @@ fn mul_mod(a: u128, mut b: u128, m: u128) -> u128 {
     while b != 0 {
         if b & 1 == 1 {
             let (s, c) = r.overflowing_add(x);
-            r = if c || s >= m { s.wrapping_sub(m) } else { s };
+            r = select_unpredictable(c | (s >= m), s.wrapping_sub(m), s);
         }
         x = double(x, m);
         b >>= 1;
@@ -1093,7 +1090,7 @@ fn mul_mod(a: u128, mut b: u128, m: u128) -> u128 {
 #[inline]
 fn add_mod(a: u128, b: u128, m: u128) -> u128 {
     let (s, c) = a.overflowing_add(b);
-    if c || s >= m { s.wrapping_sub(m) } else { s }
+    select_unpredictable(c | (s >= m), s.wrapping_sub(m), s)
 }
 
 /// The logarithms of a base of small primes modulo a prime `p` of at most [`MOST_BITS`] bits,

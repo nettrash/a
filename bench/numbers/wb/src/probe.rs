@@ -103,7 +103,12 @@ pub fn main() {
                 cf_time(samples);
             }
         }
-        _ => eprintln!("numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd)"),
+        Some("inverse") => crate::inverse::main(samples),
+        #[cfg(a_tune)]
+        Some("tune") => crate::tune::main(samples),
+        _ => eprintln!(
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd) | numbers-wb inverse [SAMPLES]"
+        ),
     }
 }
 

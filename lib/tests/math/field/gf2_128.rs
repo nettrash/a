@@ -337,3 +337,108 @@ fn ghash_of_a_partial_block_panics() {
 fn division_by_zero_panics() {
     let _ = Gf2_128::ONE / Gf2_128::ZERO;
 }
+
+/// GHASH by the portable kernel, a block at a time.
+fn ghash_portable(h: Gf2_128, x: &[u8]) -> Gf2_128 {
+    let mut y = Gf2_128::ZERO;
+    for b in x.chunks(16) {
+        y = (y + Gf2_128::from_bytes(b.try_into().unwrap())).mul_with(h, Clmul::Portable);
+    }
+    y
+}
+
+#[test]
+fn ghash_of_every_number_of_blocks_agrees_with_the_portable_kernel() {
+    // Every count from 0 to 41 blocks takes each path of the CPU's kernel (eight blocks a
+    // reduction, four, one) in each combination; the keys change between and come back, so that
+    // the kept powers of a key are taken, replaced and made again.
+    let mut rng = SplitMix(0x6768_6173_6800);
+    let mut wide = || u128::from(rng.next()) << 64 | u128::from(rng.next());
+    let keys = [
+        wide(),
+        wide(),
+        0,
+        1,
+        2,
+        1 << 127,
+        u128::MAX,
+        0x87,
+        wide(),
+        u128::MAX << 64,
+        u128::from(u64::MAX),
+    ];
+    let mut rng = SplitMix(0x6768_6173_6801);
+    let blocks = if cfg!(miri) { 9 } else { 41 };
+    for round in 0..2 {
+        for (k, &key) in keys.iter().enumerate() {
+            let h = Gf2_128::from_polynomial(key);
+            for n in 0..=blocks {
+                let x: Vec<u8> = match (n + k + round) % 5 {
+                    0 => vec![0xff; 16 * n],
+                    1 => vec![0; 16 * n],
+                    _ => (0..16 * n).map(|_| rng.next() as u8).collect(),
+                };
+                assert_eq!(
+                    Gf2_128::ghash(h, &x),
+                    ghash_portable(h, &x),
+                    "{n} blocks, key {k}"
+                );
+            }
+        }
+    }
+    // GCM's GHASH with partial last blocks of both parts, against the same by whole blocks.
+    for i in 0..if cfg!(miri) { 4 } else { 60 } {
+        let h = Gf2_128::from_polynomial(u128::from(rng.next()) << 64 | u128::from(rng.next()));
+        let (alen, clen) = ((rng.next() % 200) as usize, (rng.next() % 700) as usize);
+        let a: Vec<u8> = (0..alen).map(|_| rng.next() as u8).collect();
+        let c: Vec<u8> = (0..clen).map(|_| rng.next() as u8).collect();
+        let mut data = a.clone();
+        data.resize(alen.div_ceil(16) * 16, 0);
+        data.extend(&c);
+        data.resize(data.len().div_ceil(16) * 16, 0);
+        data.extend((alen as u64 * 8).to_be_bytes());
+        data.extend((clen as u64 * 8).to_be_bytes());
+        assert_eq!(
+            Gf2_128::gcm_ghash(h, &a, &c),
+            ghash_portable(h, &data),
+            "case {i}"
+        );
+    }
+}
+
+#[test]
+fn products_and_squares_agree_with_the_portable_kernel_on_edge_values() {
+    let mut rng = SplitMix(0x6d75_6c00);
+    let mut values: Vec<u128> = vec![
+        0,
+        1,
+        2,
+        0x87,
+        1 << 63,
+        1 << 64,
+        1 << 127,
+        u128::MAX,
+        u128::MAX << 64,
+        u128::from(u64::MAX),
+        u128::MAX >> 1,
+        (1 << 127) | 1,
+        0xe100_0000_0000_0000_0000_0000_0000_0000,
+        0xc200_0000_0000_0000,
+    ];
+    values.extend((0..128).map(|i| 1u128 << i));
+    values.extend(
+        (0..if cfg!(miri) { 4 } else { 300 })
+            .map(|_| u128::from(rng.next()) << 64 | u128::from(rng.next())),
+    );
+    let step = if cfg!(miri) { 37 } else { 1 };
+    for (i, &a) in values.iter().enumerate().step_by(step) {
+        let x = Gf2_128::from_polynomial(a);
+        assert_eq!(x.square(), x.mul_with(x, Clmul::Portable), "{a:#x} squared");
+        // Each value against some of the others: the edge values against all of them.
+        let others = if i < 14 { 1 } else { 23 };
+        for &b in values.iter().skip(i % others).step_by(others * step) {
+            let y = Gf2_128::from_polynomial(b);
+            assert_eq!(x * y, x.mul_with(y, Clmul::Portable), "{a:#x} · {b:#x}");
+        }
+    }
+}

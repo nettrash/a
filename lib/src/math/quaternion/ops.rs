@@ -3,7 +3,10 @@
 use super::Quaternion;
 use super::scale::{exponent, in_range};
 use crate::math::complex::Float;
-#[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", target_endian = "little", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+))]
 use core::any::Any;
 use core::iter::{Product, Sum};
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -46,12 +49,19 @@ impl<T: Float> Quaternion<T> {
     /// is not finite, a product in it overflowed and the formula met `∞ − ∞`, `∞·0` or the
     /// overflow itself; [`times_cold`](Self::times_cold) takes those parts again from scaled
     /// operands. On aarch64 the four parts are the lanes of NEON vectors (one for `f32`, two for
-    /// `f64`), the same products added in the same order, and the test is of their sum.
+    /// `f64`), the same products added in the same order, and the test is of their sum; on
+    /// x86-64 they are the lanes of SSE2 vectors, which every x86-64 processor has, in the same
+    /// way, and the test is of each part.
     #[inline]
     fn times(l: Self, r: Self) -> Self {
         // On aarch64: the same product in the lanes of NEON vectors, bit for bit.
         #[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
         if let Some(p) = Self::times_neon(l, r) {
+            return p;
+        }
+        // On x86-64: the same in the lanes of SSE2 vectors.
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if let Some(p) = Self::times_sse2(l, r) {
             return p;
         }
         let p = Self::hamilton(l, r);
@@ -83,6 +93,30 @@ impl<T: Float> Quaternion<T> {
             b.downcast_ref::<Quaternion<f64>>(),
         ) {
             let p = neon::times_f64(a, b)?;
+            return (&p as &dyn Any).downcast_ref::<Self>().copied();
+        }
+        None
+    }
+
+    /// The product by [`sse2`] for `f32` and `f64`, `None` where a part is not finite or for
+    /// another type (there is none: the trait is sealed). The types are known at compilation, so
+    /// the checks of the type fold away.
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    #[inline(always)]
+    fn times_sse2(l: Self, r: Self) -> Option<Self> {
+        let (a, b) = (&l as &dyn Any, &r as &dyn Any);
+        if let (Some(&a), Some(&b)) = (
+            a.downcast_ref::<Quaternion<f32>>(),
+            b.downcast_ref::<Quaternion<f32>>(),
+        ) {
+            let p = sse2::times_f32(a, b)?;
+            return (&p as &dyn Any).downcast_ref::<Self>().copied();
+        }
+        if let (Some(&a), Some(&b)) = (
+            a.downcast_ref::<Quaternion<f64>>(),
+            b.downcast_ref::<Quaternion<f64>>(),
+        ) {
+            let p = sse2::times_f64(a, b)?;
             return (&p as &dyn Any).downcast_ref::<Self>().copied();
         }
         None
@@ -493,6 +527,87 @@ mod neon {
             vaddvq_f64(vaddq_f64(p01, p23))
                 .is_finite()
                 .then(|| transmute::<[float64x2_t; 2], Quaternion<f64>>([p01, p23]))
+        }
+    }
+}
+
+/// Hamilton's product in the lanes of SSE2 vectors, which are part of x86-64: four `f32` parts
+/// in one, four `f64` parts in two.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod sse2 {
+    use super::Quaternion;
+    use core::arch::x86_64::{
+        __m128, __m128d, _mm_add_pd, _mm_add_ps, _mm_and_pd, _mm_cmpeq_pd, _mm_cmpeq_ps,
+        _mm_movemask_pd, _mm_movemask_ps, _mm_mul_pd, _mm_mul_ps, _mm_set1_pd, _mm_set1_ps,
+        _mm_shuffle_pd, _mm_shuffle_ps, _mm_sub_pd, _mm_sub_ps, _mm_xor_pd, _mm_xor_ps,
+    };
+    use core::mem::transmute;
+
+    /// `l·r` in the lanes `(w, x, y, z)` as `l.w·r + l.x·(−r.x, r.w, −r.z, r.y) +
+    /// l.y·(−r.y, r.z, r.w, −r.x) + l.z·(−r.z, −r.y, r.x, r.w)`, added in that order: each lane
+    /// takes the products of [`Quaternion::hamilton`] in its order, so the result is the same
+    /// bit for bit, with no fused operation; the signs are changed by flipping the sign bits,
+    /// which is the product by `−1`. `None` where a part is not finite, for the generic path to
+    /// take the product again.
+    #[inline(always)]
+    pub(super) fn times_f32(l: Quaternion<f32>, r: Quaternion<f32>) -> Option<Quaternion<f32>> {
+        const SIGNS: [[f32; 4]; 3] = [
+            [-0.0, 0.0, -0.0, 0.0],
+            [-0.0, 0.0, 0.0, -0.0],
+            [-0.0, -0.0, 0.0, 0.0],
+        ];
+        // SAFETY: SSE2 is part of the baseline of x86-64. `Quaternion<f32>` is `#[repr(C)]` with
+        // four `f32` fields, 16 bytes like `__m128` and `[f32; 4]`, and every bit pattern is
+        // valid for all three, so the transmutes move the parts in order into the lanes and back.
+        unsafe {
+            let rv = transmute::<Quaternion<f32>, __m128>(r);
+            let sign = |k: usize| transmute::<[f32; 4], __m128>(SIGNS[k]);
+            // (x, w, z, y), (y, z, w, x) and (z, y, x, w) of r, with their signs.
+            let r_xwzy = _mm_xor_ps(_mm_shuffle_ps::<0b10_11_00_01>(rv, rv), sign(0));
+            let r_yzwx = _mm_xor_ps(_mm_shuffle_ps::<0b01_00_11_10>(rv, rv), sign(1));
+            let r_zyxw = _mm_xor_ps(_mm_shuffle_ps::<0b00_01_10_11>(rv, rv), sign(2));
+            let mut p = _mm_mul_ps(rv, _mm_set1_ps(l.w));
+            p = _mm_add_ps(p, _mm_mul_ps(r_xwzy, _mm_set1_ps(l.x)));
+            p = _mm_add_ps(p, _mm_mul_ps(r_yzwx, _mm_set1_ps(l.y)));
+            p = _mm_add_ps(p, _mm_mul_ps(r_zyxw, _mm_set1_ps(l.z)));
+            // `p − p` is zero for a finite part and NaN for any other.
+            let zero = _mm_sub_ps(p, p);
+            (_mm_movemask_ps(_mm_cmpeq_ps(zero, zero)) == 0b1111)
+                .then(|| transmute::<__m128, Quaternion<f32>>(p))
+        }
+    }
+
+    /// The same for `f64`, the parts `(w, x)` in one vector and `(y, z)` in the other.
+    #[inline(always)]
+    pub(super) fn times_f64(l: Quaternion<f64>, r: Quaternion<f64>) -> Option<Quaternion<f64>> {
+        // SAFETY: as in `times_f32`: `Quaternion<f64>` is `#[repr(C)]` with four `f64` fields,
+        // 32 bytes like two `__m128d` and `[f64; 2]` pairs, every bit pattern valid.
+        unsafe {
+            let [r01, r23] = transmute::<Quaternion<f64>, [__m128d; 2]>(r);
+            let minus_plus = transmute::<[f64; 2], __m128d>([-0.0, 0.0]);
+            let plus_minus = transmute::<[f64; 2], __m128d>([0.0, -0.0]);
+            let minus = transmute::<[f64; 2], __m128d>([-0.0, -0.0]);
+            // (x, w) and (z, y) of r.
+            let r10 = _mm_shuffle_pd::<0b01>(r01, r01);
+            let r32 = _mm_shuffle_pd::<0b01>(r23, r23);
+            let (lw, lx) = (_mm_set1_pd(l.w), _mm_set1_pd(l.x));
+            let (ly, lz) = (_mm_set1_pd(l.y), _mm_set1_pd(l.z));
+            let mut p01 = _mm_mul_pd(r01, lw);
+            let mut p23 = _mm_mul_pd(r23, lw);
+            // l.x·(−r.x, r.w | −r.z, r.y)
+            p01 = _mm_add_pd(p01, _mm_mul_pd(_mm_xor_pd(r10, minus_plus), lx));
+            p23 = _mm_add_pd(p23, _mm_mul_pd(_mm_xor_pd(r32, minus_plus), lx));
+            // l.y·(−r.y, r.z | r.w, −r.x)
+            p01 = _mm_add_pd(p01, _mm_mul_pd(_mm_xor_pd(r23, minus_plus), ly));
+            p23 = _mm_add_pd(p23, _mm_mul_pd(_mm_xor_pd(r01, plus_minus), ly));
+            // l.z·(−r.z, −r.y | r.x, r.w)
+            p01 = _mm_add_pd(p01, _mm_mul_pd(_mm_xor_pd(r32, minus), lz));
+            p23 = _mm_add_pd(p23, _mm_mul_pd(r10, lz));
+            // `p − p` is zero for a finite part and NaN for any other.
+            let (z01, z23) = (_mm_sub_pd(p01, p01), _mm_sub_pd(p23, p23));
+            let finite = _mm_and_pd(_mm_cmpeq_pd(z01, z01), _mm_cmpeq_pd(z23, z23));
+            (_mm_movemask_pd(finite) == 0b11)
+                .then(|| transmute::<[__m128d; 2], Quaternion<f64>>([p01, p23]))
         }
     }
 }

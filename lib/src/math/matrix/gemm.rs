@@ -94,12 +94,21 @@ use core::mem::MaybeUninit;
 use core::ptr;
 
 // The micro-kernels, one set per target under the name `kernels`: NEON on little-endian aarch64
-// (the transposes reinterpret vectors of `f32` as `f64`), and portable Rust elsewhere and under
-// Miri.
+// (the transposes reinterpret vectors of `f32` as `f64`), AVX2 and FMA on x86-64 when the
+// processor has them, found when the program runs, and portable Rust elsewhere and under Miri.
+#[cfg(not(all(target_arch = "aarch64", target_endian = "little", not(miri))))]
+#[path = "gemm/generic.rs"]
+mod generic;
 #[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
 #[path = "gemm/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(target_arch = "aarch64", target_endian = "little", not(miri))))]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[path = "gemm/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(target_arch = "aarch64", target_endian = "little", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+)))]
 #[path = "gemm/portable.rs"]
 mod kernels;
 
@@ -117,6 +126,13 @@ pub(super) trait Real: Float {
     const NC: usize;
     /// The most rows of `op(a)` for which [`skinny`] computes the larger products.
     const SKINNY: usize;
+
+    /// The steps of `k` of a packed block in this run of the program: [`KC`](Self::KC), unless
+    /// the kernels are chosen when the program runs and their choice has another.
+    #[inline(always)]
+    fn kc() -> usize {
+        Self::KC
+    }
 
     /// The columns of the next panel of `op(b)` when `r` are left: a width of one of the kernels,
     /// the widest but where narrower ones cover the rest with fewer steps, as a tile's step takes
@@ -437,7 +453,7 @@ unsafe fn blocked<E: Elem>(
     let (mr, nr) = (E::R::MR / w, E::R::NR);
     // The blocks split each dimension evenly, so that none is much shorter than the others: a
     // short block of `k` costs a whole pass over `c`.
-    let kcb = k.div_ceil(k.div_ceil(E::R::KC / w));
+    let kcb = k.div_ceil(k.div_ceil(E::R::kc() / w));
     let mcb = m.div_ceil(m.div_ceil(E::R::MC / w)).next_multiple_of(mr);
     let ncb = n.div_ceil(n.div_ceil(E::R::NC)).next_multiple_of(nr);
     let (kc_max, mc_max, nc_max) = (kcb, mcb, ncb + nr);
@@ -875,7 +891,7 @@ unsafe fn skinny<R: Real>(
     c: *mut R,
     ldc: usize,
 ) {
-    let kcb = k.div_ceil(k.div_ceil(R::KC));
+    let kcb = k.div_ceil(k.div_ceil(R::kc()));
     let (rsb, csb) = if opb == Op::N { (1, ldb) } else { (ldb, 1) };
     let mut buf: Vec<R> = Vec::with_capacity(m * kcb);
     let d = buf.as_mut_ptr();

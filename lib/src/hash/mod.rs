@@ -15,8 +15,9 @@
 //!   groups of pairings with it.
 //!
 //! The compression functions are those of FIPS 180-4, section 6: on the SHA instructions of
-//! ARMv8 (SHA-256 and SHA-512) and of x86_64 (SHA-256) where the CPU has them, detected at run
-//! time unless the target has them already, and in portable Rust elsewhere and under Miri.
+//! ARMv8 (SHA-256 and SHA-512) and of x86_64 (SHA-256; SHA-512 on AVX2 and BMI2, which is not an
+//! instruction of its own) where the CPU has them, detected at run time unless the target has them
+//! already, and in portable Rust elsewhere and under Miri.
 //!
 //! **Nothing here is constant-time**, like the rest of the library: the hashers branch on the
 //! lengths of what they are given, and no care is taken against timing or cache attacks. They are
@@ -52,6 +53,8 @@ mod x86_64;
 mod xmd;
 
 pub use sha256::{Sha224, Sha256, sha224, sha256};
+#[doc(hidden)]
+pub use sha512::sha512_compress;
 pub use sha512::{Sha384, Sha512, sha384, sha512};
 pub use xmd::expand_message_xmd;
 

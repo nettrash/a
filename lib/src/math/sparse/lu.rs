@@ -180,6 +180,7 @@ use super::amd::amd_of;
 use super::graph::Graph;
 use super::{Ordering, SparseMatrix};
 use crate::math::complex::Float;
+use crate::math::matrix::avx2_fma_method;
 use crate::math::matrix::{Matrix, Scalar};
 use watch::Watch;
 
@@ -1795,10 +1796,22 @@ impl<T: Scalar> SparseLu<T> {
         x.iter().all(|v| v.is_finite()).then_some(x)
     }
 
+    avx2_fma_method! {
+        /// [`Self::solve_into_body`], compiled for AVX2 and FMA too on x86-64.
+        fn solve_into(
+            &self,
+            system: System,
+            b: &[T],
+            x: &mut [T],
+            work: &mut [T],
+        ) = solve_into_body, solve_into_avx2
+    }
+
     /// Writes to `x` the solution of one of the three systems for the right-hand side `b`, with
     /// `work` as working memory; the three are as long as the order of the matrix, which isn't
     /// singular.
-    fn solve_into(&self, system: System, b: &[T], x: &mut [T], work: &mut [T]) {
+    #[inline(always)]
+    fn solve_into_body(&self, system: System, b: &[T], x: &mut [T], work: &mut [T]) {
         let n = self.n;
         match system {
             System::Direct => {
@@ -1867,10 +1880,22 @@ impl<T: Scalar> SparseLu<T> {
 }
 
 impl<T: Scalar> SparseLu<T> {
+    avx2_fma_method! {
+        /// [`Self::solve_many_into_body`], compiled for AVX2 and FMA too on x86-64.
+        fn solve_many_into<const K: usize>(
+            &self,
+            system: System,
+            b: &[T],
+            x: &mut [T],
+            work: &mut [T],
+        ) = solve_many_into_body, solve_many_into_avx2
+    }
+
     /// [`solve_into`](Self::solve_into) for `K` right-hand sides at once, one after the other in
     /// `b` and in `x`, with `work` as long as they are: one pass over the factors for all of
     /// them, each solution getting the arithmetic, operation for operation, that it gets alone.
-    fn solve_many_into<const K: usize>(
+    #[inline(always)]
+    fn solve_many_into_body<const K: usize>(
         &self,
         system: System,
         b: &[T],
@@ -2196,11 +2221,24 @@ impl<T: Scalar> Elimination<T> {
         }
     }
 
+    avx2_fma_method! {
+        /// [`Self::step_body`], compiled for AVX2 and FMA too on x86-64.
+        fn step(
+            &mut self,
+            j: usize,
+            diagonal: usize,
+            rows: &[usize],
+            values: &[T],
+            pivoting: &Pivoting<'_, T::Real>,
+        ) = step_body, step_avx2
+    }
+
     /// Step `j` of the elimination: column `j` of the factors from the column of `A` whose
     /// elements are `values`, in the rows `rows`. `diagonal` is the row whose element is on the
     /// diagonal of `A` in that column, and `pivoting` says what it must reach to be the pivot and
     /// which row is the pivot when it does not.
-    fn step(
+    #[inline(always)]
+    fn step_body(
         &mut self,
         j: usize,
         diagonal: usize,

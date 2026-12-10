@@ -17,7 +17,7 @@ use super::tab::*;
 pub(super) const STIRLING_X: f64 = 8.0;
 
 /// `1/Γ(1 + t)` for `|t| ≤ 1/2`, as a double-double: `1 + γt + c₂t² + t²R(t)`.
-#[inline]
+#[inline(always)]
 pub(super) fn rgamma1p(t: f64) -> Dd {
     let (th, tl) = two_prod(t, t);
     let r = th * poly(t, &RGAMMA);
@@ -67,7 +67,7 @@ fn stirling_tail(x: f64) -> f64 {
 
 /// `ln Γ(x)` by Stirling's series in double-double, for `8 ≤ x < 2⁵²` (absolute error below
 /// `2⁻⁶⁰` beside a value above 8).
-#[inline]
+#[inline(always)]
 pub(super) fn lgamma_stirling(x: f64) -> Dd {
     let l = ln_dd(x);
     // (x − 1/2) ln x − x + ln √(2π) + S(x); x − 1/2 is exact, and (x − 1/2) ln x > x.
@@ -80,13 +80,19 @@ pub(super) fn lgamma_stirling(x: f64) -> Dd {
     Dd { hi: s, lo }
 }
 
+fma_entry!(gamma::real, pub(crate) fn gamma_f64(x: f64) -> f64 = gamma_f64_k);
+
 /// `Γ(x)` of an `f64` (not inlined into callers: here `gamma_shift` is specialised to `k = 0`).
-pub(crate) fn gamma_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn gamma_f64_k(x: f64) -> f64 {
     gamma_shift(x, 0)
 }
 
+fma_fn!(pub(super) fn gamma_shift(x: f64, k: i32) -> f64 = gamma_shift_k);
+
 /// `Γ(x + k)` for `k` 0 or 1, without rounding `x + k` (`x! = Γ(x + 1)`).
-pub(super) fn gamma_shift(x: f64, k: i32) -> f64 {
+#[inline(always)]
+fn gamma_shift_k(x: f64, k: i32) -> f64 {
     let kf = k as f64;
     let y = x + kf;
     if y.is_nan() || y.abs() >= STIRLING_X {
@@ -136,9 +142,12 @@ pub(super) fn gamma_shift(x: f64, k: i32) -> f64 {
     }
 }
 
+fma_fn!(fn gamma_reflected(x: f64, k: i32) -> f64 = gamma_reflected_k);
+
 /// `Γ(x + k)` for `x + k ≤ −8`, `k` 0 or 1: `Γ(x) = −π/(x sin(πx) Γ(−x))` and
 /// `Γ(x + 1) = x Γ(x)`.
-fn gamma_reflected(x: f64, k: i32) -> f64 {
+#[inline(always)]
+fn gamma_reflected_k(x: f64, k: i32) -> f64 {
     if x == f64::NEG_INFINITY || x == x.floor() {
         return f64::NAN;
     }
@@ -159,9 +168,11 @@ fn gamma_reflected(x: f64, k: i32) -> f64 {
     scale(q, m)
 }
 
+fma_fn!(#[inline] pub(super) fn lgamma2p(t: f64) -> Dd = lgamma2p_k);
+
 /// `ln Γ(2 + t)` for `−1/2 ≤ t < 1`, as a double-double.
-#[inline]
-pub(super) fn lgamma2p(t: f64) -> Dd {
+#[inline(always)]
+fn lgamma2p_k(t: f64) -> Dd {
     // F(t) = Y + c₁s + (c₀ + s²R(s)) on the piece of t, the first two terms without error (in
     // f64 the linear term would round to a sixth of an ulp of the result at the pieces' ends).
     let f = if t < 0.0 {
@@ -215,9 +226,12 @@ fn lgamma1p(t: f64) -> Dd {
     Dd { hi, lo }
 }
 
+fma_fn!(pub(super) fn lgamma_pos_dd(x: f64) -> Dd = lgamma_pos_dd_k);
+
 /// `ln Γ(x)` for `0 < x < 2⁵²`, as a double-double (to about `2⁻⁶⁰`: the other functions build
 /// on it).
-pub(super) fn lgamma_pos_dd(x: f64) -> Dd {
+#[inline(always)]
+fn lgamma_pos_dd_k(x: f64) -> Dd {
     if x >= STIRLING_X {
         return lgamma_stirling(x);
     }
@@ -239,11 +253,13 @@ pub(super) fn lgamma_pos_dd(x: f64) -> Dd {
     lgamma2p(x).sub(ln_of_dd(x_plus_x2(x)))
 }
 
+fma_fn!(#[inline] fn lgamma_small_dd(x: f64) -> Dd = lgamma_small_dd_k);
+
 /// `ln Γ(x)` for `0 < x < 8` from the result's own pieces (`ln Γ(1 + t)/t` on `[−1/2, 1/2)`,
 /// `ln Γ` on the units of `[3, 8)`), without the logarithms of `lgamma_pos_dd`: a
 /// double-double to about `2⁻⁵⁸` relative.
-#[inline]
-fn lgamma_small_dd(x: f64) -> Dd {
+#[inline(always)]
+fn lgamma_small_dd_k(x: f64) -> Dd {
     if x >= 3.0 {
         // Y + c₁s + (c₀ + c₂s² + s³R(s)), the first two terms without error and c₂s² with the
         // rounding of s² (rounded, c₂s² reaches a tenth of an ulp of the result on [3, 3.5)).
@@ -270,9 +286,11 @@ fn lgamma_small_dd(x: f64) -> Dd {
     lgamma1p(x).sub(ln_dd(x))
 }
 
+fma_entry!(gamma::real, #[inline] pub(crate) fn lgamma_f64(x: f64) -> f64 = lgamma_f64_k);
+
 /// `ln |Γ(x)|` of an `f64`.
-#[inline]
-pub(crate) fn lgamma_f64(x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn lgamma_f64_k(x: f64) -> f64 {
     if x > 0.0 {
         if x < STIRLING_X {
             return lgamma_small_dd(x).value();
@@ -298,10 +316,12 @@ pub(crate) fn lgamma_f64(x: f64) -> f64 {
     lgamma_nonpos(x)
 }
 
+fma_fn!(#[inline(never)] fn lgamma_nonpos(x: f64) -> f64 = lgamma_nonpos_k);
+
 /// `ln |Γ(x)|` of `x ≤ 0` or NaN, out of line (`lgamma_f64` is inlined into its callers for its
 /// positive arguments).
-#[inline(never)]
-fn lgamma_nonpos(x: f64) -> f64 {
+#[inline(always)]
+fn lgamma_nonpos_k(x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -312,10 +332,13 @@ fn lgamma_nonpos(x: f64) -> f64 {
     lgamma_neg_dd(x, true).value()
 }
 
+fma_fn!(pub(super) fn lgamma_neg_dd(x: f64, fast: bool) -> Dd = lgamma_neg_dd_k);
+
 /// `ln |Γ(x)|` for a negative non-integer `x`, as a double-double (`fast`: `ln Γ(−x)` from the
 /// result's pieces, to about `2⁻⁵⁸` relative, enough for `lgamma` itself but where the result is
 /// a small difference of its terms).
-pub(super) fn lgamma_neg_dd(x: f64, fast: bool) -> Dd {
+#[inline(always)]
+fn lgamma_neg_dd_k(x: f64, fast: bool) -> Dd {
     if x > -0.5 {
         // ln |Γ(x)| = ln Γ(1 + x) − ln(−x).
         return lgamma1p(x).sub(ln_dd(-x));
@@ -344,6 +367,7 @@ pub(super) fn lgamma_neg_dd(x: f64, fast: bool) -> Dd {
 
 /// `sin(πx)`, exact at the integers and correctly rounded nearly always (for the other areas).
 #[allow(dead_code)]
+#[inline(always)]
 pub(crate) fn sin_pi(x: f64) -> f64 {
     if !x.is_finite() {
         return f64::NAN;

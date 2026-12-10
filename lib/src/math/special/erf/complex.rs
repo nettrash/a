@@ -189,14 +189,15 @@ fn two_over_pi_bits(p: i64) -> u64 {
     }
 }
 
+fma_fn!(#[cold] #[inline(never)] fn sin_cos_2xy(x: f64, y: f64) -> (f64, f64) = sin_cos_2xy_k);
+
 /// `(sin 2xy, cos 2xy)` for `|xy| ≥ 2¹⁹`, also where `2xy` overflows, by Payne and Hanek's
 /// reduction: `2xy = m·2^e` exactly with `m < 2¹⁰⁶` the product of the two significands, and
 /// `m·2^e·2/π` modulo 4 needs only the 256 bits of `2/π` from its `2¹` on (the bits above make
 /// multiples of 4, those below change it by less than `m·2⁻²⁵⁴ < 2⁻¹⁴⁸`). The quadrant and the
 /// fraction come from `m` times those bits modulo `2²⁵⁶`, in integers; then fdlibm's kernels.
-#[cold]
-#[inline(never)]
-fn sin_cos_2xy(x: f64, y: f64) -> (f64, f64) {
+#[inline(always)]
+fn sin_cos_2xy_k(x: f64, y: f64) -> (f64, f64) {
     // The integer significand and the exponent of a finite double.
     let split = |v: f64| {
         let b = v.to_bits();
@@ -445,6 +446,7 @@ fn cscale(v: Complex<f64>, k: i64) -> Complex<f64> {
 }
 
 /// `w(z)` for `x ≥ 0`, `y ≥ 0`, both finite.
+#[inline(always)]
 fn w_quadrant(x: f64, y: f64) -> Complex<f64> {
     if y == 0.0 {
         return c(exp_neg_sq_real(x), FRAC_2_SQRT_PI * dawson_f64(x));
@@ -600,8 +602,14 @@ fn w_upper(x: f64, y: f64) -> Complex<f64> {
     }
 }
 
+fma_entry!(
+    erf::complex,
+    pub(crate) fn faddeeva_c64(z: Complex<f64>) -> Complex<f64> = faddeeva_c64_k
+);
+
 /// `w(z)`.
-pub(crate) fn faddeeva_c64(z: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn faddeeva_c64_k(z: Complex<f64>) -> Complex<f64> {
     let (x, y) = (z.re, z.im);
     if !(x.is_finite() && y.is_finite()) {
         return if x == 0.0 {
@@ -637,13 +645,15 @@ pub(crate) fn faddeeva_c64(z: Complex<f64>) -> Complex<f64> {
     c(e.re - w.re, e.im - w.im)
 }
 
+fma_fn!(#[inline(never)] fn w_near_neg_imag(x: f64, y: f64) -> Complex<f64> = w_near_neg_imag_k);
+
 /// `w(x + iy)` below the real axis next to the imaginary one, `0 < |x|·max(−y, 1) < 2⁻³⁰`, by
 /// the Taylor series in `x` about `iy`: `w = erfcx(y) + 2ix·(1/√π − y·erfcx(y))`, the terms left
 /// out below 2⁻⁵⁸ of each part. So the small imaginary part is right on its own, also where
 /// `e^(y²)` is beyond any double and it is not: beyond `−y = 26` it is `4|x|·|y|·e^(y²)` (the rest
 /// below `e^(−676)` of it), its power of 2 applied once.
-#[inline(never)]
-fn w_near_neg_imag(x: f64, y: f64) -> Complex<f64> {
+#[inline(always)]
+fn w_near_neg_imag_k(x: f64, y: f64) -> Complex<f64> {
     let a = -y;
     let e = erfcx_f64(y);
     if a <= 26.0 {
@@ -660,6 +670,8 @@ fn w_near_neg_imag(x: f64, y: f64) -> Complex<f64> {
     c(e, scale_sat(v, k - 600))
 }
 
+fma_fn!(#[inline(never)] fn erf_near_imag(x: f64, y: f64) -> (Dd, i64, f64) = erf_near_imag_k);
+
 /// `erf(x + iy)` next to the imaginary axis, `0 < |x|·max(|y|, 1) < 2⁻¹⁴`, part by part from the
 /// Taylor series in `x` about `iy`, with `E = e^(y²)`, `c = 2/√π` and Dawson's `F`:
 /// `Re = c·E·x·(1 − (2y² + 1)x²/3 + (3 + 12y² + 4y⁴)x⁴/30)` and
@@ -667,8 +679,8 @@ fn w_near_neg_imag(x: f64, y: f64) -> Complex<f64> {
 /// each part is right on its own, the real one (of the size of `x`) too. Returns `Re = r·2^kr`
 /// with `r` a double-double (for the `1 − Re` of `erfc`), and `Im`; both parts are infinite where
 /// `E` is beyond any range (`F(y) > y·x²` here).
-#[inline(never)]
-fn erf_near_imag(x: f64, y: f64) -> (Dd, i64, f64) {
+#[inline(always)]
+fn erf_near_imag_k(x: f64, y: f64) -> (Dd, i64, f64) {
     let a = y.abs();
     let (h, l) = two_prod(a, a);
     if h >= EXP_MAX {
@@ -709,8 +721,11 @@ fn erfc_right(x: f64, y: f64) -> Complex<f64> {
     cscale(cmul(e, w), k)
 }
 
+fma_entry!(erf::complex, pub(crate) fn erf_c64(z: Complex<f64>) -> Complex<f64> = erf_c64_k);
+
 /// `erf(z)` of a `Complex<f64>`.
-pub(crate) fn erf_c64(z: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn erf_c64_k(z: Complex<f64>) -> Complex<f64> {
     let (x, y) = (z.re, z.im);
     if y == 0.0 {
         return c(erf_f64(x), y);
@@ -753,8 +768,11 @@ pub(crate) fn erf_c64(z: Complex<f64>) -> Complex<f64> {
     }
 }
 
+fma_entry!(erf::complex, pub(crate) fn erfc_c64(z: Complex<f64>) -> Complex<f64> = erfc_c64_k);
+
 /// `erfc(z)` of a `Complex<f64>`.
-pub(crate) fn erfc_c64(z: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn erfc_c64_k(z: Complex<f64>) -> Complex<f64> {
     let (x, y) = (z.re, z.im);
     if y == 0.0 {
         return c(erfc_f64(x), -y);
@@ -790,8 +808,11 @@ pub(crate) fn erfc_c64(z: Complex<f64>) -> Complex<f64> {
     }
 }
 
+fma_entry!(erf::complex, pub(crate) fn erfcx_c64(z: Complex<f64>) -> Complex<f64> = erfcx_c64_k);
+
 /// `erfcx(z) = e^(z²) erfc(z) = w(iz)` of a `Complex<f64>`.
-pub(crate) fn erfcx_c64(z: Complex<f64>) -> Complex<f64> {
+#[inline(always)]
+pub(crate) fn erfcx_c64_k(z: Complex<f64>) -> Complex<f64> {
     let (x, y) = (z.re, z.im);
     if y == 0.0 {
         return c(erfcx_f64(x), -y);

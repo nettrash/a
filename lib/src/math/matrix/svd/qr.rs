@@ -59,6 +59,26 @@ impl<R: Float> Vectors<R> for Columns<'_, R> {
 /// the rotation of the vectors instead of running beside it.
 #[inline(never)]
 fn rotate_real<R: Float>(x: &mut [R], y: &mut [R], c: R, s: R) {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if crate::math::matrix::x86::avx2_fma() {
+        // SAFETY: the processor has AVX2 and FMA.
+        return unsafe { rotate_real_avx2(x, y, c, s) };
+    }
+    rotate_real_by::<R, FMA>(x, y, c, s)
+}
+
+/// [`rotate_real`] compiled for AVX2 and FMA, its multiply-adds fused, to run on a processor
+/// found to have both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "avx2,fma")]
+fn rotate_real_avx2<R: Float>(x: &mut [R], y: &mut [R], c: R, s: R) {
+    rotate_real_by::<R, true>(x, y, c, s)
+}
+
+/// [`rotate_real`], its multiply-adds fused when `F` is set.
+#[inline(always)]
+fn rotate_real_by<R: Float, const F: bool>(x: &mut [R], y: &mut [R], c: R, s: R) {
+    let fma = |a: R, b: R, c: R| if F { a.mul_add(b, c) } else { a * b + c };
     for (x, y) in x.iter_mut().zip(y.iter_mut()) {
         let (a, b) = (*x, *y);
         *x = fma(c, a, s * b);
@@ -67,7 +87,7 @@ fn rotate_real<R: Float>(x: &mut [R], y: &mut [R], c: R, s: R) {
 }
 
 /// Whether the target fuses multiply-adds in hardware; elsewhere `mul_add` is a library call.
-const FMA: bool = cfg!(any(target_arch = "aarch64", target_feature = "fma"));
+pub(super) const FMA: bool = cfg!(any(target_arch = "aarch64", target_feature = "fma"));
 
 /// `a·b + c`, rounded once where the target fuses multiply-adds.
 #[inline(always)]

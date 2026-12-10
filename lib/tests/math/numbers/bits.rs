@@ -444,6 +444,35 @@ fn bitwise_at_every_pair_of_lengths_up_to_80_bytes() {
 }
 
 #[test]
+fn bitwise_through_blocks_of_32_bytes() {
+    // The kernels of 32-byte blocks (AVX2) take one block more at every multiple of 32 bytes of
+    // the shorter operand, and the block at the far end lies over the last regular one by every
+    // amount: the lengths around those multiples and some between, against a longer, an equal and
+    // a shorter operand, with every sign and both byte orders.
+    let mut state = 0xBB67_AE85_84CA_A73B;
+    let lengths = [
+        81, 88, 95, 96, 97, 103, 111, 119, 127, 128, 129, 135, 143, 159, 160, 161, 191, 192, 193,
+    ];
+    for la in sample(&lengths, size(19, 2)) {
+        for lb in [
+            la,
+            la + 1 + below(&mut state, 40),
+            17 + below(&mut state, la - 17),
+        ] {
+            for (left, right) in ORDER_PAIRS {
+                let a = random_number(&mut state, la, left);
+                let b = random_number(&mut state, lb, right);
+                for &op in ops_to_run() {
+                    for &form in forms_to_run() {
+                        check(form, op, &a, &b);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn bitwise_random_operands_as_the_reference() {
     let mut state = 0x5BE0_CD19_137E_2179;
     for _ in 0..size(1500, 25) {

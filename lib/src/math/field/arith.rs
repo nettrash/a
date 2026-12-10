@@ -16,6 +16,10 @@ mod mont;
 mod p521;
 mod pseudo;
 mod special;
+#[doc(hidden)]
+pub mod testing;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+pub(crate) mod x86_64;
 
 pub(crate) use big::Big;
 pub(crate) use mont::Mont;
@@ -549,7 +553,10 @@ fn halve<const N: usize>(a: &[u64; N], m: &[u64; N]) -> [u64; N] {
 }
 
 /// `x` as the array of `M` limbs it is, in the branches of a field generic in `N` for `N = M`.
-#[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
+#[cfg(any(
+    all(target_arch = "aarch64", target_endian = "little", not(miri)),
+    all(target_arch = "x86_64", not(miri))
+))]
 #[inline(always)]
 fn same<const N: usize, const M: usize>(x: &[u64; N]) -> &[u64; M] {
     x.as_slice().try_into().unwrap_or_else(|_| unreachable!())

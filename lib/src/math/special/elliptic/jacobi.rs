@@ -23,6 +23,7 @@ const PI_DD: Dd = Dd {
 };
 
 /// `K(m)` as a double-double, `K = π / (2 AGM(1, √m₁))`, from `m₁ = 1 − m` in `(0, 1)`.
+#[inline(always)]
 fn k_agm_dd(m1: Dd) -> Dd {
     let mut a = Dd::new(1.0);
     let mut b = m1.sqrt();
@@ -173,15 +174,16 @@ fn quot_by(n: Dd, d: Dd, inv: f64) -> Dd {
 /// and of the transformed parameters, `m < 1 − 2^40` and `m` just above 1).
 const M1_NEAR_ONE: f64 = 9.094_947_017_729_282e-13;
 
+fma_fn!(#[cold] #[inline(never)] fn near_one(v: Dd, m1: f64) -> (f64, f64, f64) = near_one_k);
+
 /// `(sn, cn, dn)(v | m)` for `0 ≤ v ≤ K/2` and `m₁ < 2^−40`, by the expansion about `m = 1` to the
 /// first order in `m₁` (A&S 16.15.1–3), whose remainder there is below `0.005` ulp (it falls as
 /// `m₁^(3/2)`; measured with mpmath): the Landen steps from such an `m` lose up to about `8K`
 /// ulps of `dn`, and `e^(−v)` takes the absolute error of `v` (up to `K/2 ≈ ln(4/√m₁)/2`) as its
 /// relative one, so `v` comes as a double-double. Out of line: a rare path, kept from the code of
 /// the common one.
-#[cold]
-#[inline(never)]
-fn near_one(v: Dd, m1: f64) -> (f64, f64, f64) {
+#[inline(always)]
+fn near_one_k(v: Dd, m1: f64) -> (f64, f64, f64) {
     // x = e^(−v): e^(−(h + l)) = e^(−h)(1 − l) to O(l²).
     let x = (-v.hi).exp() * (1.0 - v.lo);
     let x2 = x * x;
@@ -206,6 +208,7 @@ fn near_one(v: Dd, m1: f64) -> (f64, f64, f64) {
 /// `K(m)` for `m ≥ 0.8` from `m₁ = 1 − m` (positive, perhaps subnormal) by the logarithmic form:
 /// for a transformed parameter `m` itself is rounded (to 1 for `m < −2^53` of the caller), `m₁`
 /// is the accurate one.
+#[inline(always)]
 fn k_of_m1(m1: Dd) -> Dd {
     let l = if m1.hi < f64::MIN_POSITIVE {
         // ln m₁ = ln(2^64 m₁) − 64 ln 2.
@@ -239,6 +242,7 @@ const DD_REDUCTION: f64 = 68_719_476_736.0; // 2^36
 /// `w − 2Kj` with `|r| ≤ K`, and whether `j` is odd, for `|w| ≤ 2^36 K`. The quotient `w/(2K)` in
 /// `f64` gives `j` off by one next to an odd multiple of `K`, where `|r|` comes out just above
 /// `K`: one step back corrects it.
+#[inline(always)]
 fn reduce_dd(w: Dd, k: Dd) -> (Dd, bool) {
     let k2 = k.mul_f64(2.0);
     let mut j = (w.hi / k2.hi).round();
@@ -251,12 +255,15 @@ fn reduce_dd(w: Dd, k: Dd) -> (Dd, bool) {
     (r, j % 2.0 != 0.0)
 }
 
+fma_fn!(fn reduce_big(u: f64, m: f64, form: Form) -> (Dd, bool) = reduce_big_k);
+
 /// The reduction `w − 2Kj` of `|w| > 2^36 K` and whether `j` is odd: `w` and `K` of the transformed
 /// parameter again from the caller's `(u, m)`, in floats of the bits of `w/K` and at least 256
 /// more ([`Wide`]), `K = π/(2 AGM(1, √μ₁))` (A&S 17.6.1); `u` up to `f64::MAX` takes about 1,220
 /// bits, and with a transformed parameter `|m|` up to `f64::MAX` (whose `√|m|` scales `w`) about
 /// 1,730.
-fn reduce_big(u: f64, m: f64, form: Form) -> (Dd, bool) {
+#[inline(always)]
+fn reduce_big_k(u: f64, m: f64, form: Form) -> (Dd, bool) {
     let e2 = |x: f64| (x.abs().log2().max(0.0)) as u64;
     let bits = e2(u)
         + if let Form::Direct = form {
@@ -367,10 +374,14 @@ impl Raw {
     }
 }
 
+fma_fn!(fn core(w: Dd, m: f64, dm: f64, m1: Dd, how: (f64, f64, Form)) -> Raw = core_k);
+
 /// `(sn, cn, dn)(w | m)` for a double-double `w`, `0 < m < 1` (`m + dm` exactly, `dm` the low part
 /// of a transformed parameter, else 0) and `m₁ = 1 − m` a double-double; `(u, m₀, form)` is how
 /// the caller made them, for the reduction of a huge `w`.
-fn core(w: Dd, m: f64, dm: f64, m1: Dd, (u, m0, form): (f64, f64, Form)) -> Raw {
+#[inline(always)]
+fn core_k(w: Dd, m: f64, dm: f64, m1: Dd, how: (f64, f64, Form)) -> Raw {
+    let (u, m0, form) = how;
     let uv = w.value();
     let neg = uv < 0.0;
     let au = uv.abs();
@@ -428,8 +439,14 @@ fn core(w: Dd, m: f64, dm: f64, m1: Dd, (u, m0, form): (f64, f64, Form)) -> Raw 
     }
 }
 
+fma_entry!(
+    elliptic::jacobi,
+    pub(crate) fn jacobi_f64(u: f64, m: f64) -> (f64, f64, f64) = jacobi_f64_k
+);
+
 /// `(sn, cn, dn)(u | m)` of `f64`s.
-pub(crate) fn jacobi_f64(u: f64, m: f64) -> (f64, f64, f64) {
+#[inline(always)]
+pub(crate) fn jacobi_f64_k(u: f64, m: f64) -> (f64, f64, f64) {
     const NAN3: (f64, f64, f64) = (f64::NAN, f64::NAN, f64::NAN);
     if u.is_nan() || m.is_nan() {
         return NAN3;

@@ -10,10 +10,11 @@ use super::dd::{Dd, fast_two_sum, two_prod, two_sum};
 /// Whether `mul_add` is one fused instruction (as the integration's `dd.rs`): the polynomials use
 /// `mla`, fused there and plain elsewhere (results then differ in the last bit between the two
 /// kinds of targets, within the same bounds; Miri takes the plain path).
-pub(crate) const FMA: bool = cfg!(all(
-    any(target_arch = "aarch64", target_feature = "fma"),
-    not(miri)
-));
+pub(crate) const FMA: bool = super::super::FUSED
+    || cfg!(all(
+        any(target_arch = "aarch64", target_feature = "fma"),
+        not(miri)
+    ));
 
 /// `a·b + c`, fused where the hardware has it.
 #[inline(always)]
@@ -131,9 +132,11 @@ pub(crate) fn pow2i(e: i32) -> f64 {
     f64::from_bits(((e + 1023) as u64) << 52)
 }
 
+fma_fn!(#[inline] pub(crate) fn ldexp(v: f64, e: i32) -> f64 = ldexp_k);
+
 /// `v·2^e` for any `e`, rounded once (also into the subnormals; musl's `scalbn`).
-#[inline]
-pub(crate) fn ldexp(mut v: f64, mut e: i32) -> f64 {
+#[inline(always)]
+fn ldexp_k(mut v: f64, mut e: i32) -> f64 {
     if e > 1023 {
         v *= pow2i(1023);
         e -= 1023;
@@ -193,10 +196,12 @@ const EXP2_32: [(f64, f64); 32] = [
     (1.957_144_124_175_400_2, 8.960_767_791_036_668e-17),
 ];
 
+fma_fn!(#[inline] pub(crate) fn exp_parts(hi: f64, lo: f64) -> (Dd, i32) = exp_parts_k);
+
 /// `e^(hi + lo) = m·2^k`, `m` a double-double in about `[0.98, 2.04)` with a relative error
 /// below 2⁻⁶⁸, for `|hi| ≤ 2^20` (the caller handles overflow and underflow through `k`).
-#[inline]
-pub(crate) fn exp_parts(hi: f64, lo: f64) -> (Dd, i32) {
+#[inline(always)]
+fn exp_parts_k(hi: f64, lo: f64) -> (Dd, i32) {
     let kf = (hi * INV_LN2_32).round_ties_even();
     let k = kf as i32;
     let r1 = kf.mul_add(-LN2_32_1, hi);
@@ -239,7 +244,7 @@ pub(crate) fn exp_parts_lite(x: f64) -> (Dd, i32) {
 }
 
 /// `e^x` of an `f64`, about 0.5 ulp, with overflow to `∞` and underflow to 0.
-#[inline]
+#[inline(always)]
 pub(crate) fn exp(x: f64) -> f64 {
     if x > 709.8 {
         return if x.is_nan() { x } else { f64::INFINITY };
@@ -255,10 +260,12 @@ pub(crate) fn exp(x: f64) -> f64 {
 const LN2_1: f64 = f64::from_bits(0x3fe62e42fefa3800);
 const LN2_2: f64 = f64::from_bits(0x3d2ef35793c76730);
 
+fma_fn!(#[inline] pub(crate) fn ln_dd(x: f64) -> Dd = ln_dd_k);
+
 /// `ln x` of a positive finite `x` as a double-double, absolute error below 2⁻⁶⁷ (one step of
 /// third order on `e^(−y)·f = 1` from a series seed for the significand `f`).
-#[inline]
-pub(crate) fn ln_dd(x: f64) -> Dd {
+#[inline(always)]
+fn ln_dd_k(x: f64) -> Dd {
     // x = 2^e·f, f in [√½, √2).
     let (x, e0) = if x < f64::MIN_POSITIVE {
         (x * pow2i(64), -64)
@@ -329,7 +336,7 @@ const TWO_OVER_PI: [u64; 20] = [
 ];
 
 /// The 64 bits of `2/π` from the bit `g` after the point on (0 the first; bits before it zero).
-#[inline]
+#[inline(always)]
 fn two_over_pi_bits(g: i32) -> u64 {
     if g <= -64 {
         return 0;
@@ -345,9 +352,12 @@ fn two_over_pi_bits(g: i32) -> u64 {
     }
 }
 
+fma_fn!(pub(crate) fn rem_pio2(x: f64) -> (i64, Dd) = rem_pio2_k);
+
 /// `x = n·π/2 + r` with `|r| ≤ π/4` (a little more near the halfway points), `r` as a
 /// double-double to about 2⁻¹⁰⁶ relative to `max(|r|, 2⁻⁶⁰)`; `n` modulo 4 only above 2⁶².
-pub(crate) fn rem_pio2(x: f64) -> (i64, Dd) {
+#[inline(always)]
+fn rem_pio2_k(x: f64) -> (i64, Dd) {
     let ax = x.abs();
     if ax < 0.785 {
         return (0, Dd::new(x));
@@ -459,7 +469,7 @@ pub(crate) fn k_cos_dd(x: f64, y: f64) -> Dd {
 /// `cos(n·π/2 + u)` (`sine` false) or `sin(n·π/2 + u)` as a double-double: both kernels, the
 /// one of the quadrant picked and signed by selections rather than branches (the quadrant of a
 /// large argument is unpredictable).
-#[inline]
+#[inline(always)]
 pub(crate) fn sin_or_cos_quadrant_dd(n: i64, u: Dd, sine: bool) -> Dd {
     let m = if sine { n.wrapping_sub(1) } else { n };
     // cos(mπ/2 + u): m even → ±cos u, odd → ∓sin u.
@@ -476,7 +486,7 @@ pub(crate) fn sin_or_cos_quadrant_dd(n: i64, u: Dd, sine: bool) -> Dd {
 }
 
 /// `(sin, cos)` of `n·π/2 + u` as double-doubles.
-#[inline]
+#[inline(always)]
 pub(crate) fn sin_cos_quadrant_dd(n: i64, u: Dd) -> (Dd, Dd) {
     let s = k_sin_dd(u.hi, u.lo);
     let c = k_cos_dd(u.hi, u.lo);
@@ -489,7 +499,7 @@ pub(crate) fn sin_cos_quadrant_dd(n: i64, u: Dd) -> (Dd, Dd) {
 }
 
 /// `(sin, cos)` of `x + φ` as double-doubles (see `sin_cos_shifted`).
-#[inline]
+#[inline(always)]
 pub(crate) fn sin_cos_shifted_dd(x: f64, phi: Dd) -> (Dd, Dd) {
     let (n, r) = rem_pio2(x);
     let u = r.add(phi);

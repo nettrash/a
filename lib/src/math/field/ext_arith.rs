@@ -14,6 +14,7 @@ use super::prime_form::{Arith, Value, inline, with_form};
 use super::{ExtensionField, Fp, Fpk};
 use crate::math::numbers::Number;
 use crate::math::poly::ModPolynomial;
+use core::hint::select_unpredictable;
 
 /// The degree from which the products of a field of the prime `p`, whose `g` has `w` nonzero
 /// terms below `xᵏ`, go through [`ModPolynomial`] (its products and remainder, which pay for
@@ -91,13 +92,14 @@ pub(super) fn reduce<'f>(f: &'f ExtensionField, c: &mut Vec<Fp<'f>>) {
 #[inline(always)]
 fn add_mod(a: u64, b: u64, p: u64) -> u64 {
     let s = a + b;
-    if s >= p { s - p } else { s }
+    select_unpredictable(s >= p, s.wrapping_sub(p), s)
 }
 
 /// `a − b mod p` for words below `p`.
 #[inline(always)]
 fn sub_mod(a: u64, b: u64, p: u64) -> u64 {
-    if a >= b { a - b } else { a + p - b }
+    let (d, borrow) = a.overflowing_sub(b);
+    select_unpredictable(borrow, d.wrapping_add(p), d)
 }
 
 /// `a + b`: coefficient by coefficient, on the words for a word prime, by Zech's table of
@@ -200,14 +202,14 @@ fn redc_word(t: u128, p: u64, minv: u64) -> u64 {
     let mp = u128::from(m) * u128::from(p);
     let u = u128::from(hi) + (mp >> 64) + u128::from(lo != 0);
     let p = u128::from(p);
-    (if u >= p { u - p } else { u }) as u64
+    (select_unpredictable(u >= p, u.wrapping_sub(p), u)) as u64
 }
 
 /// `a + b mod p` for words below `p`.
 #[inline(always)]
 fn add_word(a: u64, b: u64, p: u64) -> u64 {
     let (s, c) = a.overflowing_add(b);
-    if c || s >= p { s.wrapping_sub(p) } else { s }
+    select_unpredictable(c | (s >= p), s.wrapping_sub(p), s)
 }
 
 /// The most coefficients of the products of [`word_product`], on the stack, and the degree up to

@@ -141,9 +141,9 @@ impl<T: Scalar> Matrix<T> {
         match self.rows() {
             0 => Some(self.clone()),
             1 => tiny_inverse_inline::<T, 1>(self),
-            2 => tiny_inverse_inline::<T, 2>(self),
-            3 => tiny_inverse_inline::<T, 3>(self),
-            4 => tiny_inverse_inline::<T, 4>(self),
+            2 => tiny_inverse_small::<T, 2>(self),
+            3 => tiny_inverse_small::<T, 3>(self),
+            4 => tiny_inverse_small::<T, 4>(self),
             5 => tiny_inverse::<T, 5>(self),
             6 => tiny_inverse::<T, 6>(self),
             7 => tiny_inverse::<T, 7>(self),
@@ -505,18 +505,30 @@ fn upper_inverse<T: Scalar>(u: &[T], ldu: usize, w: &mut [T], ldw: usize, n: usi
     upper_inverse(u22, ldu, &mut w2[n1..], ldw, n2);
 }
 
-/// [`Matrix::inverse`] of an `N × N` matrix, `N` known, so that its loops unroll: the LU
-/// decomposition of a copy on the stack, as [`tiny`] finds it, then `U⁻¹`, `X·L = U⁻¹` and the
-/// permutation of the columns, all on the stack, then the only allocation, the inverse.
-///
-/// The decomposition stops at the first zero pivot, and does not skip the updates by zeros: these
-/// change nothing that is finite, and the branches cost more than they save here. The pivots are
-/// chosen and the rows swapped by selects, not branches, which keeps the whole matrix in
-/// registers. Orders from 5 are functions of their own, as one function holding them all compiled
-/// worse; up to 4, the call itself cost a fifth of the time, so they are inlined.
-#[inline(never)]
-fn tiny_inverse<T: Scalar, const N: usize>(a: &Matrix<T>) -> Option<Matrix<T>> {
-    tiny_inverse_inline::<T, N>(a)
+avx2_fma_copy! {
+    /// [`Matrix::inverse`] of an `N × N` matrix, `N` known, so that its loops unroll: the LU
+    /// decomposition of a copy on the stack, as [`tiny`] finds it, then `U⁻¹`, `X·L = U⁻¹` and the
+    /// permutation of the columns, all on the stack, then the only allocation, the inverse.
+    ///
+    /// The decomposition stops at the first zero pivot, and does not skip the updates by zeros: these
+    /// change nothing that is finite, and the branches cost more than they save here. The pivots are
+    /// chosen and the rows swapped by selects, not branches, which keeps the whole matrix in
+    /// registers. Orders from 5 are functions of their own, as one function holding them all compiled
+    /// worse; up to 4, the call itself cost a fifth of the time, so they are inlined.
+    #[inline(never)]
+    fn tiny_inverse<T: Scalar, const N: usize>(
+        a: &Matrix<T>,
+    ) -> Option<Matrix<T>> = tiny_inverse_inline
+}
+
+avx2_fma_copy! {
+    /// [`tiny_inverse_inline`] for the orders that are inlined: on x86-64, where its fused
+    /// multiply-adds would be calls of the library without it, a copy compiled for AVX2 and FMA
+    /// when the processor has both.
+    #[inline(always)]
+    fn tiny_inverse_small<T: Scalar, const N: usize>(
+        a: &Matrix<T>,
+    ) -> Option<Matrix<T>> = tiny_inverse_inline
 }
 
 /// [`tiny_inverse`], inlined. Its loops index rows and columns as the elimination is written: every
@@ -805,9 +817,21 @@ fn factor<T: Scalar>(
     swap_rows(left, ld, n1, &pivots[n1..], n1);
 }
 
+avx2_fma_copy! {
+    /// [`unblocked_body`], compiled for AVX2 and FMA too on x86-64.
+    fn unblocked<T: Scalar>(
+        a: &mut [T],
+        m: usize,
+        n: usize,
+        ld: usize,
+        pivots: &mut [usize],
+    ) = unblocked_body
+}
+
 /// Factors a narrow block by rank-one updates, choosing as pivot the element of the largest
 /// `|re| + |im|` in each column, as LAPACK does. A zero column is left as it is.
-fn unblocked<T: Scalar>(a: &mut [T], m: usize, n: usize, ld: usize, pivots: &mut [usize]) {
+#[inline(always)]
+fn unblocked_body<T: Scalar>(a: &mut [T], m: usize, n: usize, ld: usize, pivots: &mut [usize]) {
     for j in 0..n {
         let p = j + pivot(&a[j * ld + j..j * ld + m]);
         pivots[j] = p;
@@ -852,15 +876,22 @@ fn unblocked<T: Scalar>(a: &mut [T], m: usize, n: usize, ld: usize, pivots: &mut
 /// as fast.
 const TINY: usize = 16;
 
+avx2_fma_copy! {
+    /// [`tiny_body`], compiled for AVX2 and FMA too on x86-64.
+    #[inline(never)]
+    #[allow(clippy::needless_range_loop)]
+    fn tiny<T: Scalar, const N: usize>(data: &mut [T], perm: &mut [usize]) -> bool = tiny_body
+}
+
 /// [`unblocked`] of an `N × N` matrix, `N` known, so that its loops unroll; the row swaps are
 /// applied to `perm`, and the result is whether they make an odd permutation. The matrix is
 /// copied to the stack, its pivots chosen and its rows swapped by selects, not branches, every
 /// index known, so that it stays in registers: a 5 × 5 decomposition so took 67 ns against 88.
 /// Each order is a function of its own. Its loops index rows and columns as the elimination is
 /// written: every index is known once they unroll.
-#[inline(never)]
 #[allow(clippy::needless_range_loop)]
-fn tiny<T: Scalar, const N: usize>(data: &mut [T], perm: &mut [usize]) -> bool {
+#[inline(always)]
+fn tiny_body<T: Scalar, const N: usize>(data: &mut [T], perm: &mut [usize]) -> bool {
     let mut a = [[T::zero(); N]; N];
     a.as_flattened_mut().copy_from_slice(&data[..N * N]);
     let perm: &mut [usize; N] = (&mut perm[..N]).try_into().unwrap();

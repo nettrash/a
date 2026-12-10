@@ -1,10 +1,10 @@
 //! The Riemann and Hurwitz zeta functions, the dilogarithm and the polylogarithm.
 
-mod complex;
-mod fd_tables;
-mod hurwitz;
-mod polylog;
-mod real;
+pub(crate) mod complex;
+pub(crate) mod fd_tables;
+pub(crate) mod hurwitz;
+pub(crate) mod polylog;
+pub(crate) mod real;
 pub(super) mod util;
 
 pub(crate) use complex::zeta_c64;

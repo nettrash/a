@@ -10,7 +10,8 @@
 //!   split at `⌈n / 2⌉` words into three of the halves, down to single words: `O(n^1.58)` word
 //!   products.
 //! - Squares: by spreading the bits, a zero after each, since `(Σ aᵢxⁱ)² = Σ aᵢx²ⁱ` over `GF(2)`
-//!   (Hankerson, Menezes and Vanstone, Algorithm 2.39): linear in `n`, no products.
+//!   (Hankerson, Menezes and Vanstone, Algorithm 2.39): linear in `n`, no products but those of a
+//!   word by itself where the CPU has the instruction, which spread its bits in one step.
 //!
 //! The hardware kernels are the place of the binary fields where `unsafe` is needed: an intrinsic
 //! of an instruction the CPU does not have is undefined behaviour. Each kernel is compiled into a
@@ -216,8 +217,168 @@ unsafe fn mul_pmull(a: &[u64], b: &[u64], r: &mut [u64], s: &mut [u64]) {
 #[cfg(all(target_arch = "x86_64", not(miri)))]
 #[target_feature(enable = "pclmulqdq")]
 unsafe fn mul_pclmulqdq(a: &[u64], b: &[u64], r: &mut [u64], s: &mut [u64]) {
+    // Karatsuba's halves down to four words, then the fixed products of `small_pclmulqdq`: 36
+    // products of words for eight words and 27 for six. The base is lower than `PMULL`'s eight
+    // because x86_64's CPUs make one or two such products a cycle, so that their number counts
+    // for more than the sums it saves; a design from those rates, not yet measured on x86_64.
+    // SAFETY: forwarded from the caller; the shapes are those `mul` checked.
+    if unsafe { small_pclmulqdq(a, b, r) } {
+        return;
+    }
     // SAFETY: forwarded from the caller; the recursion is into this function again.
     unsafe { karatsuba::<Pclmulqdq>(a, b, r, s, mul_pclmulqdq) }
+}
+
+/// The product of two polynomials of two words each, the words in the lanes of `a` and `b`: the
+/// schoolbook's four products, as words 0 and 1 and words 2 and 3.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[inline]
+#[target_feature(enable = "pclmulqdq")]
+fn two_pclmulqdq(
+    a: core::arch::x86_64::__m128i,
+    b: core::arch::x86_64::__m128i,
+) -> (core::arch::x86_64::__m128i, core::arch::x86_64::__m128i) {
+    use core::arch::x86_64::{_mm_clmulepi64_si128, _mm_slli_si128, _mm_srli_si128, _mm_xor_si128};
+    let lo = _mm_clmulepi64_si128(a, b, 0x00);
+    let hi = _mm_clmulepi64_si128(a, b, 0x11);
+    let mid = _mm_xor_si128(
+        _mm_clmulepi64_si128(a, b, 0x01),
+        _mm_clmulepi64_si128(a, b, 0x10),
+    );
+    (
+        _mm_xor_si128(lo, _mm_slli_si128(mid, 8)),
+        _mm_xor_si128(hi, _mm_srli_si128(mid, 8)),
+    )
+}
+
+/// Sets `r[..2n]` to the product of `a` and `b`, of `n ≤ 4` words each, by `PCLMULQDQ` on the
+/// words in vector registers, loaded and stored two at a time, with no scratch: one product for
+/// a word, the schoolbook's four for two words and nine for three, and for four words Karatsuba's
+/// three products of two words (twelve of words), whose sums of halves are sums of whole
+/// registers. Whether `n` was at most 4 (and the product made).
+///
+/// # Safety
+///
+/// The CPU must have `PCLMULQDQ`.
+///
+/// # Panics
+///
+/// Panics if `b` has fewer words than `a`, or `r` fewer than twice as many, for `a` of at most
+/// four.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "pclmulqdq")]
+pub(crate) unsafe fn small_pclmulqdq(a: &[u64], b: &[u64], r: &mut [u64]) -> bool {
+    use core::arch::x86_64::{
+        __m128i, _mm_clmulepi64_si128, _mm_loadl_epi64, _mm_loadu_si128, _mm_slli_si128,
+        _mm_srli_si128, _mm_storeu_si128, _mm_xor_si128,
+    };
+    let n = a.len();
+    if n > 4 {
+        return false;
+    }
+    assert!(b.len() >= n && r.len() >= 2 * n);
+    let (pa, pb) = (a.as_ptr().cast::<__m128i>(), b.as_ptr().cast::<__m128i>());
+    let pr = r.as_mut_ptr().cast::<__m128i>();
+    // SAFETY: the unaligned loads read words 0 and 1 (`_mm_loadu_si128` at `pa`, `pb`), 2 and 3
+    // (at `pa.add(1)`, `pb.add(1)`) or the one word 2 (`_mm_loadl_epi64`) of `a` and `b`, which
+    // have at least the `n` words of the arm that reads them; the stores write the words `2k`
+    // and `2k + 1` of `r` for `k < n`, within its `2n` words checked above.
+    unsafe {
+        match n {
+            0 => {}
+            1 => {
+                let p = _mm_clmulepi64_si128(_mm_loadl_epi64(pa), _mm_loadl_epi64(pb), 0x00);
+                _mm_storeu_si128(pr, p);
+            }
+            2 => {
+                let (lo, hi) = two_pclmulqdq(_mm_loadu_si128(pa), _mm_loadu_si128(pb));
+                _mm_storeu_si128(pr, lo);
+                _mm_storeu_si128(pr.add(1), hi);
+            }
+            3 => {
+                let (a0, a1) = (_mm_loadu_si128(pa), _mm_loadl_epi64(pa.add(1)));
+                let (b0, b1) = (_mm_loadu_si128(pb), _mm_loadl_epi64(pb.add(1)));
+                // The sums of the products at each word: Σ aᵢbⱼ over i + j = k.
+                let s0 = _mm_clmulepi64_si128(a0, b0, 0x00);
+                let s1 = _mm_xor_si128(
+                    _mm_clmulepi64_si128(a0, b0, 0x01),
+                    _mm_clmulepi64_si128(a0, b0, 0x10),
+                );
+                let s2 = _mm_xor_si128(
+                    _mm_xor_si128(
+                        _mm_clmulepi64_si128(a0, b1, 0x00),
+                        _mm_clmulepi64_si128(a1, b0, 0x00),
+                    ),
+                    _mm_clmulepi64_si128(a0, b0, 0x11),
+                );
+                let s3 = _mm_xor_si128(
+                    _mm_clmulepi64_si128(a0, b1, 0x01),
+                    _mm_clmulepi64_si128(a1, b0, 0x10),
+                );
+                let s4 = _mm_clmulepi64_si128(a1, b1, 0x00);
+                _mm_storeu_si128(pr, _mm_xor_si128(s0, _mm_slli_si128(s1, 8)));
+                _mm_storeu_si128(
+                    pr.add(1),
+                    _mm_xor_si128(
+                        _mm_xor_si128(s2, _mm_srli_si128(s1, 8)),
+                        _mm_slli_si128(s3, 8),
+                    ),
+                );
+                _mm_storeu_si128(pr.add(2), _mm_xor_si128(s4, _mm_srli_si128(s3, 8)));
+            }
+            _ => {
+                let (a0, a1) = (_mm_loadu_si128(pa), _mm_loadu_si128(pa.add(1)));
+                let (b0, b1) = (_mm_loadu_si128(pb), _mm_loadu_si128(pb.add(1)));
+                let (l0, l1) = two_pclmulqdq(a0, b0);
+                let (h0, h1) = two_pclmulqdq(a1, b1);
+                let (m0, m1) = two_pclmulqdq(_mm_xor_si128(a0, a1), _mm_xor_si128(b0, b1));
+                let m0 = _mm_xor_si128(m0, _mm_xor_si128(l0, h0));
+                let m1 = _mm_xor_si128(m1, _mm_xor_si128(l1, h1));
+                _mm_storeu_si128(pr, l0);
+                _mm_storeu_si128(pr.add(1), _mm_xor_si128(l1, m0));
+                _mm_storeu_si128(pr.add(2), _mm_xor_si128(h0, m1));
+                _mm_storeu_si128(pr.add(3), h1);
+            }
+        }
+    }
+    true
+}
+
+/// Sets `r[..2n]` to the square of `a`, of `n` words, by `PCLMULQDQ`: a word's carry-less square
+/// is its bits spread, one product of the word by itself, two words to a register.
+///
+/// # Safety
+///
+/// The CPU must have `PCLMULQDQ`.
+///
+/// # Panics
+///
+/// Panics if `r` has fewer than twice the words of `a`.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "pclmulqdq")]
+pub(crate) unsafe fn square_pclmulqdq(a: &[u64], r: &mut [u64]) {
+    use core::arch::x86_64::{
+        __m128i, _mm_clmulepi64_si128, _mm_loadl_epi64, _mm_loadu_si128, _mm_storeu_si128,
+    };
+    let n = a.len();
+    assert!(r.len() >= 2 * n);
+    let pa = a.as_ptr();
+    let pr = r.as_mut_ptr();
+    let mut i = 0;
+    // SAFETY: the loads read words i and i + 1 of `a` while i + 2 ≤ n, then its last word alone;
+    // the stores write words 2i to 2i + 3 (or 2i and 2i + 1) of `r`, within the 2n checked above.
+    unsafe {
+        while i + 2 <= n {
+            let v = _mm_loadu_si128(pa.add(i).cast());
+            _mm_storeu_si128(pr.add(2 * i).cast(), _mm_clmulepi64_si128(v, v, 0x00));
+            _mm_storeu_si128(pr.add(2 * i + 2).cast(), _mm_clmulepi64_si128(v, v, 0x11));
+            i += 2;
+        }
+        if i < n {
+            let v = _mm_loadl_epi64(pa.add(i).cast::<__m128i>());
+            _mm_storeu_si128(pr.add(2 * i).cast(), _mm_clmulepi64_si128(v, v, 0x00));
+        }
+    }
 }
 
 /// The product of `n ≤ 8` words by `PMULL` where the target enables it at compile time: the
@@ -395,8 +556,23 @@ pub(super) fn gather_even(x: u64) -> u32 {
     (x | (x >> 16)) as u32
 }
 
-/// Sets `r[..2n]` to the square of `a`, of `n` words, by spreading its bits.
-pub(super) fn square(a: &[u64], r: &mut [u64]) {
+/// Sets `r[..2n]` to the square of `a`, of `n` words, by spreading its bits: by the instruction
+/// where the target enables `PMULL` at compile time or `kind` is `PCLMULQDQ`, otherwise by shifts
+/// and masks.
+///
+/// # Panics
+///
+/// Panics if `kind` is `PCLMULQDQ` and the CPU does not have it.
+#[track_caller]
+pub(super) fn square(kind: Clmul, a: &[u64], r: &mut [u64]) {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if kind == Clmul::Pclmulqdq {
+        assert!(kind.is_available(), "{kind:?} is not available on this CPU");
+        // SAFETY: the CPU has `PCLMULQDQ`, found just above.
+        unsafe { square_pclmulqdq(a, r) };
+        return;
+    }
+    let _ = kind;
     // A word's carry-less square is its bits spread: one `PMULL` of the word by itself.
     #[cfg(all(target_arch = "aarch64", target_feature = "aes", not(miri)))]
     {

@@ -30,9 +30,11 @@ use super::Real;
 use super::dd::Dd;
 use super::elliptic::eft::{mla, res, two_prod, two_sum};
 
+fma_fn!(#[inline] fn scalbn(x: f64, e: i32) -> f64 = scalbn_k);
+
 /// `2^e` scaling of an `f64` for any `e`, by steps that cannot overflow on the way.
-#[inline]
-fn scalbn(mut x: f64, mut e: i32) -> f64 {
+#[inline(always)]
+fn scalbn_k(mut x: f64, mut e: i32) -> f64 {
     if e == 0 {
         return x;
     }
@@ -78,10 +80,12 @@ fn prod(a: f64, b: f64) -> Dd {
     Dd { hi, lo }
 }
 
+fma_fn!(#[inline] fn renorm(v: Dd, e: &mut i32) -> Dd = renorm_k);
+
 /// `v` brought into `[2^−500, 2^500]` by a power of two, which `e` keeps (for `v` within `2^500`
 /// of that range).
-#[inline]
-fn renorm(v: Dd, e: &mut i32) -> Dd {
+#[inline(always)]
+fn renorm_k(v: Dd, e: &mut i32) -> Dd {
     let a = v.hi.abs();
     if a > BIG {
         *e = e.saturating_add(500);
@@ -101,7 +105,7 @@ fn renorm(v: Dd, e: &mut i32) -> Dd {
 }
 
 /// A double-double times `2^e`, rounded to an `f64`.
-#[inline]
+#[inline(always)]
 fn round_e((v, e): (Dd, i32)) -> f64 {
     scalbn(v.value(), e.clamp(-3000, 3000))
 }
@@ -144,13 +148,22 @@ fn rescale(p: (f64, f64), q: (f64, f64), e: i32) -> ((f64, f64), (f64, f64), i32
     }
 }
 
+fma_fn!(
+    #[cold]
+    #[inline(never)]
+    fn rescale_small(
+        p: (f64, f64),
+        q: (f64, f64),
+        e: i32,
+    ) -> ((f64, f64), (f64, f64), i32) = rescale_small_k
+);
+
 /// The rare half of `rescale`, the high words small or zero. Where the plain recurrence meets an
 /// exact zero (a vanishing coefficient decouples it, or its terms cancel exactly) the value lives
 /// in the low words, which would grow unscaled to ∞ and NaN: each pair is renormalised first, so
 /// that its high word is its value, and the pair is scaled on that.
-#[cold]
-#[inline(never)]
-fn rescale_small(p: (f64, f64), q: (f64, f64), e: i32) -> ((f64, f64), (f64, f64), i32) {
+#[inline(always)]
+fn rescale_small_k(p: (f64, f64), q: (f64, f64), e: i32) -> ((f64, f64), (f64, f64), i32) {
     let p = two_sum(p.0, p.1);
     let q = two_sum(q.0, q.1);
     let big = p.0.abs().max(q.0.abs());
@@ -296,6 +309,7 @@ fn at_infinity(n: u32, lead_sign: f64, x: f64) -> f64 {
 /// `2^−336` there. Above the degree 8 the value is beyond the range of `f64` whatever the leading
 /// coefficient of these families (`|x|ⁿ > 2^3600` and `|cₙ| > 2^−(52 + 3n)`): an infinity of its
 /// sign.
+#[inline(always)]
 fn huge_x(n: u32, x: f64, factor: impl Fn(u32) -> Dd) -> (Dd, i32) {
     if n > 8 {
         let mut neg = x < 0.0 && n % 2 == 1;
@@ -323,7 +337,10 @@ fn huge_x(n: u32, x: f64, factor: impl Fn(u32) -> Dd) -> (Dd, i32) {
     (v, e)
 }
 
-pub(crate) fn legendre_f64(n: u32, x: f64) -> f64 {
+fma_entry!(orthopoly, pub(crate) fn legendre_f64(n: u32, x: f64) -> f64 = legendre_f64_k);
+
+#[inline(always)]
+pub(crate) fn legendre_f64_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -347,7 +364,13 @@ pub(crate) fn legendre_f64(n: u32, x: f64) -> f64 {
     })
 }
 
-pub(crate) fn assoc_legendre_f64(n: u32, m: u32, x: f64) -> f64 {
+fma_entry!(
+    orthopoly,
+    pub(crate) fn assoc_legendre_f64(n: u32, m: u32, x: f64) -> f64 = assoc_legendre_f64_k
+);
+
+#[inline(always)]
+pub(crate) fn assoc_legendre_f64_k(n: u32, m: u32, x: f64) -> f64 {
     if x.is_nan() || x.abs() > 1.0 {
         return f64::NAN;
     }
@@ -398,7 +421,10 @@ pub(crate) fn assoc_legendre_f64(n: u32, m: u32, x: f64) -> f64 {
     })
 }
 
-pub(crate) fn hermite_h_f64(n: u32, x: f64) -> f64 {
+fma_entry!(orthopoly, pub(crate) fn hermite_h_f64(n: u32, x: f64) -> f64 = hermite_h_f64_k);
+
+#[inline(always)]
+pub(crate) fn hermite_h_f64_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -416,7 +442,10 @@ pub(crate) fn hermite_h_f64(n: u32, x: f64) -> f64 {
     recur_ex(n, x2, |k| (x2, (2 * k) as f64))
 }
 
-pub(crate) fn hermite_he_f64(n: u32, x: f64) -> f64 {
+fma_entry!(orthopoly, pub(crate) fn hermite_he_f64(n: u32, x: f64) -> f64 = hermite_he_f64_k);
+
+#[inline(always)]
+pub(crate) fn hermite_he_f64_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -434,12 +463,15 @@ pub(crate) fn hermite_he_f64(n: u32, x: f64) -> f64 {
 }
 
 /// The leading-coefficient ratio `c_i/c_(i−1) = −1/i` of the Laguerre polynomials.
-#[inline]
+#[inline(always)]
 fn laguerre_factor(i: u32) -> Dd {
     dd(-1.0).div(dd(i as f64))
 }
 
-pub(crate) fn laguerre_f64(n: u32, x: f64) -> f64 {
+fma_entry!(orthopoly, pub(crate) fn laguerre_f64(n: u32, x: f64) -> f64 = laguerre_f64_k);
+
+#[inline(always)]
+pub(crate) fn laguerre_f64_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -459,7 +491,13 @@ pub(crate) fn laguerre_f64(n: u32, x: f64) -> f64 {
     })
 }
 
-pub(crate) fn assoc_laguerre_f64(n: u32, alpha: f64, x: f64) -> f64 {
+fma_entry!(
+    orthopoly,
+    pub(crate) fn assoc_laguerre_f64(n: u32, alpha: f64, x: f64) -> f64 = assoc_laguerre_f64_k
+);
+
+#[inline(always)]
+pub(crate) fn assoc_laguerre_f64_k(n: u32, alpha: f64, x: f64) -> f64 {
     if x.is_nan() || alpha.is_nan() {
         return f64::NAN;
     }
@@ -489,8 +527,11 @@ pub(crate) fn assoc_laguerre_f64(n: u32, alpha: f64, x: f64) -> f64 {
     round_e(assoc_laguerre_dd(n, alpha, x))
 }
 
+fma_fn!(fn assoc_laguerre_dd(n: u32, alpha: f64, x: f64) -> (Dd, i32) = assoc_laguerre_dd_k);
+
 /// `L_n^(α)(x)` by its recurrence, as a double-double and an exponent (`|x| ≤ 2^400`).
-fn assoc_laguerre_dd(n: u32, alpha: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn assoc_laguerre_dd_k(n: u32, alpha: f64, x: f64) -> (Dd, i32) {
     // (k + 1) L_(k+1) = (2k + 1 + α − x) L_k − (k + α) L_(k−1), L₁ = 1 + α − x.
     let l1 = sum(1.0, alpha).add_f64(-x);
     if on_grid(alpha) {
@@ -514,10 +555,13 @@ fn assoc_laguerre_dd(n: u32, alpha: f64, x: f64) -> (Dd, i32) {
     })
 }
 
+fma_fn!(fn cheb_ladder(n: u32, x: f64) -> (Dd, Dd, i32) = cheb_ladder_k);
+
 /// `(T_n(x), U_(n−1)(x), e)` with the values scaled by `2^−e`, by binary powering of
 /// `z = T₁ + i s U₀` (`s² = 1 − x²`) in double-double: `T_(a+b) = T_a T_b − s² U_(a−1) U_(b−1)`,
 /// `U_(a+b−1) = T_a U_(b−1) + U_(a−1) T_b`.
-fn cheb_ladder(n: u32, x: f64) -> (Dd, Dd, i32) {
+#[inline(always)]
+fn cheb_ladder_k(n: u32, x: f64) -> (Dd, Dd, i32) {
     let w = dd(1.0).sub(prod(x, x)); // 1 − x²
     let (mut t, mut u) = (dd(x), dd(1.0));
     let mut e = 0i32;
@@ -584,7 +628,7 @@ const CHEB_LEAN: u32 = 47;
 
 /// Whether `T_n(x)` and `U_n(x)` overflow for `|x| > 1`: `n log₂(|x| + √(x² − 1)) > 1100`
 /// (`log₂ 2|x|` to `2^−200` for `|x| > 2^100`, where `x²` would overflow).
-#[inline]
+#[inline(always)]
 fn cheb_overflows(n: u32, x: f64) -> bool {
     let a = x.abs();
     if a <= 1.0 {
@@ -605,7 +649,10 @@ fn cheb_overflows(n: u32, x: f64) -> bool {
 // 47 (17–47 at random: 0.70× for T, 0.66× for U), slower at 48 (1.20×) and mixed beyond.
 const CHEB_LADDER: u32 = 47;
 
-pub(crate) fn chebyshev_t_f64(n: u32, x: f64) -> f64 {
+fma_entry!(orthopoly, pub(crate) fn chebyshev_t_f64(n: u32, x: f64) -> f64 = chebyshev_t_f64_k);
+
+#[inline(always)]
+pub(crate) fn chebyshev_t_f64_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -634,7 +681,10 @@ pub(crate) fn chebyshev_t_f64(n: u32, x: f64) -> f64 {
     recur_ex(n, x, |_| (x2, 1.0))
 }
 
-pub(crate) fn chebyshev_u_f64(n: u32, x: f64) -> f64 {
+fma_entry!(orthopoly, pub(crate) fn chebyshev_u_f64(n: u32, x: f64) -> f64 = chebyshev_u_f64_k);
+
+#[inline(always)]
+pub(crate) fn chebyshev_u_f64_k(n: u32, x: f64) -> f64 {
     if x.is_nan() {
         return x;
     }
@@ -671,6 +721,7 @@ fn on_grid(v: f64) -> bool {
 }
 
 /// The sign of `Π_(i=lo)^(hi) (a + i)`, 0 if a factor vanishes.
+#[inline(always)]
 fn product_sign(a: f64, lo: u32, hi: u32) -> f64 {
     let mut s = 1.0;
     for i in lo..=hi {
@@ -686,12 +737,18 @@ fn product_sign(a: f64, lo: u32, hi: u32) -> f64 {
 }
 
 /// Whether `v` is a negative integer of magnitude at most `n`.
-#[inline]
+#[inline(always)]
 fn neg_int_upto(v: f64, n: u32) -> bool {
     v < 0.0 && v == v.round() && -v <= n as f64
 }
 
-pub(crate) fn jacobi_p_f64(n: u32, alpha: f64, beta: f64, x: f64) -> f64 {
+fma_entry!(
+    orthopoly,
+    pub(crate) fn jacobi_p_f64(n: u32, alpha: f64, beta: f64, x: f64) -> f64 = jacobi_p_f64_k
+);
+
+#[inline(always)]
+pub(crate) fn jacobi_p_f64_k(n: u32, alpha: f64, beta: f64, x: f64) -> f64 {
     if x.is_nan() || alpha.is_nan() || beta.is_nan() {
         return f64::NAN;
     }
@@ -713,9 +770,12 @@ pub(crate) fn jacobi_p_f64(n: u32, alpha: f64, beta: f64, x: f64) -> f64 {
     round_e(jacobi_dd(n, alpha, beta, x))
 }
 
+fma_fn!(fn jacobi_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) = jacobi_dd_k);
+
 /// `P_n^(α,β)(x)` as a double-double and an exponent: by the identities of the parameters at
 /// which the recurrence decouples or divides by zero, and the recurrence elsewhere.
-fn jacobi_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn jacobi_dd_k(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
     if n == 0 {
         return (dd(1.0), 0);
     }
@@ -817,9 +877,30 @@ fn jacobi_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
     jacobi_recur(n, 0, alpha, beta, x, dd(1.0), p1)
 }
 
+fma_fn!(
+    fn jacobi_recur(
+        steps: u32,
+        off: u32,
+        alpha: f64,
+        beta: f64,
+        x: f64,
+        p0: Dd,
+        p1: Dd,
+    ) -> (Dd, i32) = jacobi_recur_k
+);
+
 /// `P_(off+N)^(α,β)(x)` by the recurrence from `p₀ = P_off` and `p₁ = P_(off+1)`, as a
 /// double-double and an exponent.
-fn jacobi_recur(steps: u32, off: u32, alpha: f64, beta: f64, x: f64, p0: Dd, p1: Dd) -> (Dd, i32) {
+#[inline(always)]
+fn jacobi_recur_k(
+    steps: u32,
+    off: u32,
+    alpha: f64,
+    beta: f64,
+    x: f64,
+    p0: Dd,
+    p1: Dd,
+) -> (Dd, i32) {
     let ab = alpha + beta;
     let abd = sum(alpha, beta);
     if on_grid(alpha) && on_grid(beta) {
@@ -853,13 +934,16 @@ fn jacobi_recur(steps: u32, off: u32, alpha: f64, beta: f64, x: f64, p0: Dd, p1:
     })
 }
 
+fma_fn!(fn jacobi_sum_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) = jacobi_sum_dd_k);
+
 /// `P_n^(α,β)(x) = Σ_j d_j yʲ`, `y = (x − 1)/2`, `d₀ = (α + 1)_n/n!`,
 /// `d_j/d_(j−1) = (n + α + β + j)(n − j + 1)/(j (α + j))` (DLMF 18.5.7), in double-double by
 /// Horner's rule from the last nonzero coefficient, for the low degrees at which the recurrence
 /// would divide by zero or nearly (`α + β` next to `−l`, degree up to `l`; `α` not a negative
 /// integer, which goes by Szegő (4.22.2) first), `|x| ≤ 2^400`. The terms alternate on `[−1, 1]`
 /// and grow with the degree: accurate for degrees up to about 30.
-fn jacobi_sum_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn jacobi_sum_dd_k(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
     let nab = sum(alpha, beta).add_f64(n as f64); // n + α + β
     // d_j vanishes from the first j with n + α + β + j = 0.
     let mut top = n;
@@ -898,6 +982,16 @@ fn jacobi_sum_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
     (p, e)
 }
 
+fma_fn!(
+    fn jacobi_huge_near(
+        n: u32,
+        alpha: f64,
+        beta: f64,
+        x: f64,
+        l: u32,
+    ) -> (Dd, i32) = jacobi_huge_near_k
+);
+
 /// `P_n^(α,β)(x)` for `|x| > 2^400` and `α + β = −l + δ` (`l` the nearest integer) with
 /// `n < l ≤ 2n`, where the leading coefficient `(n + α + β + 1)_n/(2^n n!)` has the factor
 /// `n + α + β + (l − n) = δ`, small or zero: the coefficients `d_j` of DLMF 18.5.7 (as in
@@ -905,7 +999,8 @@ fn jacobi_sum_dd(n: u32, alpha: f64, beta: f64, x: f64) -> (Dd, i32) {
 /// `t = l − n − 1`, `y = (x − 1)/2`, the other terms smaller than one of these two by `|y|` over a
 /// ratio of coefficients (`2^−280` or less of it in the documented range). Each term with its
 /// exponent apart; `α` is not a negative integer (Szegő (4.22.2) goes first).
-fn jacobi_huge_near(n: u32, alpha: f64, beta: f64, x: f64, l: u32) -> (Dd, i32) {
+#[inline(always)]
+fn jacobi_huge_near_k(n: u32, alpha: f64, beta: f64, x: f64, l: u32) -> (Dd, i32) {
     let nab = sum(alpha, beta).add_f64(n as f64); // n + α + β
     let t = l - n - 1;
     // d_0 = (α + 1)_n/n!, then d_j = d_(j−1) (n + α + β + j)(n − j + 1)/(j (α + j)).
@@ -960,12 +1055,18 @@ fn jacobi_huge_near(n: u32, alpha: f64, beta: f64, x: f64, l: u32) -> (Dd, i32) 
 }
 
 /// The leading-coefficient ratio `c_i/c_(i−1) = 2(α + i − 1)/i` of the Gegenbauer polynomials.
-#[inline]
+#[inline(always)]
 fn gegenbauer_factor(alpha: f64) -> impl Fn(u32) -> Dd {
     move |i| sum(alpha, (i - 1) as f64).mul_f64(2.0).div(dd(i as f64))
 }
 
-pub(crate) fn gegenbauer_f64(n: u32, alpha: f64, x: f64) -> f64 {
+fma_entry!(
+    orthopoly,
+    pub(crate) fn gegenbauer_f64(n: u32, alpha: f64, x: f64) -> f64 = gegenbauer_f64_k
+);
+
+#[inline(always)]
+pub(crate) fn gegenbauer_f64_k(n: u32, alpha: f64, x: f64) -> f64 {
     if x.is_nan() || alpha.is_nan() {
         return f64::NAN;
     }
@@ -1035,8 +1136,11 @@ pub(crate) fn gegenbauer_f64(n: u32, alpha: f64, x: f64) -> f64 {
     round_e(gegenbauer_dd(n, alpha, x))
 }
 
+fma_fn!(fn gegenbauer_dd(n: u32, alpha: f64, x: f64) -> (Dd, i32) = gegenbauer_dd_k);
+
 /// `C_n^(α)(x)` by its recurrence, as a double-double and an exponent (`|x| ≤ 2^400`).
-fn gegenbauer_dd(n: u32, alpha: f64, x: f64) -> (Dd, i32) {
+#[inline(always)]
+fn gegenbauer_dd_k(n: u32, alpha: f64, x: f64) -> (Dd, i32) {
     // (k + 1) C_(k+1) = 2(k + α) x C_k − (k + 2α − 1) C_(k−1), C₁ = 2αx.
     let c1 = prod(2.0 * alpha, x);
     if on_grid(alpha) {

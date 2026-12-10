@@ -43,16 +43,293 @@
 //! assert!((z.im + 0.154_949_828_301_810_7).abs() < 1e-14);
 //! ```
 
+/// Whether this copy of the areas is the one compiled for a fused multiply-add found at run
+/// time (see `fused` below): here it is not.
+const FUSED: bool = false;
+
+/// Declares the function `name`, whose work is `kernel` beside it: an `#[inline(always)]`
+/// function, as is all that it calls but other functions declared so and the rare paths. The
+/// attributes are those of the function as it is compiled. In the second copy of the areas
+/// ([`fused`]) the function is compiled for FMA; here it is the kernel and no more.
+macro_rules! fma_fn {
+    (
+        $(#[$attr:meta])*
+        $vis:vis fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $kernel:ident
+    ) => {
+        #[inline(always)]
+        $vis fn $name($($arg: $ty),*) $(-> $ret)? {
+            $(#[$attr])*
+            fn plain($($arg: $ty),*) $(-> $ret)? {
+                $kernel($($arg),*)
+            }
+            plain($($arg),*)
+        }
+    };
+}
+
+/// Declares an entry point of the module `special::<path>` as [`fma_fn!`] does, its arguments
+/// and result of types that the two copies of the areas share.
+///
+/// On x86-64 built without the `fma` target feature a fused multiply-add is a call into the
+/// library, and the kernels take Dekker's product in its place; a processor that has the
+/// instruction runs the second copy of the function instead ([`fused`]), which is compiled for
+/// it, so that the choice costs one branch a call.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri)))]
+macro_rules! fma_entry {
+    (
+        $($seg:ident)::+,
+        $(#[$attr:meta])*
+        $vis:vis fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $kernel:ident
+    ) => {
+        #[inline(always)]
+        $vis fn $name($($arg: $ty),*) $(-> $ret)? {
+            $(#[$attr])*
+            fn plain($($arg: $ty),*) $(-> $ret)? {
+                $kernel($($arg),*)
+            }
+            if $crate::math::special::fma_detected() {
+                $crate::math::special::fused::$($seg)::+::$name($($arg),*)
+            } else {
+                plain($($arg),*)
+            }
+        }
+    };
+}
+
+/// Elsewhere the one copy there is (on aarch64 it fuses already).
+#[cfg(not(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri))))]
+macro_rules! fma_entry {
+    (
+        $($seg:ident)::+,
+        $(#[$attr:meta])*
+        $vis:vis fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $kernel:ident
+    ) => {
+        fma_fn!($(#[$attr])* $vis fn $name($($arg: $ty),*) $(-> $ret)? = $kernel);
+    };
+}
+
 mod airy;
 mod bessel;
-mod dd;
+pub(crate) mod dd;
 mod elliptic;
-mod erf;
+pub(crate) mod erf;
 mod expint;
-mod gamma;
+pub(crate) mod gamma;
 mod lambert;
 mod orthopoly;
 mod zeta;
+
+/// The areas a second time, for x86-64 processors with FMA where the build does not assume it:
+/// the same sources with `FUSED` set, so that every product's error and every fused term is one
+/// `mul_add`, as on aarch64. A function of this copy is compiled for FMA where it is the kernel
+/// of an `fma_fn!` (or inlined into one); the others would call the library for each
+/// `mul_add`, so only the rare paths are left so.
+///
+/// Nothing here is reached but from the functions that `fma_entry!` declares in the first
+/// copy, and there only where [`fma_detected`] said yes: that is what makes the calls of this copy's
+/// `fused` functions sound.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri)))]
+// The files are loaded a second time on purpose: that is the copy.
+#[allow(dead_code, unused_imports, unused_macros, clippy::duplicate_mod)]
+#[path = "."]
+mod fused {
+    use super::{Real, Scalar, ep, sealed, via, via_f32};
+
+    pub(crate) const FUSED: bool = true;
+
+    /// In this copy a function declared so is its kernel compiled for FMA.
+    macro_rules! fma_fn {
+        (
+            $(#[$attr:meta])*
+            $vis:vis fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $kernel:ident
+        ) => {
+            #[inline(always)]
+            $vis fn $name($($arg: $ty),*) $(-> $ret)? {
+                $(#[$attr])*
+                #[target_feature(enable = "fma")]
+                fn fused($($arg: $ty),*) $(-> $ret)? {
+                    $kernel($($arg),*)
+                }
+                // SAFETY: this copy runs only on a processor found to have FMA (see the module).
+                unsafe { fused($($arg),*) }
+            }
+        };
+    }
+
+    /// And so is an entry point.
+    macro_rules! fma_entry {
+        (
+            $($seg:ident)::+,
+            $(#[$attr:meta])*
+            $vis:vis fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? = $kernel:ident
+        ) => {
+            fma_fn!($(#[$attr])* $vis fn $name($($arg: $ty),*) $(-> $ret)? = $kernel);
+        };
+    }
+
+    pub(crate) mod airy;
+    pub(crate) mod bessel;
+    pub(crate) mod dd;
+    pub(crate) mod elliptic;
+    pub(crate) mod erf;
+    pub(crate) mod expint;
+    pub(crate) mod gamma;
+    pub(crate) mod lambert;
+    pub(crate) mod orthopoly;
+    pub(crate) mod zeta;
+}
+
+/// Whether the processor has FMA: looked up once, by the standard library. `--cfg a_baseline`
+/// answers no.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri)))]
+#[inline(always)]
+pub(crate) fn fma_detected() -> bool {
+    !cfg!(a_baseline) && std::is_x86_feature_detected!("fma")
+}
+
+/// For the tests: the kernel of every entry point of the areas as the portable code has it,
+/// beside its copy compiled for FMA.
+#[doc(hidden)]
+pub mod fma_testing {
+    use super::Complex;
+
+    /// A kernel, by its arguments and its result (`F` an `f64`, `N` a `u32`, `B` a `bool`,
+    /// `C` a `Complex<f64>`; `F2` and `FF3` return two and three values).
+    #[derive(Clone, Copy)]
+    pub enum Kernel {
+        F(fn(f64) -> f64),
+        FF(fn(f64, f64) -> f64),
+        FFF(fn(f64, f64, f64) -> f64),
+        FFFF(fn(f64, f64, f64, f64) -> f64),
+        NF(fn(u32, f64) -> f64),
+        NNF(fn(u32, u32, f64) -> f64),
+        NFF(fn(u32, f64, f64) -> f64),
+        NFFF(fn(u32, f64, f64, f64) -> f64),
+        FFB(fn(f64, f64, bool) -> f64),
+        C(fn(Complex<f64>) -> Complex<f64>),
+        F2(fn(f64) -> (f64, f64)),
+        FF3(fn(f64, f64) -> (f64, f64, f64)),
+    }
+
+    /// An entry point: its path in `special`, its kernel in the portable copy, and the one of
+    /// the copy compiled for FMA where that copy exists (x86-64 built without the `fma` target
+    /// feature) and the processor has the instruction.
+    pub struct Entry {
+        pub name: &'static str,
+        pub portable: Kernel,
+        pub fused: Option<Kernel>,
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri)))]
+    macro_rules! fused {
+        ($shape:ident, $($seg:ident)::+, $name:ident) => {
+            // The copy's functions are handed out only where they may run.
+            super::fma_detected().then_some(Kernel::$shape(super::fused::$($seg)::+::$name))
+        };
+    }
+
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "fma"), not(miri))))]
+    macro_rules! fused {
+        ($shape:ident, $($seg:ident)::+, $name:ident) => {
+            None
+        };
+    }
+
+    macro_rules! entry {
+        ($shape:ident, $($seg:ident)::+, $name:ident, $kernel:ident) => {
+            Entry {
+                name: concat!(stringify!($($seg)::+), "::", stringify!($name)),
+                portable: Kernel::$shape(super::$($seg)::+::$kernel),
+                fused: fused!($shape, $($seg)::+, $name),
+            }
+        };
+    }
+
+    /// Every entry point of the special functions.
+    pub fn entries() -> Vec<Entry> {
+        vec![
+            entry!(F, airy, ai_f64, ai_f64_k),
+            entry!(F, airy, ai_prime_f64, ai_prime_f64_k),
+            entry!(F, airy, bi_f64, bi_f64_k),
+            entry!(F, airy, bi_prime_f64, bi_prime_f64_k),
+            entry!(FF, bessel, j_f64, j_f64_k),
+            entry!(FF, bessel, j_f32, j_f32_k),
+            entry!(FF, bessel, y_f64, y_f64_k),
+            entry!(FF, bessel, y_f32, y_f32_k),
+            entry!(FFB, bessel, i_f64, i_f64_k),
+            entry!(FFB, bessel, k_f64, k_f64_k),
+            entry!(NF, bessel::sph, sph_j, sph_j_k),
+            entry!(NF, bessel::sph, sph_y, sph_y_k),
+            entry!(NF, bessel::sph, sph_i, sph_i_k),
+            entry!(NF, bessel::sph, sph_k, sph_k_k),
+            entry!(FF3, elliptic::jacobi, jacobi_f64, jacobi_f64_k),
+            entry!(F, elliptic, ellip_k_f64, ellip_k_f64_k),
+            entry!(F, elliptic, ellip_e_f64, ellip_e_f64_k),
+            entry!(FF, elliptic, ellip_f_f64, ellip_f_f64_k),
+            entry!(FF, elliptic, ellip_e_inc_f64, ellip_e_inc_f64_k),
+            entry!(FF, elliptic, ellip_pi_f64, ellip_pi_f64_k),
+            entry!(FFF, elliptic, ellip_pi_inc_f64, ellip_pi_inc_f64_k),
+            entry!(FFF, elliptic, carlson_rf_f64, carlson_rf_f64_k),
+            entry!(FFF, elliptic, carlson_rd_f64, carlson_rd_f64_k),
+            entry!(FFFF, elliptic, carlson_rj_f64, carlson_rj_f64_k),
+            entry!(FF, elliptic, carlson_rc_f64, carlson_rc_f64_k),
+            entry!(C, erf::complex, faddeeva_c64, faddeeva_c64_k),
+            entry!(C, erf::complex, erf_c64, erf_c64_k),
+            entry!(C, erf::complex, erfc_c64, erfc_c64_k),
+            entry!(C, erf::complex, erfcx_c64, erfcx_c64_k),
+            entry!(F, erf, erf_f64, erf_f64_k),
+            entry!(F, erf, erf_f32, erf_f32_k),
+            entry!(F, erf, erfc_f64, erfc_f64_k),
+            entry!(F, erf, erfcx_f64, erfcx_f64_k),
+            entry!(F, erf, erf_inv_f64, erf_inv_f64_k),
+            entry!(F, erf, erfc_inv_f64, erfc_inv_f64_k),
+            entry!(F, erf, dawson_f64, dawson_f64_k),
+            entry!(F2, erf, fresnel_f64, fresnel_f64_k),
+            entry!(F, expint, e1_f64, e1_f64_k),
+            entry!(F, expint, ei_f64, ei_f64_k),
+            entry!(F, expint, ei_f32, ei_f32_k),
+            entry!(NF, expint, en_any_f64, en_any_f64_k),
+            entry!(FF, gamma::beta, beta_f64, beta_f64_k),
+            entry!(FF, gamma::beta, lbeta_f64, lbeta_f64_k),
+            entry!(F, gamma::beta, factorial_f64, factorial_f64_k),
+            entry!(FF, gamma::beta, binomial_f64, binomial_f64_k),
+            entry!(FF, gamma::beta, pochhammer_f64, pochhammer_f64_k),
+            entry!(C, gamma::cplx, lgamma_c64, lgamma_c64_k),
+            entry!(C, gamma::cplx, gamma_c64, gamma_c64_k),
+            entry!(FFF, gamma::ibeta, beta_inc_f64, beta_inc_f64_k),
+            entry!(FFF, gamma::ibeta, beta_inc_c_f64, beta_inc_c_f64_k),
+            entry!(FFF, gamma::ibeta, beta_inc_inv_f64, beta_inc_inv_f64_k),
+            entry!(FFF, gamma::ibeta, beta_inc_c_inv_f64, beta_inc_c_inv_f64_k),
+            entry!(FF, gamma::igamma, gamma_p_f64, gamma_p_f64_k),
+            entry!(FF, gamma::igamma, gamma_q_f64, gamma_q_f64_k),
+            entry!(FF, gamma::igamma, gamma_p_inv_f64, gamma_p_inv_f64_k),
+            entry!(FF, gamma::igamma, gamma_q_inv_f64, gamma_q_inv_f64_k),
+            entry!(F, gamma::psi, digamma_f32, digamma_f32_k),
+            entry!(F, gamma::psi, digamma_f64, digamma_f64_k),
+            entry!(NF, gamma::psi, polygamma_f64, polygamma_f64_k),
+            entry!(F, gamma::real, gamma_f64, gamma_f64_k),
+            entry!(F, gamma::real, lgamma_f64, lgamma_f64_k),
+            entry!(F, lambert, w0_f64, w0_f64_k),
+            entry!(F, lambert, w0_f32, w0_f32_k),
+            entry!(F, lambert, wm1_f64, wm1_f64_k),
+            entry!(NF, orthopoly, legendre_f64, legendre_f64_k),
+            entry!(NNF, orthopoly, assoc_legendre_f64, assoc_legendre_f64_k),
+            entry!(NF, orthopoly, hermite_h_f64, hermite_h_f64_k),
+            entry!(NF, orthopoly, hermite_he_f64, hermite_he_f64_k),
+            entry!(NF, orthopoly, laguerre_f64, laguerre_f64_k),
+            entry!(NFF, orthopoly, assoc_laguerre_f64, assoc_laguerre_f64_k),
+            entry!(NF, orthopoly, chebyshev_t_f64, chebyshev_t_f64_k),
+            entry!(NF, orthopoly, chebyshev_u_f64, chebyshev_u_f64_k),
+            entry!(NFFF, orthopoly, jacobi_p_f64, jacobi_p_f64_k),
+            entry!(NFF, orthopoly, gegenbauer_f64, gegenbauer_f64_k),
+            entry!(C, zeta::complex, zeta_c64, zeta_c64_k),
+            entry!(FF, zeta::hurwitz, hurwitz_f64, hurwitz_f64_k),
+            entry!(F, zeta::polylog, dilog_f64, dilog_f64_k),
+            entry!(FF, zeta::polylog, polylog_real, polylog_real_k),
+            entry!(F, zeta::real, zeta_f64, zeta_f64_k),
+        ]
+    }
+}
 
 use crate::math::complex::{Complex, Float};
 

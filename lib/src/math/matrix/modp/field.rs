@@ -5,6 +5,7 @@
 //! reduced once (FLINT's `nmod_mat` keeps them so).
 
 use crate::math::numbers::nat::{div_2by1, invert_limb};
+use core::hint::select_unpredictable;
 
 /// The arithmetic modulo a prime `p ≥ 2`.
 #[derive(Clone, Copy, Debug)]
@@ -49,18 +50,14 @@ impl Field {
     #[inline(always)]
     pub(in crate::math::matrix) fn add(self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_add(b);
-        if c || s >= self.p {
-            s.wrapping_sub(self.p)
-        } else {
-            s
-        }
+        select_unpredictable(c | (s >= self.p), s.wrapping_sub(self.p), s)
     }
 
     /// `a - b` for residues.
     #[inline(always)]
     pub(in crate::math::matrix) fn sub(self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_sub(b);
-        if c { s.wrapping_add(self.p) } else { s }
+        select_unpredictable(c, s.wrapping_add(self.p), s)
     }
 
     /// `-a` for a residue.

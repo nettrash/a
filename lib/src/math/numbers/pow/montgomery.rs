@@ -88,6 +88,7 @@ use super::kernels::redc;
 use super::low::{mullo, mullo_itch};
 use super::window::{Registers, Ring};
 use core::cmp::Ordering;
+use core::hint::select_unpredictable;
 use core::ptr;
 
 /// From this many limbs in the modulus, REDC is computed by products, [`redc_n`], instead of by the
@@ -560,7 +561,7 @@ impl Mont1 {
         let q = lo.wrapping_mul(self.inv);
         let p = ((u128::from(q) * u128::from(self.m)) >> 64) as u64;
         let (r, borrow) = hi.overflowing_sub(p);
-        if borrow { r.wrapping_add(self.m) } else { r }
+        select_unpredictable(borrow, r.wrapping_add(self.m), r)
     }
 
     /// `x` from its residue `x B mod m`.
@@ -639,11 +640,7 @@ impl Mont2 {
         let (s, c2) = s.overflowing_add(u128::from(carry));
         // Below `2m < 2R`: at most `R` more than the two limbs hold.
         let m = u128::from(m0) | (u128::from(m1) << 64);
-        let r = if c1 | c2 || s >= m {
-            s.wrapping_sub(m)
-        } else {
-            s
-        };
+        let r = select_unpredictable((c1 | c2) | (s >= m), s.wrapping_sub(m), s);
         [r as u64, (r >> 64) as u64]
     }
 

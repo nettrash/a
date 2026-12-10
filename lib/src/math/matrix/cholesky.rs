@@ -39,6 +39,10 @@ use crate::math::complex::Float;
 // serves the other types and targets, and Miri.
 #[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
 mod aarch64;
+// The same leaves for AVX2 and FMA on x86-64, for a processor found to have both when the
+// program runs.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod x86_64;
 
 /// The Cholesky decomposition `A = L·L*` of a Hermitian (for real elements, symmetric) positive
 /// definite matrix, `L` lower triangular with a positive real diagonal. From
@@ -77,16 +81,16 @@ impl<T: Scalar> Matrix<T> {
         let mut l = self.clone();
         match n {
             0 => {}
-            1 => tiny::<T, 1>(&mut l.data)?,
-            2 => tiny::<T, 2>(&mut l.data)?,
-            3 => tiny::<T, 3>(&mut l.data)?,
-            4 => tiny::<T, 4>(&mut l.data)?,
+            1 => tiny_at::<T, 1>(&mut l.data)?,
+            2 => tiny_at::<T, 2>(&mut l.data)?,
+            3 => tiny_at::<T, 3>(&mut l.data)?,
+            4 => tiny_at::<T, 4>(&mut l.data)?,
             // Unrolled past 4, complex elements ran slower than by the loops; real ones ran
             // fastest unrolled up to 7, by the dot products of [`dot`] at 8 and 9 (and 10 for
             // `f64`), and by the NEON leaves past that.
-            5 if !T::IS_COMPLEX => tiny::<T, 5>(&mut l.data)?,
-            6 if !T::IS_COMPLEX => tiny::<T, 6>(&mut l.data)?,
-            7 if !T::IS_COMPLEX => tiny::<T, 7>(&mut l.data)?,
+            5 if !T::IS_COMPLEX => tiny_at::<T, 5>(&mut l.data)?,
+            6 if !T::IS_COMPLEX => tiny_at::<T, 6>(&mut l.data)?,
+            7 if !T::IS_COMPLEX => tiny_at::<T, 7>(&mut l.data)?,
             8 | 9 => dot(&mut l.data, n, n)?,
             10 if size_of::<T>() == 8 => dot(&mut l.data, n, n)?,
             _ if n <= narrow_order::<T>() => narrow(&mut l.data, n, n)?,
@@ -257,6 +261,10 @@ fn narrow<T: Scalar>(a: &mut [T], n: usize, ld: usize) -> Option<()> {
     if let Some(done) = narrow_neon(a, n, ld) {
         return done.then_some(());
     }
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if let Some(done) = narrow_avx2(a, n, ld) {
+        return done.then_some(());
+    }
     dot(a, n, ld)
 }
 
@@ -327,6 +335,62 @@ fn narrow_neon<T: Scalar>(a: &mut [T], n: usize, ld: usize) -> Option<bool> {
             }
         }
     })
+}
+
+/// [`narrow`] by the leaves for AVX2 and FMA, for `f64` and `f32` on a processor that has both:
+/// whether the block was positive definite, or `None` for the other types and processors.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+fn narrow_avx2<T: Scalar>(a: &mut [T], n: usize, ld: usize) -> Option<bool> {
+    use core::any::TypeId;
+    let is_f64 = TypeId::of::<T>() == TypeId::of::<f64>();
+    if !(is_f64 || TypeId::of::<T>() == TypeId::of::<f32>()) || !super::x86::avx2_fma() {
+        return None;
+    }
+    assert!((1..=x86_64::ROWS).contains(&n) && (n - 1) * ld + n <= a.len());
+    let len = a.len();
+    let a = a.as_mut_ptr();
+    // SAFETY: `T` is the type each branch casts to, the block lies in the slice, as checked,
+    // and the processor has AVX2 and FMA.
+    Some(unsafe {
+        if is_f64 {
+            let a = a.cast::<f64>();
+            match n {
+                1..=4 => x86_64::leaf_f64::<1, 4>(a, n, ld, len),
+                5..=8 => x86_64::leaf_f64::<2, 8>(a, n, ld, len),
+                9..=12 => x86_64::leaf_f64::<3, 12>(a, n, ld, len),
+                13..=16 => x86_64::leaf_f64::<4, 16>(a, n, ld, len),
+                17..=24 => x86_64::leaf_f64::<6, 24>(a, n, ld, len),
+                _ => x86_64::leaf_f64::<8, 32>(a, n, ld, len),
+            }
+        } else {
+            let a = a.cast::<f32>();
+            match n {
+                1..=8 => x86_64::leaf_f32::<1, 8>(a, n, ld, len),
+                9..=16 => x86_64::leaf_f32::<2, 16>(a, n, ld, len),
+                17..=24 => x86_64::leaf_f32::<3, 24>(a, n, ld, len),
+                _ => x86_64::leaf_f32::<4, 32>(a, n, ld, len),
+            }
+        }
+    })
+}
+
+/// [`tiny`], compiled for AVX2 and FMA on an x86-64 processor found to have both, so that its
+/// multiply-adds are instructions there and not calls of the library.
+#[inline(always)]
+fn tiny_at<T: Scalar, const N: usize>(a: &mut [T]) -> Option<()> {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if N > 1 && super::x86::avx2_fma() {
+        // SAFETY: the processor has AVX2 and FMA.
+        return unsafe { tiny_avx2::<T, N>(a) };
+    }
+    tiny::<T, N>(a)
+}
+
+/// [`tiny`] compiled for AVX2 and FMA.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "avx2,fma")]
+fn tiny_avx2<T: Scalar, const N: usize>(a: &mut [T]) -> Option<()> {
+    tiny::<T, N>(a)
 }
 
 /// [`narrow`] of an `N × N` matrix, `N` known, so that its loops unroll.

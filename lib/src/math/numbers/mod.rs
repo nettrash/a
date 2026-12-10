@@ -120,6 +120,7 @@ mod shift;
 mod sieve;
 mod sign;
 mod sub;
+pub(crate) mod tune;
 
 pub(crate) use cmp::{Magnitude, cmp_magnitudes};
 pub(crate) use div::{divide_2by1, reciprocal};
@@ -128,6 +129,8 @@ pub(crate) use gcd::fraction;
 pub(crate) use gcd::{Bound, common_prefix, partial, quotients, quotients_into};
 pub(crate) use modular::ring::{from_limbs, limbs_of};
 pub(crate) use mul::basecase;
+#[doc(hidden)]
+pub use mul::kernels_testing;
 pub(crate) use pow::montgomery::{redc_inverse, redc_limbs};
 pub(crate) use prime::is_prime_u64;
 pub(crate) use sequences::{LN2_TABLE, PI_FULL, PI_TABLE, pi};

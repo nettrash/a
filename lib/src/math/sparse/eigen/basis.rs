@@ -7,6 +7,7 @@
 
 use super::super::LinearOperator;
 use crate::math::complex::{Complex, Float};
+use crate::math::matrix::avx2_fma_copy;
 use crate::math::matrix::blas::{Op, gemm};
 use crate::math::matrix::householder::norm2;
 use crate::math::matrix::{Matrix, Scalar};
@@ -24,10 +25,16 @@ const KEPT: f64 = core::f64::consts::FRAC_1_SQRT_2;
 /// nothing but rounding errors.
 const PASSES: usize = 4;
 
+avx2_fma_copy! {
+    /// [`norm_body`], compiled for AVX2 and FMA too on x86-64.
+    pub(super) fn norm<T: Scalar>(x: &[T]) -> T::Real = norm_body
+}
+
 /// The 2-norm of a vector, scaled so that its squares neither overflow nor underflow: the sum of
 /// the squares in four running sums, and only where it leaves the safe range the scaled sum of
 /// the dense `norm2`.
-pub(super) fn norm<T: Scalar>(x: &[T]) -> T::Real {
+#[inline(always)]
+fn norm_body<T: Scalar>(x: &[T]) -> T::Real {
     let mut lanes = [T::Real::ZERO; 4];
     let (chunks, chunks_rest) = x.as_chunks::<4>();
     for x4 in chunks.iter() {
@@ -53,8 +60,14 @@ pub(super) fn finite<T: Scalar>(x: &[T]) -> bool {
     x.iter().all(|v| v.is_finite())
 }
 
+avx2_fma_copy! {
+    /// [`scale_down_body`], compiled for AVX2 and FMA too on x86-64.
+    pub(super) fn scale_down<T: Scalar>(x: &mut [T], r: T::Real) = scale_down_body
+}
+
 /// `x / r`, by a division of every element: the reciprocal of a subnormal norm would overflow.
-pub(super) fn scale_down<T: Scalar>(x: &mut [T], r: T::Real) {
+#[inline(always)]
+fn scale_down_body<T: Scalar>(x: &mut [T], r: T::Real) {
     let r = T::from_real(r);
     for v in x {
         *v /= r;
@@ -178,11 +191,17 @@ impl Random {
 // costs 1 to 3 %.
 const BLOCK: usize = 512;
 
+avx2_fma_copy! {
+    /// [`project_body`], compiled for AVX2 and FMA too on x86-64.
+    fn project<T: Scalar>(columns: &[T], count: usize, w: &mut [T], c: &mut [T]) = project_body
+}
+
 /// Takes out of `w` its components along the `count` orthonormal columns of `columns` (of the
 /// length of `w`): `c = Vᴴ·w`, then `w −= V·c`, two passes over the columns, a block of rows of
 /// `w` at a time. Each coefficient is summed in four running sums (the row `i` to the sum
 /// `i mod 4`), the same order every time.
-fn project<T: Scalar>(columns: &[T], count: usize, w: &mut [T], c: &mut [T]) {
+#[inline(always)]
+fn project_body<T: Scalar>(columns: &[T], count: usize, w: &mut [T], c: &mut [T]) {
     let n = w.len();
     debug_assert!(columns.len() >= count * n && c.len() >= count);
     let mut lanes = vec![[T::zero(); 4]; count];
@@ -410,6 +429,16 @@ pub(super) fn append_orthonormal<T: Scalar>(
     true
 }
 
+avx2_fma_copy! {
+    /// [`restart_residual_body`], compiled for AVX2 and FMA too on x86-64.
+    pub(super) fn restart_residual<T: Scalar>(
+        f: &mut [T],
+        next: &[T],
+        below: T,
+        sigma: T,
+    ) -> T::Real = restart_residual_body
+}
+
 /// The residual of the columns a restart keeps, `f⁺ = v⁺·h⁺ + f·σ` (`σ` here times `‖f‖`, as a run
 /// holds the direction of its residual), into `f`, divided by `s`, the larger of `|h⁺|` and
 /// `|σ|`, which is returned: what `f⁺` must be multiplied by. Formed without the division, the
@@ -418,7 +447,8 @@ pub(super) fn append_orthonormal<T: Scalar>(
 /// shrinks by a factor at every restart, down to subnormal numbers, whose direction has a few
 /// bits; normalised, it made a basis that was not orthonormal, and the factorisation went to
 /// pieces.
-pub(super) fn restart_residual<T: Scalar>(f: &mut [T], next: &[T], below: T, sigma: T) -> T::Real {
+#[inline(always)]
+fn restart_residual_body<T: Scalar>(f: &mut [T], next: &[T], below: T, sigma: T) -> T::Real {
     let s = below.abs().max(sigma.abs());
     if s > T::Real::ZERO && s.is_finite() {
         let (a, b) = (below / T::from_real(s), sigma / T::from_real(s));
@@ -431,11 +461,23 @@ pub(super) fn restart_residual<T: Scalar>(f: &mut [T], next: &[T], below: T, sig
     s
 }
 
+avx2_fma_copy! {
+    /// [`rotate_body`], compiled for AVX2 and FMA too on x86-64.
+    pub(super) fn rotate<T: Scalar>(
+        n: usize,
+        m: usize,
+        v: &mut [T],
+        q: &[T],
+        columns: usize,
+    ) = rotate_body
+}
+
 /// Replaces the first `columns` columns of the basis `v`, of `m` columns of length `n`, by
 /// `v·q[.., ..columns]` for the `m × m` matrix `q`: the change of basis of an implicit restart.
 /// Rows are taken a block at a time, so that the product is one of blocks and the basis needs no
 /// copy of itself.
-pub(super) fn rotate<T: Scalar>(n: usize, m: usize, v: &mut [T], q: &[T], columns: usize) {
+#[inline(always)]
+fn rotate_body<T: Scalar>(n: usize, m: usize, v: &mut [T], q: &[T], columns: usize) {
     if n == 0 || columns == 0 {
         return;
     }
@@ -466,9 +508,21 @@ pub(super) fn rotate<T: Scalar>(n: usize, m: usize, v: &mut [T], q: &[T], column
     }
 }
 
+avx2_fma_copy! {
+    /// [`combine_body`], compiled for AVX2 and FMA too on x86-64.
+    pub(super) fn combine<T: Scalar>(
+        n: usize,
+        m: usize,
+        v: &[T],
+        s: &[T],
+        columns: usize,
+    ) -> Vec<T> = combine_body
+}
+
 /// `v·s` for the basis `v` of `m` columns of length `n` and the `m × columns` matrix `s`: the
 /// vectors of the space the small problem picked.
-pub(super) fn combine<T: Scalar>(n: usize, m: usize, v: &[T], s: &[T], columns: usize) -> Vec<T> {
+#[inline(always)]
+fn combine_body<T: Scalar>(n: usize, m: usize, v: &[T], s: &[T], columns: usize) -> Vec<T> {
     let mut x = vec![T::zero(); n * columns];
     if n > 0 && columns > 0 && m > 0 {
         gemm(

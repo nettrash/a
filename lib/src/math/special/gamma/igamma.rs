@@ -21,7 +21,8 @@
 
 use super::super::dd::{Dd, fast_two_sum, two_prod, two_sum};
 use super::ddm::{
-    FMA, exp_parts, fma, ln_dd, ln_of_dd, poly, pow2i, prod_err, rem, round_int, scale,
+    FMA, exp_parts, fma, ln_acc_of_dd, ln_dd, ln_of_dd, poly, pow2i, prod_err, rem, round_int,
+    scale,
 };
 use super::igamma_tab::*;
 use super::real::{STIRLING_X, rgamma1p};
@@ -101,7 +102,7 @@ impl Scaled {
     };
 
     /// `self·v`.
-    #[inline]
+    #[inline(always)]
     fn mul_f64(self, v: f64) -> Scaled {
         Scaled {
             d: self.d.mul_f64(v),
@@ -111,7 +112,7 @@ impl Scaled {
 }
 
 /// `e^e` as a scaled double-double (zero below `e^(−1500)`).
-#[inline]
+#[inline(always)]
 fn exp_scaled(e: Dd) -> Scaled {
     if e.hi.is_nan() || e.hi <= -1500.0 {
         return Scaled::ZERO;
@@ -121,7 +122,7 @@ fn exp_scaled(e: Dd) -> Scaled {
 }
 
 /// The compensated product `Π (t + k)` for `k` in `lo..=hi` (the factors are exact).
-#[inline]
+#[inline(always)]
 fn product(t: f64, lo: i32, hi: i32) -> Dd {
     let mut p = 1.0;
     let mut e = 0.0;
@@ -137,7 +138,7 @@ fn product(t: f64, lo: i32, hi: i32) -> Dd {
 }
 
 /// `1/Γ(1 + a)` for `0 ≤ a < 9`, as a double-double.
-#[inline]
+#[inline(always)]
 fn rgamma1p_any(a: f64) -> Dd {
     let n = round_int(a);
     let t = a - n;
@@ -151,7 +152,7 @@ fn rgamma1p_any(a: f64) -> Dd {
 
 /// `a ln(x/a) + a − x` (never positive) as a double-double, for `a > 0`, `x > 0`; its absolute
 /// error is about `2⁻¹⁰⁰ |x − a|`.
-#[inline]
+#[inline(always)]
 fn log_term(a: f64, x: f64) -> Dd {
     // x/a = q + ql exactly but for the last rounding of ql.
     let q = x / a;
@@ -171,10 +172,12 @@ fn log_term_q(a: f64, x: f64, q: Dd) -> Dd {
     Dd { hi, lo }
 }
 
+fma_fn!(#[inline] fn rsqrt_2pi_a(a: f64) -> Dd = rsqrt_2pi_a_k);
+
 /// `1/√(2πa)` as a double-double: the rounded root corrected by one Newton step,
 /// `r(1 + (1 − 2πa r²)/2)`, without a double-double square root or division.
-#[inline]
-fn rsqrt_2pi_a(a: f64) -> Dd {
+#[inline(always)]
+fn rsqrt_2pi_a_k(a: f64) -> Dd {
     let (a, f) = if FMA || a < BIG {
         (a, 1.0)
     } else {
@@ -194,9 +197,11 @@ fn rsqrt_2pi_a(a: f64) -> Dd {
     }
 }
 
+fma_fn!(#[inline] fn prefix_p(a: f64, x: f64) -> Scaled = prefix_p_k);
+
 /// The prefix of `P`: `x^a e^(−x)/Γ(a + 1)`, for `a > 0`, finite `x > 0`.
-#[inline]
-fn prefix_p(a: f64, x: f64) -> Scaled {
+#[inline(always)]
+fn prefix_p_k(a: f64, x: f64) -> Scaled {
     if a <= 170.0 && a == a.floor() {
         // An integer a: e^(a ln x − x)/a! with a! from the table (the exponent stays below
         // 710).
@@ -234,9 +239,81 @@ fn prefix_p(a: f64, x: f64) -> Scaled {
     }
 }
 
+fma_fn!(#[inline] fn stirling_parts(a: f64, x: f64) -> (Dd, Dd) = stirling_parts_k);
+
+/// The exponent and the factor of the prefix in Stirling's form, for `a ≥ STIRLING_X`:
+/// `x^a e^(−x)/Γ(a + 1) = e^E · F` with `E = a ln(x/a) + a − x − S(a)` and `F = 1/√(2πa)`.
+///
+/// It is [`prefix_p`]'s with the logarithm to `2⁻¹⁰⁰` in place of `2⁻⁷²`: the logarithm's error
+/// reaches the result times `a`, which the incomplete gamma functions' own range of `a` keeps
+/// small and a Poisson mean of `10⁹` does not.
+#[inline(always)]
+fn stirling_parts_k(a: f64, x: f64) -> (Dd, Dd) {
+    let ia = 1.0 / a;
+    let ial = rem(ia, a, 1.0) * ia;
+    let (qh, qe) = tp(x, ia);
+    let (qh, ql) = fast_two_sum(qh, fma(x, ial, qe));
+    let q = Dd { hi: qh, lo: ql };
+    let u = ia * ia;
+    let [c0, rest @ ..] = STIRLING;
+    let st = ia * (fma(u, poly(u, &rest), c0) + STIRLING_C0_LO);
+    let l = if q.hi >= f64::MIN_POSITIVE {
+        ln_acc_of_dd(q)
+    } else {
+        ln_of_dd(q)
+    };
+    // a·l + (a − x), the product and the difference exactly.
+    let (ph, pe) = tp(l.hi, a);
+    let pl = fma(l.lo, a, pe);
+    let (dh, dl) = two_sum(a, -x);
+    let (s, e) = two_sum(ph, dh);
+    let (hi, lo) = fast_two_sum(s, e + (pl + dl));
+    (Dd { hi, lo }.add_f64(-st), rsqrt_2pi_a(a))
+}
+
+/// The prefix of `P` as an `f64`, for `a::math::stats`: `x^a e^(−x)/Γ(a + 1)`, the Poisson
+/// probability of `a` at the mean `x`, for `a > 0` and finite `x > 0`.
+#[inline(always)]
+pub(super) fn prefix_f64(a: f64, x: f64) -> f64 {
+    if a < STIRLING_X {
+        let s = prefix_p(a, x);
+        return scale(s.d, s.m);
+    }
+    let (e, f) = stirling_parts(a, x);
+    let s = exp_scaled(e);
+    scale(s.d.mul(f), s.m)
+}
+
+fma_fn!(pub(super) fn ln_prefix_dd(a: f64, x: f64) -> Dd = ln_prefix_dd_k);
+
+/// The logarithm of the prefix of `P`, `a ln x − x − ln Γ(a + 1)`, as a double-double, for
+/// `a > 0` and finite `x > 0`: the exponents and factors of the prefix, summed where it takes
+/// their exponential, so that it holds where the prefix itself underflows.
+#[inline(always)]
+fn ln_prefix_dd_k(a: f64, x: f64) -> Dd {
+    if a >= STIRLING_X {
+        let (e, f) = stirling_parts(a, x);
+        return e.add(ln_of_dd(f));
+    }
+    if a <= 170.0 && a == a.floor() {
+        let f = Dd {
+            hi: FACT_HI[a as usize],
+            lo: FACT_LO[a as usize],
+        };
+        return ln_dd(x).mul_f64(a).add_f64(-x).sub(ln_of_dd(f));
+    }
+    ln_dd(x)
+        .mul_f64(a)
+        .add_f64(-x)
+        .add(ln_of_dd(rgamma1p_any(a)))
+}
+
+fma_fn!(fn p_sum(a: f64, x: f64) -> Dd = p_sum_k);
+
 /// `Σ x^k/((a + 1)…(a + k))`, `k ≥ 0`, as a double-double: the terms are carried with their
 /// rounding errors (`t·(1 + e)`) and summed in double-double while they matter, then plainly.
-fn p_sum(a: f64, x: f64) -> Dd {
+#[inline(always)]
+fn p_sum_k(a: f64, x: f64) -> Dd {
     let (mut sh, mut sl) = (1.0, 0.0);
     let (mut t, mut te) = (1.0, 0.0);
     let mut k = 1.0;
@@ -274,6 +351,7 @@ fn p_sum(a: f64, x: f64) -> Dd {
 
 /// `P(a, x)` by its power series, for `x` below about `a + 1` (and above 1.1 or with `a` not
 /// small).
+#[inline(always)]
 fn p_series(a: f64, x: f64) -> Scaled {
     let pre = prefix_p(a, x);
     if pre.d.hi == 0.0 {
@@ -285,11 +363,14 @@ fn p_series(a: f64, x: f64) -> Scaled {
     }
 }
 
+fma_fn!(fn q_fraction(a: f64, x: f64) -> Scaled = q_fraction_k);
+
 /// `Q(a, x)` by Legendre's continued fraction
 /// `Q = x^a e^(−x)/Γ(a) / (b₀ + 1(a − 1)/(b₁ + 2(a − 2)/(b₂ + …)))`, `b_k = x − a + 1 + 2k`, for
 /// `x` above about `a`: evaluated from the bottom (stable), the last three steps in
 /// double-double.
-fn q_fraction(a: f64, x: f64) -> Scaled {
+#[inline(always)]
+fn q_fraction_k(a: f64, x: f64) -> Scaled {
     let pre = prefix_p(a, x).mul_f64(a);
     if pre.d.hi == 0.0 {
         return Scaled::ZERO;
@@ -347,11 +428,13 @@ fn q_fraction(a: f64, x: f64) -> Scaled {
     }
 }
 
+fma_fn!(#[inline] fn horner_ratio(n: u32, off: f64, x: f64) -> Dd = horner_ratio_k);
+
 /// `h = 1 + r₁(1 + r₂(1 + … ))` from the inside out, `r_k = (k + off)/x` for `k = 1..n − 1`
 /// (all at most 1 here), compensated: the terms of the finite sums of `Q` at integer and
 /// half-integer `a`, relative to their largest.
-#[inline]
-fn horner_ratio(n: u32, off: f64, x: f64) -> Dd {
+#[inline(always)]
+fn horner_ratio_k(n: u32, off: f64, x: f64) -> Dd {
     let q = 1.0 / x;
     let ql = rem(q, x, 1.0) * q;
     let (mut h, mut hl) = (1.0, 0.0);
@@ -372,6 +455,7 @@ fn horner_ratio(n: u32, off: f64, x: f64) -> Dd {
 
 /// `Q(n, x) = e^(−x) Σ_{k<n} x^k/k!` for an integer `1 ≤ n ≤ 30` and `x ≥ n`, as
 /// `e^(−x) x^(n−1)/(n − 1)! · (1 + (n − 1)/x (1 + (n − 2)/x (…)))`.
+#[inline(always)]
 fn q_int(n: f64, x: f64) -> Scaled {
     let m = n - 1.0;
     let s = exp_scaled(ln_dd(x).mul_f64(m).add_f64(-x));
@@ -389,7 +473,7 @@ fn q_int(n: f64, x: f64) -> Scaled {
 }
 
 /// `d·2^m + e·2^k` as one scaled value.
-#[inline]
+#[inline(always)]
 fn add_scaled(u: Scaled, v: Scaled) -> Scaled {
     let (b, s) = if u.m >= v.m { (u, v) } else { (v, u) };
     let k = s.m - b.m;
@@ -406,10 +490,13 @@ fn add_scaled(u: Scaled, v: Scaled) -> Scaled {
     }
 }
 
+fma_fn!(fn q_half(a: f64, x: f64) -> Scaled = q_half_k);
+
 /// `Q(n + 1/2, x) = erfc(√x) + e^(−x) Σ_{k=1}^n x^(k−1/2)/Γ(k + 1/2)` for an integer
 /// `0 ≤ n ≤ 19` and `x ≥ n + 1/2`: the sum relative to its last term
 /// `x^(a−1) e^(−x)/Γ(a)`, `erfc(√x) = e^(−x) erfcx(√x)`.
-fn q_half(a: f64, x: f64) -> Scaled {
+#[inline(always)]
+fn q_half_k(a: f64, x: f64) -> Scaled {
     let n = (a - 0.5) as u32;
     let sum = if n == 0 {
         Scaled::ZERO
@@ -439,12 +526,14 @@ fn q_half(a: f64, x: f64) -> Scaled {
     )
 }
 
+fma_fn!(#[inline] pub(super) fn expm1_dd(v: Dd) -> Dd = expm1_dd_k);
+
 /// `eᵛ − 1` of a double-double, for `|v| < 700`: from the double-double exponential but for a
 /// small `v` (its absolute error, about `2⁻⁷⁵`, is relative to `v` there to `2⁻⁶⁵`), else by its
 /// series with the cube's tail in `f64` (`v⁴/24` below `2⁻⁴⁵`; from `|v|` a tenth or so the
 /// tail's rounding, about `2⁻⁵³ v³/6`, would be the result's largest error).
-#[inline]
-fn expm1_dd(v: Dd) -> Dd {
+#[inline(always)]
+fn expm1_dd_k(v: Dd) -> Dd {
     if v.hi.abs() > EXPM1_SERIES {
         let (d, m) = exp_parts(v);
         let s = pow2i(m);
@@ -465,9 +554,12 @@ fn expm1_dd(v: Dd) -> Dd {
 /// Where `expm1_dd` changes from its series to the exponential: `2⁻¹⁰`.
 const EXPM1_SERIES: f64 = 0.000_976_562_5;
 
+fma_fn!(fn q_small_a(a: f64, x: f64) -> Scaled = q_small_a_k);
+
 /// `Q(a, x)` for small `a` (below about 0.83) and `x < 1.1`, or `a < 1/2` and `x < 2`:
 /// `Q = (Γ(1 + a) − 1 − (x^a − 1) − a x^a Σ (−x)ⁿ/(n!(a + n)))/Γ(1 + a)`.
-fn q_small_a(a: f64, x: f64) -> Scaled {
+#[inline(always)]
+fn q_small_a_k(a: f64, x: f64) -> Scaled {
     let n = round_int(a);
     let t = a - n;
     // Γ(1 + a) = Π/d with Π = 1 (n = 0) or a (n = 1); Γ(1 + a) − 1 without cancellation.
@@ -519,9 +611,12 @@ fn q_small_a(a: f64, x: f64) -> Scaled {
     }
 }
 
+fma_fn!(pub(super) fn erfcx_pos_dd(t: f64) -> Dd = erfcx_pos_dd_k);
+
 /// `erfcx(t) = e^(t²) erfc(t)` for `t ≥ 0`, as a double-double (relative error about `2⁻⁶⁰`):
 /// eight minimax pieces `Y + R(s)` of width 1/2 below 4, then `(1/t)·g(1/t²)`.
-pub(super) fn erfcx_pos_dd(t: f64) -> Dd {
+#[inline(always)]
+fn erfcx_pos_dd_k(t: f64) -> Dd {
     if t < 4.0 {
         let k = (2.0 * t) as usize;
         let c = 0.5 * k as f64 + 0.25;
@@ -539,9 +634,12 @@ pub(super) fn erfcx_pos_dd(t: f64) -> Dd {
     g.mul(Dd { hi: r, lo: rl })
 }
 
+fma_fn!(fn temme(a: f64, x: f64) -> Scaled = temme_k);
+
 /// Temme's expansion for large `a` with `x` near `a`: the smaller of `P` and `Q` (`Q` when
 /// `x ≥ a`), as `e^(−y)(erfcx(√y)/2 ± W/√(2πa))`, `y = x − a − a ln(x/a)`.
-fn temme(a: f64, x: f64) -> Scaled {
+#[inline(always)]
+fn temme_k(a: f64, x: f64) -> Scaled {
     let e = log_term(a, x);
     let y = e.neg();
     let phi = y.hi / a;
@@ -582,15 +680,18 @@ fn temme(a: f64, x: f64) -> Scaled {
 
 /// Whether Temme's expansion is the method at `(a, x)`: `a ≥ 20` and `|z| ≤ 1/2`, i.e.
 /// `−0.42 < (x − a)/a < 0.58` (`z² = 2((x − a)/a − ln(x/a))`), where its 13 terms reach `10⁻¹⁸`.
-#[inline]
+#[inline(always)]
 fn use_temme(a: f64, x: f64) -> bool {
     let sigma = (x - a) / a;
     a >= 20.0 && sigma > -0.42 && sigma < 0.58
 }
 
+fma_fn!(fn smaller(a: f64, x: f64) -> (Scaled, bool) = smaller_k);
+
 /// The smaller of `P(a, x)` and `Q(a, x)` (nearly: the methods change over near `P = Q`), by
 /// the method of the region, and whether it is `Q`; for `a > 0` and finite `x > 0`.
-fn smaller(a: f64, x: f64) -> (Scaled, bool) {
+#[inline(always)]
+fn smaller_k(a: f64, x: f64) -> (Scaled, bool) {
     if x < 0.5 {
         if -0.4 / ln_dd(x).hi < a {
             (p_series(a, x), false)
@@ -623,7 +724,7 @@ fn smaller(a: f64, x: f64) -> (Scaled, bool) {
 }
 
 /// `1 − v` of a scaled value at most about 1, as a double-double.
-#[inline]
+#[inline(always)]
 fn complement(v: Scaled) -> Dd {
     if v.m <= -120 {
         return Dd::new(1.0);
@@ -635,8 +736,11 @@ fn complement(v: Scaled) -> Dd {
     })
 }
 
+fma_fn!(fn pq(a: f64, x: f64) -> (f64, f64) = pq_k);
+
 /// `(P(a, x), Q(a, x))`.
-fn pq(a: f64, x: f64) -> (f64, f64) {
+#[inline(always)]
+fn pq_k(a: f64, x: f64) -> (f64, f64) {
     if a.is_nan() || x.is_nan() || a <= 0.0 || x < 0.0 || a == f64::INFINITY {
         return (f64::NAN, f64::NAN);
     }
@@ -657,6 +761,7 @@ fn pq(a: f64, x: f64) -> (f64, f64) {
 /// `x^(a−1) e^(−x)/Γ(a)` (added to the smaller side, in its scale): for `beta_inc`'s incomplete
 /// gamma limit, whose argument is an exact product (rounded, its error would be carried into the
 /// result times the condition number of `P` or `Q`, up to `x`).
+#[inline(always)]
 pub(super) fn pq_of_dd(a: f64, x: Dd) -> (f64, f64) {
     if x.lo == 0.0 || !(a > 0.0 && a < f64::INFINITY && x.hi > 0.0 && x.hi < f64::INFINITY) {
         return pq(a, x.hi);
@@ -669,13 +774,19 @@ pub(super) fn pq_of_dd(a: f64, x: Dd) -> (f64, f64) {
     if is_q { (big, small) } else { (small, big) }
 }
 
+fma_entry!(gamma::igamma, pub(crate) fn gamma_p_f64(a: f64, x: f64) -> f64 = gamma_p_f64_k);
+
 /// `P(a, x)` of `f64`s.
-pub(super) fn gamma_p_f64(a: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn gamma_p_f64_k(a: f64, x: f64) -> f64 {
     pq(a, x).0
 }
 
+fma_entry!(gamma::igamma, pub(crate) fn gamma_q_f64(a: f64, x: f64) -> f64 = gamma_q_f64_k);
+
 /// `Q(a, x)` of `f64`s.
-pub(super) fn gamma_q_f64(a: f64, x: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn gamma_q_f64_k(a: f64, x: f64) -> f64 {
     pq(a, x).1
 }
 
@@ -688,7 +799,7 @@ const LN2: Dd = Dd {
 };
 
 /// `ln(d·2^m)` as a double-double (−∞ for zero).
-#[inline]
+#[inline(always)]
 fn ln_scaled(v: Scaled) -> Dd {
     if v.d.hi.is_nan() || v.d.hi <= 0.0 {
         return Dd::new(f64::NEG_INFINITY);
@@ -699,6 +810,7 @@ fn ln_scaled(v: Scaled) -> Dd {
 /// `ln S(a, x)`, `S = Q` if `upper` else `P`, for `a > 0`, finite `x > 0`: from the
 /// double-double result of the method (accurate to about `2⁻⁵⁸`), so that the inverses keep
 /// their accuracy where `x` is badly conditioned in `S`.
+#[inline(always)]
 fn ln_side(a: f64, x: f64, upper: bool) -> Dd {
     let (v, is_q) = smaller(a, x);
     if is_q == upper {
@@ -714,20 +826,23 @@ fn ln_side(a: f64, x: f64, upper: bool) -> Dd {
 }
 
 /// `ln x` as an `f64`, for finite `x > 0`.
-#[inline]
+#[inline(always)]
 fn ln(x: f64) -> f64 {
     ln_dd(x).hi
 }
 
 /// `eˣ` as an `f64`.
-#[inline]
+#[inline(always)]
 fn exp(x: f64) -> f64 {
     super::ddm::exp_f64(Dd::new(x))
 }
 
+fma_fn!(fn normal_quantile_lower(t: f64) -> f64 = normal_quantile_lower_k);
+
 /// The quantile of the standard normal distribution at `t ≤ 1/2`, by Acklam's rational
 /// approximations (relative error below `1.2·10⁻⁹`: a first guess only).
-fn normal_quantile_lower(t: f64) -> f64 {
+#[inline(always)]
+fn normal_quantile_lower_k(t: f64) -> f64 {
     const A: [f64; 6] = [
         -3.969_683_028_665_376e1,
         2.209_460_984_245_205e2,
@@ -769,9 +884,12 @@ fn normal_quantile_lower(t: f64) -> f64 {
     }
 }
 
+fma_fn!(fn lambda_of_eta(eta: f64) -> f64 = lambda_of_eta_k);
+
 /// `λ` with `λ − 1 − ln λ = η²/2` on the side of the sign of `η`: its series for `|η| ≤ 1/2`,
 /// else Newton's method from the leading terms (a first guess only).
-fn lambda_of_eta(eta: f64) -> f64 {
+#[inline(always)]
+fn lambda_of_eta_k(eta: f64) -> f64 {
     if eta.abs() <= 0.5 {
         // λ = 1 + η + η²/3 + η³/36 − η⁴/270 + η⁵/4320 + η⁶/17010 − 139η⁷/5443200 (to 10⁻⁷).
         let c = [
@@ -809,12 +927,15 @@ fn lambda_of_eta(eta: f64) -> f64 {
     l
 }
 
+fma_fn!(fn first_guess(a: f64, t: f64, upper: bool, lg1: f64, lt: f64) -> f64 = first_guess_k);
+
 /// A first guess of the `x` with `S(a, x) = t`, `t ≤ 1/2` (`S = Q` if `upper`), given
 /// `lg1 = ln Γ(a + 1)`. For `a ≥ 1` the inverse of Temme's expansion to its first order
 /// (DiDonato and Morris 1986, §5): `η₀ = ∓z/√a` from the normal quantile `z` of `t`, then
 /// `η = η₀ + ε₁(η₀)/a` with `ε₁ = ln(η/(λ − 1))/η`, and `x = aλ(η)`. For `a < 1` the leading
 /// terms of the tails, `P ≈ x^a/Γ(a + 1)` and `Q ≈ x^(a−1) e^(−x)/Γ(a)`.
-fn first_guess(a: f64, t: f64, upper: bool, lg1: f64, lt: f64) -> f64 {
+#[inline(always)]
+fn first_guess_k(a: f64, t: f64, upper: bool, lg1: f64, lt: f64) -> f64 {
     // The tail of P: x = (t Γ(a + 1))^(1/a), corrected by e^x/(1 + x/(a + 1)) (deep in the
     // lower tail, where it is closer and cheaper than Temme's form).
     let p_tail = || {
@@ -884,10 +1005,13 @@ fn first_guess(a: f64, t: f64, upper: bool, lg1: f64, lt: f64) -> f64 {
     exp((l1 + lg1) / a)
 }
 
+fma_fn!(fn inverse(a: f64, t: f64, upper: bool) -> f64 = inverse_k);
+
 /// The `x` with `S(a, x) = t` (`S = Q` if `upper`, else `P`), for `0 < t ≤ 1/2`: Halley's method
 /// on `ln S` in `ln x` from a first guess, kept in a bracket (halved geometrically when a step
 /// leaves it).
-fn inverse(a: f64, t: f64, upper: bool) -> f64 {
+#[inline(always)]
+fn inverse_k(a: f64, t: f64, upper: bool) -> f64 {
     let lt = ln_dd(t);
     // ln Γ(a + 1), and ln Γ(a) for the slope ln(x^a e^(−x)/Γ(a)) = a ln x − x − ln Γ(a).
     let lg1 = if a < 1e-3 {
@@ -984,8 +1108,11 @@ fn inverse(a: f64, t: f64, upper: bool) -> f64 {
     x
 }
 
+fma_entry!(gamma::igamma, pub(crate) fn gamma_p_inv_f64(a: f64, p: f64) -> f64 = gamma_p_inv_f64_k);
+
 /// The `x` with `P(a, x) = p`.
-pub(super) fn gamma_p_inv_f64(a: f64, p: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn gamma_p_inv_f64_k(a: f64, p: f64) -> f64 {
     if a.is_nan() || p.is_nan() || a <= 0.0 || a == f64::INFINITY || !(0.0..=1.0).contains(&p) {
         return f64::NAN;
     }
@@ -1002,8 +1129,11 @@ pub(super) fn gamma_p_inv_f64(a: f64, p: f64) -> f64 {
     }
 }
 
+fma_entry!(gamma::igamma, pub(crate) fn gamma_q_inv_f64(a: f64, q: f64) -> f64 = gamma_q_inv_f64_k);
+
 /// The `x` with `Q(a, x) = q`.
-pub(super) fn gamma_q_inv_f64(a: f64, q: f64) -> f64 {
+#[inline(always)]
+pub(crate) fn gamma_q_inv_f64_k(a: f64, q: f64) -> f64 {
     if a.is_nan() || q.is_nan() || a <= 0.0 || a == f64::INFINITY || !(0.0..=1.0).contains(&q) {
         return f64::NAN;
     }

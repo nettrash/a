@@ -16,6 +16,8 @@
 
 use crate::math::complex::Float;
 use crate::math::matrix::Scalar;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+use crate::math::matrix::avx2_fma_choice;
 use crate::math::matrix::blas::{Op, gemm};
 use crate::math::matrix::householder::{Block, reflector};
 use core::ops::Range;
@@ -253,8 +255,15 @@ fn apply<T: Scalar>(
     }
 }
 
+// The kernels below are a macro so that x86-64 can compile them twice: as they are, and for
+// AVX2 and FMA with the multiply-adds fused, for a processor found to have both when the
+// program runs. `$fma` is whether the multiply-adds are fused, and `$feature` the features the
+// functions are compiled for; the functions marked `#[inline(always)]` take those of their
+// callers.
+macro_rules! kernels {
+    ($fma:expr $(, $feature:literal)?) => {
 /// Whether the target fuses multiply-adds in hardware; elsewhere `mul_add` is a library call.
-const FMA: bool = cfg!(any(target_arch = "aarch64", target_feature = "fma"));
+const FMA: bool = $fma;
 
 /// `c + a·b`, rounded once where the target fuses multiply-adds.
 #[inline(always)]
@@ -303,7 +312,8 @@ fn lanes<T: Scalar, const L: usize>(mut s: [T; L]) -> T {
 /// `c_i ← c_i − s·v·(vᴴ·c_i)` for four columns `c_i` as long as `v`: the reflection
 /// `I − τ·v·vᴴ` with `s = τ`, or its conjugate transpose with `s = conj(τ)`. Each column is read
 /// for its product with `v` and again, from the cache, for its update.
-fn reflect4<T: Scalar>(v: &[T], s: T, c: [&mut [T]; 4]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::sparse::qr::front) fn reflect4<T: Scalar>(v: &[T], s: T, c: [&mut [T]; 4]) {
     if T::IS_COMPLEX {
         reflect4_by::<T, 2>(v, s, c);
     } else {
@@ -380,7 +390,8 @@ fn reflect4_by<T: Scalar, const L: usize>(v: &[T], s: T, c: [&mut [T]; 4]) {
 }
 
 /// [`reflect4`] for one column.
-fn reflect1<T: Scalar>(v: &[T], s: T, c: &mut [T]) {
+$(#[target_feature(enable = $feature)])?
+pub(in crate::math::sparse::qr::front) fn reflect1<T: Scalar>(v: &[T], s: T, c: &mut [T]) {
     if T::IS_COMPLEX {
         reflect1_by::<T, 2>(v, s, c);
     } else {
@@ -431,4 +442,31 @@ fn short<T: Scalar>(v: &[T], s: T, c: &mut [T]) {
     for (&x, y) in v.iter().zip(c.iter_mut()) {
         *y = fma(x, w, *y);
     }
+}
+    };
+}
+
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
+kernels!(cfg!(any(target_arch = "aarch64", target_feature = "fma")));
+
+/// The kernels as the crate is built.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod base {
+    use super::*;
+    kernels!(cfg!(target_feature = "fma"));
+}
+
+/// The kernels compiled for AVX2 and FMA, to run on a processor that has both.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod avx2 {
+    use super::*;
+    kernels!(true, "avx2,fma");
+}
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+avx2_fma_choice! {
+    /// [`base::reflect4`], or [`avx2::reflect4`] on a processor that has AVX2 and FMA.
+    fn reflect4<T: Scalar>(v: &[T], s: T, c: [&mut [T]; 4]);
+    /// [`base::reflect1`], or [`avx2::reflect1`] on a processor that has AVX2 and FMA.
+    fn reflect1<T: Scalar>(v: &[T], s: T, c: &mut [T]);
 }

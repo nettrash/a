@@ -7,18 +7,37 @@
 //! took 1.5 to 1.8 times as long as GMP 6.3's from 1024 limbs, and about four times as long as by
 //! the NEON lanes.
 
+use super::super::super::tune::tunable;
 use super::{Crt, Lanes, Prime};
 
-/// From this many limbs in the shorter operand, a product is computed by the transforms; under
-/// Miri, from 250, past the products that test Toom's methods.
-pub(in super::super) const FFT_MUL: usize = if cfg!(miri) { 250 } else { 16_384 };
+tunable!(
+    /// From this many limbs in the shorter operand, a product is computed by the transforms; under
+    /// Miri, from 250, past the products that test Toom's methods. Measured on the x86_64 runners
+    /// (EPYC 7763, 9V74 and 9V45, Xeon 8573C and 6975P-C; `bench/tune`), a product by these lanes
+    /// took 1.05 to 1.20 of Toom-4's time at 15,752 limbs, 0.91 to 1.09 at 33,761 and 0.99 to 1.14
+    /// at 37,137, then 0.87 to 1.00 at 40,850, 0.76 to 0.91 at 44,935 and 0.73 to 0.83 at 65,787.
+    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 42_000 }
+);
 
-/// From this many limbs in the shorter operand, a product whose longer operand has at least
-/// twice as many is computed by the transforms.
-pub(in super::super) const FFT_MUL_UNBALANCED: usize = FFT_MUL / 2;
+tunable!(
+    /// From this many limbs in the shorter operand, a product whose longer operand has at least
+    /// twice as many is computed by the transforms. Measured on the same runners with a longer
+    /// operand of twice the limbs: 1.01 to 1.19 of the time of Toom's methods at 15,127 limbs, 1.02
+    /// to 1.16 at 20,132 and 0.88 to 1.02 at 22,145, then 0.83 to 0.93 at 24,359 and 0.69 to 0.79
+    /// at 32,420.
+    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 24_000 }
+);
 
-/// From this many limbs, a square is computed by the transforms.
-pub(in super::super) const FFT_SQR: usize = FFT_MUL;
+tunable!(
+    /// From this many limbs, a square is computed by the transforms. Measured on the same runners:
+    /// 0.99 to 1.13 of Toom-4's time at 33,761 limbs and 0.92 to 1.09 at 40,850, then 0.83 to 0.98
+    /// at 44,935 and 0.78 to 0.89 at 65,787.
+    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 44_000 }
+);
+
+/// Whether the transforms overtake Toom's methods within a few hundred limbs, which is what
+/// Newton's division needs of them: these lanes do not.
+pub(in super::super::super) const FAST: bool = false;
 
 /// The lanes of the transforms on this target.
 pub(super) type V = Port;

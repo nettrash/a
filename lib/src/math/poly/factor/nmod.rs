@@ -129,14 +129,13 @@ pub(crate) fn trim(a: &mut Vec<u64>) {
     }
 }
 
-/// Whether the transforms of the arith area run on NEON lanes here (elsewhere their products
-/// keep the arith area's own choice of method).
-const NEON: bool = cfg!(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    not(miri)
-));
+/// Whether the transforms of the arith area run on vector lanes here: NEON, or AVX2 with FMA
+/// when the CPU has them (elsewhere their products keep the arith area's own choice of method).
+/// The lengths below were measured on NEON; x86-64 takes the same ones, not measured there.
+#[inline]
+fn lanes() -> bool {
+    wmul::lanes()
+}
 
 /// Up to this many coefficients in the shorter operand, a product modulo a `p` of `bits` bits
 /// goes by the schoolbook method (the arith area's NEON and dot-product kernels): measured on an
@@ -180,7 +179,7 @@ pub(crate) fn mul_into(r: &mut [u64], a: &[u64], b: &[u64], w: &Wm) {
     let square = b.is_empty();
     let (la, lb) = (a.len(), if square { a.len() } else { b.len() });
     debug_assert!(la >= 1 && lb >= 1 && r.len() == la + lb - 1);
-    if NEON || cfg!(miri) {
+    if lanes() || cfg!(miri) {
         let bits = w.bits();
         if la.min(lb) <= school_len(bits) {
             if square {
@@ -388,7 +387,7 @@ pub(crate) fn gcd(w: &Wm, a: &[u64], b: &[u64]) -> Vec<u64> {
 /// Up to this many bits in `p`, the products and remainders modulo a long `f` take the private
 /// path of [`Modf`] (Kronecker substitution products, see [`ks_len`]); above, [`WordRem`]'s.
 fn own_bits() -> u32 {
-    if NEON || cfg!(miri) { 13 } else { 0 }
+    if lanes() || cfg!(miri) { 13 } else { 0 }
 }
 
 /// Up to this many coefficients in `f`, the remainders modulo `f` by the private

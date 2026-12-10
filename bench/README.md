@@ -23,7 +23,12 @@ operation (or per item where `params` says so), `ratio` = ours / reference (abov
 slower), and `notes` carries the same-work caveats (a reference that does less or more, the
 accuracy compared, evaluation counts of iterative methods, a wide spread). Every reference that
 does an operation has its own row. `bench/summarize.py [TSV ...]` prints, per group, the worst
-ratio against the fastest reference and the number of losses (ratio > 1.05).
+ratio against the fastest reference and the number of losses (ratio > 1.05). It judges a case
+against the fastest reference that does the same work: one whose notes say that it "does less" is
+left out, and the count over every reference is given beside it. With the `machine-<shard>.txt`
+files of a workflow run beside the scoreboards it names each shard's CPU, and
+`--against DIR` adds the work list against another run's scoreboards: the cases past 1.5 here
+that are within 1.05 there.
 
 ## How it measures
 
@@ -45,11 +50,27 @@ ratio against the fastest reference and the number of losses (ratio > 1.05).
   repeated identical inputs; a warm-up first. One thread on both sides unless an operation is
   defined as parallel; the BLAS-based references run with `OPENBLAS_NUM_THREADS=1`,
   `OMP_NUM_THREADS=1` and `VECLIB_MAXIMUM_THREADS=1`. The SciPy rows of numerics/lp are timed in a
-  separate process (not interleaved, said in their notes); those of special and sparse alternate
-  with ours through a C ABI of the crate loaded by ctypes.
+  separate process (not interleaved, said in their notes); those of special, sparse and stats
+  alternate with ours through a C ABI of the crate loaded by ctypes.
+- **Tools that are processes** (mpoly: msolve, Singular, SymPy). A run of the tool is one sample,
+  taken between samples of ours, each run under a time limit (a run that passes it leaves a row
+  that says so, without a figure). Singular is timed by its own timer around the computation,
+  repeated in its script until 50 ms have passed; msolve prints its time to 0.01 s only, so the
+  elapsed time of its process is taken, less that of an empty run (a system it does not rise
+  above by a fifth has no figure); SymPy is timed inside a Python process of its own. Each
+  tool's answer is compared with ours first (a basis term by term; of msolve's solving the
+  number of the solutions, its polynomial where it took our linear form, and the number of the
+  real solutions), and a tool whose answer differs gets no row.
 - **One timing process at a time.** Every timed command goes through `bench/slot.sh`, which lets
   one timed process run on the machine at a time (`BENCH_SLOTS=n` allows n); compiles need no slot.
   The workflow runs one shard per runner and times directly.
+- **x86_64 and the target CPU.** Built as a user gets it, the crate is baseline x86_64 code
+  (SSE2) but for the paths it chooses at run time, while Ubuntu's C libraries are built for
+  x86-64-v3. The workflow's `target_cpu` input (`x86-64-v3`, `x86-64-v4`) compiles the crate, and
+  the Rust references with it, for that CPU: a loss that such a run no longer has comes from the
+  baseline code, and one that stays from the algorithm. GitHub's runners are of several CPU
+  families, one to a shard at random; the summary names each shard's, and two runs compare shard
+  by shard on the same one.
 
 ## Running it
 
@@ -70,7 +91,7 @@ progress on stderr; its raw parts and logs go to `bench/work/<area>/`.
 
 ```sh
 brew install gmp mpfr libmpc flint ntl pari fftw gsl boost primesieve primecount gmp-ecm msieve \
-  m4ri fplll openssl@3 openssl@4 suite-sparse openblas
+  m4ri fplll openssl@3 openssl@4 suite-sparse openblas singular msolve
 python3 -m pip install numpy scipy mpmath sympy
 ```
 
@@ -84,6 +105,7 @@ sudo apt-get install build-essential pkg-config git m4 libgmp-dev libmpfr-dev li
   libflint-dev libntl-dev libpari-dev pari-gp libfftw3-dev libgsl-dev libboost-dev \
   libprimesieve-dev libprimecount-dev libecm-dev libm4ri-dev libfplll-dev libssl-dev \
   libsuitesparse-dev libopenblas-dev liblapack-dev        # optional: msieve libmetis-dev
+sudo apt-get install singular msolve                       # mpoly's Gröbner bases and solving
 python3 -m pip install numpy scipy mpmath sympy
 ```
 
@@ -146,8 +168,31 @@ area), `CARGO_BUILD_JOBS` (default every core), `BENCH_SLOT` (the timing wrapper
 | `fields` | prime fields, extension fields, towers, binary fields, GF(2⁸)/GF(2¹²⁸)/GHASH (#24) | FLINT, NTL, GMP, OpenSSL, mcl, arkworks, blst, bls12_381, ghash, polyval | `prime ext tower binary gf2` |
 | `lattice` | LLL, deep insertions, BKZ, enumeration, PSLQ, normal forms, exact linear algebra, `ModMatrix`, `BitMatrix` (#23) | FLINT, fplll, NTL, M4RI, PARI, mpmath | jobs `group[:filter]` (see `run.sh`); `LATBENCH_PROFILE=fat` |
 | `sparse` | sparse storage and operations, Matrix Market I/O, orderings, Cholesky, LU, QR, Krylov, eigenvalues (#22) | SuiteSparse (*required*), Accelerate (macOS), faer, sprs, nalgebra-sparse, SciPy | `ops io ordering chol lu qr iter eigen py-…`; `QUICK=1`, `BENCH_MEM_GB` |
+| `stats` | distributions (densities, distribution functions, quantiles, f64 and f32), samplers, descriptive statistics, regression, hypothesis tests, the generators of `a::math::random`, `a::sort::select_nth` (#57) | statrs, rand, rand_distr, rand_xoshiro, rand_pcg, Boost (Math, Random, Accumulators), GSL, the C++ standard library, NumPy, SciPy | `[--quick] [GROUP…]` (`random continuous discrete sampling describe regression tests select scipy`) |
+| `mpoly` | polynomials in several variables over ℤ, ℚ and prime fields of one word and of any size: products, divisions, powers, values, greatest common divisors, resultants, discriminants, square-free factorisation; Gröbner bases, their change to the lexicographic order, rational parametrisations and real solutions of systems (#58) | FLINT, msolve, Singular, SymPy | `[--quick] [--long] [GROUP…]` (`arith gcd groebner solve`); `MB_FILTER`, `MB_TIMEOUT` |
 
 Every `run.sh` also takes `-o FILE` (the scoreboard's path).
+
+## Thresholds
+
+`bench/tune/run.sh [THRESHOLD ...]` is not a scoreboard, and `run_all.sh` leaves it out. The
+thresholds between the methods of `Number`'s products and divisions (`KARATSUBA_MUL`, `TOOM3_MUL`,
+`TOOM4_MUL`, `FFT_MUL`, their squares', `MULHIGH_DC`, `SQRHIGH_DC`, `DC_DIV`, `MU_DIV`,
+`MU_QUOTIENT`) are constants of the crate. It builds the white-box probe of `numbers` with
+`--cfg a_tune`, a flag of this probe alone, under which the crate reads them as values that can be
+set, and times each method against the one below it size by size, from the shortest operands up:
+a row is the method above (`ours_ns`) against the method below (`ref_ns`) at one size. Each pass
+(`TUNE_PASSES`, default 2, of `TUNE_SAMPLES`, default 15) leaves `tune-<pass>.tsv` and the
+crossovers it kept in `picks-<pass>.txt`, in `$BENCH_WORK/tune`. On GitHub, the area `tune` of
+the x86_64 workflow runs it on twelve runners at once, for the CPU families that draws. A
+threshold is then changed in the source by hand, from the rows of the machines it is to suit.
+
+With no threshold named, the same script first leaves `inverse.tsv` beside them (`numbers-wb
+inverse`): a hundred inverses of a word modulo a word by the crate, which divides for every
+quotient, against a hundred with the quotients of 1 to 3 by subtractions behind branches, on
+inputs not seen before and on the same hundred inputs repeated. A processor that has learnt the
+branches of repeated inputs hides what they cost on new ones: the subtracting form is the faster
+on repeated inputs and the slower on new ones, on every processor measured.
 
 ## Versions on the M4 Max
 
@@ -156,7 +201,8 @@ GMP 6.3.0, MPFR 4.2.2, MPC 1.4.1, FLINT 3.6.0, NTL 11.6.0, PARI/GP 2.19.1, FFTW 
 Boost 1.92.0, primesieve 12.18, primecount 9.0, GMP-ECM 7.0.7, msieve 1.53, M4RI 20260122,
 fplll 5.5.0, OpenSSL 3.5.9 and 4.1.0, SuiteSparse 7.14.1 with OpenBLAS 0.3.34; mcl at commit
 `a1c4e29e` (2026-11-18); Python 3.13 with NumPy 2.3.3, SciPy 1.18.0 (HiGHS 1.12.0), mpmath 1.3.0
-and SymPy 1.14.0; the Rust references as pinned in each probe's `Cargo.toml` and `Cargo.lock`.
+and SymPy 1.14.0; Singular 4.4.1 and msolve 0.11.0 (for `mpoly`); the Rust references as pinned in each probe's `Cargo.toml` and `Cargo.lock`
+(for `stats`: statrs 0.18.0, rand 0.9.2, rand_distr 0.5.1, rand_xoshiro 0.7.0, rand_pcg 0.9.0).
 The machine's state during each campaign (load, date) is stated with each page's tables.
 
 ## What is not here

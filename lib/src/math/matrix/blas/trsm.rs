@@ -45,12 +45,18 @@
 
 use super::{Op, Side, Uplo, gemm, with_scratch};
 use crate::math::matrix::Scalar;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+use crate::math::matrix::x86::avx2_fma;
 use core::mem::MaybeUninit;
 
 // The leaves of `f64` and `f32` in NEON intrinsics on little-endian aarch64, as the products'
-// kernels; the portable leaves serve the other types and targets, and Miri.
+// kernels; the portable leaves serve the other types and targets, and Miri. On x86-64 they are
+// also compiled for AVX2 and FMA (`left_avx2`, `right_avx2`), for a processor found to have both,
+// where the left leaves of `f64` and `f32` are intrinsics too (`left_vectors`).
 #[cfg(all(target_arch = "aarch64", target_endian = "little", not(miri)))]
 mod aarch64;
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod x86_64;
 
 /// The most rows (on the left) or columns (on the right) of a triangle solved by substitution.
 pub(super) const LEAF: usize = 16;
@@ -401,6 +407,15 @@ fn left_leaf<T: Scalar>(
                 Ok(done) => return done,
                 Err(x) => x,
             };
+            #[cfg(all(target_arch = "x86_64", not(miri)))]
+            if avx2_fma() {
+                let x = match left_vectors(p, t.unit, m, j, c, b, ldb, x) {
+                    Ok(done) => return done,
+                    Err(x) => x,
+                };
+                // SAFETY: the processor has AVX2 and FMA.
+                return unsafe { left_avx2(p, t.unit, m, j, c, b, ldb, x) };
+            }
             match (m.div_ceil(4), c) {
                 (1, 2) => left_columns::<T, 1, 2>(p, t.unit, m, j, b, ldb, x),
                 (1, _) => left_columns::<T, 1, 1>(p, t.unit, m, j, b, ldb, x),
@@ -423,6 +438,131 @@ fn left_leaf<T: Scalar>(
             }
         }
         j += c;
+    }
+}
+
+/// Columns `j..j + c` of [`left_leaf`] by the kernels of AVX2 and FMA, for `f64` and `f32`, on
+/// a processor found to have both: whether they were solved, as [`left_columns`] tells, or `x`
+/// back for the other types.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[allow(clippy::too_many_arguments)]
+fn left_vectors<'x, T: Scalar>(
+    p: &Packed<T>,
+    unit: bool,
+    m: usize,
+    j: usize,
+    c: usize,
+    b: &mut [T],
+    ldb: usize,
+    x: Option<(&'x mut [T], usize)>,
+) -> Result<bool, Option<(&'x mut [T], usize)>> {
+    use core::any::TypeId;
+    let (is_f64, is_f32) = (
+        TypeId::of::<T>() == TypeId::of::<f64>(),
+        TypeId::of::<T>() == TypeId::of::<f32>(),
+    );
+    if !(is_f64 || is_f32) {
+        return Err(x);
+    }
+    assert!((1..=LEAF).contains(&m) && (1..=2).contains(&c));
+    assert!((j + c - 1) * ldb + m <= b.len());
+    // The kernels read the columns up to the vectors' rows, at most the next power of two.
+    assert!(p.l().len() >= LEAF * m.next_power_of_two().clamp(4, LEAF));
+    let bp = b[j * ldb..].as_mut_ptr();
+    let (xp, ldx) = match x {
+        Some((x, ldx)) => {
+            assert!((j + c - 1) * ldx + m <= x.len());
+            (x[j * ldx..].as_mut_ptr(), ldx)
+        }
+        None => (core::ptr::null_mut(), 0),
+    };
+    let (l, r, f) = (p.l(), &p.r, p.forward);
+    // SAFETY: `T` is the type each branch casts to, the columns lie in the slices, as checked,
+    // and the caller found the processor to have AVX2 and FMA.
+    unsafe {
+        if is_f64 {
+            let (l, r) = (
+                &*(l as *const [T] as *const [f64]),
+                &*(r as *const [T; LEAF]).cast(),
+            );
+            let (b, x) = (bp.cast::<f64>(), xp.cast::<f64>());
+            Ok(match (m, c) {
+                (..=4, 1) => x86_64::left_f64::<1, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=4, _) => x86_64::left_f64::<1, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=8, 1) => x86_64::left_f64::<2, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=8, _) => x86_64::left_f64::<2, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=12, 1) => x86_64::left_f64::<3, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=12, _) => x86_64::left_f64::<3, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+                (_, 1) => x86_64::left_f64::<4, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (_, _) => x86_64::left_f64::<4, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+            })
+        } else {
+            let (l, r) = (
+                &*(l as *const [T] as *const [f32]),
+                &*(r as *const [T; LEAF]).cast(),
+            );
+            let (b, x) = (bp.cast::<f32>(), xp.cast::<f32>());
+            Ok(match (m, c) {
+                (..=4, 1) => x86_64::left_f32::<1, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=4, _) => x86_64::left_f32::<1, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=8, 1) => x86_64::left_f32::<2, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=8, _) => x86_64::left_f32::<2, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=12, 1) => x86_64::left_f32::<3, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (..=12, _) => x86_64::left_f32::<3, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+                (_, 1) => x86_64::left_f32::<4, 1>(l, r, f, unit, m, b, ldb, x, ldx),
+                (_, _) => x86_64::left_f32::<4, 2>(l, r, f, unit, m, b, ldb, x, ldx),
+            })
+        }
+    }
+}
+
+/// Columns `j..j + c` of [`left_leaf`] for the other types, by [`left_columns`] compiled for
+/// AVX2 and FMA, to run on a processor found to have both: the fused multiply-adds are then
+/// instructions rather than calls of the library, with the same results.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+fn left_avx2<T: Scalar>(
+    p: &Packed<T>,
+    unit: bool,
+    m: usize,
+    j: usize,
+    c: usize,
+    b: &mut [T],
+    ldb: usize,
+    x: Option<(&mut [T], usize)>,
+) -> bool {
+    match (m.div_ceil(4), c) {
+        (1, 2) => left_columns::<T, 1, 2>(p, unit, m, j, b, ldb, x),
+        (1, _) => left_columns::<T, 1, 1>(p, unit, m, j, b, ldb, x),
+        (2, 2) => left_columns::<T, 2, 2>(p, unit, m, j, b, ldb, x),
+        (2, _) => left_columns::<T, 2, 1>(p, unit, m, j, b, ldb, x),
+        (3, 2) => left_columns::<T, 3, 2>(p, unit, m, j, b, ldb, x),
+        (3, _) => left_columns::<T, 3, 1>(p, unit, m, j, b, ldb, x),
+        (_, 2) => left_columns::<T, 4, 2>(p, unit, m, j, b, ldb, x),
+        (_, _) => left_columns::<T, 4, 1>(p, unit, m, j, b, ldb, x),
+    }
+}
+
+/// The first rows of [`right_leaf`] from row `i` by [`right_rows`] compiled for AVX2 and FMA,
+/// to run on a processor found to have both: how many rows it took and whether it solved them.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[target_feature(enable = "avx2,fma")]
+fn right_avx2<T: Scalar>(
+    p: &Packed<T>,
+    unit: bool,
+    m: usize,
+    n: usize,
+    i: usize,
+    b: &mut [T],
+    ldb: usize,
+) -> (usize, bool) {
+    if m - i >= ROWS {
+        (ROWS, right_rows::<T, ROWS>(p, unit, n, i, b, ldb))
+    } else if m - i >= 4 {
+        (4, right_rows::<T, 4>(p, unit, n, i, b, ldb))
+    } else {
+        (1, right_rows::<T, 1>(p, unit, n, i, b, ldb))
     }
 }
 
@@ -623,6 +763,18 @@ fn right_leaf<T: Scalar>(t: &Tri<T>, m: usize, n: usize, b: &mut [T], ldb: usize
             i += rows;
             continue;
         }
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        let (rows, done) = if avx2_fma() {
+            // SAFETY: the processor has AVX2 and FMA.
+            unsafe { right_avx2(&p, t.unit, m, n, i, b, ldb) }
+        } else if m - i >= ROWS {
+            (ROWS, right_rows::<T, ROWS>(&p, t.unit, n, i, b, ldb))
+        } else if m - i >= 4 {
+            (4, right_rows::<T, 4>(&p, t.unit, n, i, b, ldb))
+        } else {
+            (1, right_rows::<T, 1>(&p, t.unit, n, i, b, ldb))
+        };
+        #[cfg(not(all(target_arch = "x86_64", not(miri))))]
         let (rows, done) = if m - i >= ROWS {
             (ROWS, right_rows::<T, ROWS>(&p, t.unit, n, i, b, ldb))
         } else if m - i >= 4 {

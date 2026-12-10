@@ -165,7 +165,7 @@ impl Mont {
         let mn = ((u128::from(m) * u128::from(self.n)) >> 64) as u64;
         let hi = (t >> 64) as u64;
         let (r, borrow) = hi.overflowing_sub(mn);
-        if borrow { r.wrapping_add(self.n) } else { r }
+        core::hint::select_unpredictable(borrow, r.wrapping_add(self.n), r)
     }
 
     /// The product of two residues.
@@ -178,11 +178,7 @@ impl Mont {
     #[inline(always)]
     pub(super) fn add(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_add(b);
-        if c || s >= self.n {
-            s.wrapping_sub(self.n)
-        } else {
-            s
-        }
+        core::hint::select_unpredictable(c | (s >= self.n), s.wrapping_sub(self.n), s)
     }
 
     /// The residue of 1.

@@ -66,11 +66,13 @@ impl Wide {
     };
 
     /// Whether the number is zero.
+    #[inline(always)]
     pub(super) fn is_zero(&self) -> bool {
         self.m[MAX - 1] == 0
     }
 
     /// The exponent: the number is in `[2^(exp - 1), 2^exp)` in absolute value, if not zero.
+    #[inline(always)]
     pub(super) fn exponent(&self) -> i64 {
         self.exp
     }
@@ -119,12 +121,14 @@ impl Wide {
     }
 
     /// `-x`.
+    #[inline(always)]
     pub(super) fn neg(mut self) -> Wide {
         self.neg = !self.neg && !self.is_zero();
         self
     }
 
     /// `x / 2`.
+    #[inline(always)]
     pub(super) fn half(mut self) -> Wide {
         self.exp -= 1;
         self
@@ -133,16 +137,19 @@ impl Wide {
 
 impl Limbs {
     /// The limbs in use, the least significant first.
+    #[inline(always)]
     fn used<'a>(&self, x: &'a Wide) -> &'a [u64] {
         &x.m[MAX - self.0..]
     }
 
     /// 1.
+    #[inline(always)]
     pub(super) fn one(&self) -> Wide {
         Wide::from_f64(1.0)
     }
 
     /// π, truncated.
+    #[inline(always)]
     pub(super) fn pi(&self) -> Wide {
         let mut m = [0; MAX];
         m[MAX - self.0..].copy_from_slice(&PI_OVER_4[MAX - self.0..]);
@@ -257,6 +264,7 @@ impl Limbs {
     }
 
     /// `a - b`.
+    #[inline(always)]
     pub(super) fn sub(&self, a: &Wide, b: &Wide) -> Wide {
         self.add(a, &b.neg())
     }
@@ -296,6 +304,7 @@ impl Limbs {
     }
 
     /// The steps of Newton's iteration that take a seed good to 50 bits to the `n` limbs.
+    #[inline(always)]
     fn steps(&self) -> u32 {
         let mut bits = 50;
         let mut k = 0;
@@ -307,11 +316,13 @@ impl Limbs {
     }
 
     /// `|a|` as `f·2^e` with `f` in `[1/2, 1)`, truncated to an `f64`.
+    #[inline(always)]
     fn lead(a: &Wide) -> (f64, i64) {
         ((a.m[MAX - 1] >> 11) as f64 / 9_007_199_254_740_992.0, a.exp)
     }
 
     /// `1/a` for `a` not zero: `x ← x + x(1 − a x)`.
+    #[inline(always)]
     pub(super) fn recip(&self, a: &Wide) -> Wide {
         let (f, e) = Self::lead(a);
         let mut x = Wide::from_f64(1.0 / f);
@@ -326,11 +337,13 @@ impl Limbs {
     }
 
     /// `a / b` for `b` not zero.
+    #[inline(always)]
     pub(super) fn div(&self, a: &Wide, b: &Wide) -> Wide {
         self.mul(a, &self.recip(b))
     }
 
     /// `√a` for `a > 0`: `a·y` with `y = 1/√a` by `y ← y + y(1 − a y²)/2`.
+    #[inline(always)]
     pub(super) fn sqrt(&self, a: &Wide) -> Wide {
         let (mut f, mut e) = Self::lead(a);
         if e % 2 != 0 {

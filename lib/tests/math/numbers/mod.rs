@@ -16,6 +16,7 @@ mod factor_stage2;
 mod factorial;
 mod gcd;
 mod iter;
+mod kernels;
 mod modular;
 mod montgomery_kernels;
 mod mul;

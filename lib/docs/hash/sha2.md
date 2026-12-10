@@ -74,7 +74,7 @@ To run the tests: `cargo test --test hash`, the same with `RUSTFLAGS="--cfg a_ba
 - Not constant-time, as said above.
 - Messages are whole bytes: the CAVP vectors of lengths in bits that are not multiples of 8 are not supported. A message may be up to `2⁶¹ − 1` bytes for SHA-224 and SHA-256, `2¹²⁵ − 1` for SHA-384 and SHA-512, as FIPS 180-4 counts its length in 64 and 128 bits; `update` panics beyond, a limit no test can reach.
 - Only these four: not SHA-512/224 or SHA-512/256, SHA-1 or SHA-3, and so not RFC 9380's `expand_message_xof` (SHAKE). There is no HMAC; the trait gives what one needs, the block length included.
-- The SHA instructions are used where the CPU has them: SHA-256 and SHA-512 on ARMv8 (FEAT_SHA256 and FEAT_SHA512), SHA-256 on x86_64 (the SHA extensions, detected at run time); SHA-384 and SHA-512 are portable Rust on x86_64. The state after `Z_pad` is computed when the crate is built.
+- The SHA instructions are used where the CPU has them: SHA-256 and SHA-512 on ARMv8 (FEAT_SHA256 and FEAT_SHA512), SHA-256 on x86_64 (the SHA extensions, detected at run time); SHA-384 and SHA-512 on x86_64 take AVX2 and BMI2 where the CPU has them (the schedule of two blocks at once in 256-bit registers, the rounds in general registers, as OpenSSL's `sha512-x86_64` does) and portable Rust otherwise. The state after `Z_pad` is computed when the crate is built.
 
 ## Measured
 

@@ -209,10 +209,15 @@ mod neon {
     }
 }
 
-/// [`school`] by the NEON kernel when it applies: sums of 32-bit residues that fit a word, and
-/// operands of at most 128 coefficients. Returns whether it did.
+// The kernels of x86-64, taken when the CPU has AVX2 and FMA.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod x86_64;
+
+/// [`school`] by the vector kernel (NEON, or AVX2 when the CPU has it) when it applies: sums of
+/// 32-bit residues that fit a word, and operands of at most 128 coefficients. Returns whether it
+/// did.
 #[allow(unused_variables)]
-fn school_neon(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) -> bool {
+fn school_lanes(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) -> bool {
     #[cfg(all(target_arch = "aarch64", not(miri)))]
     {
         let (la, lb) = (a.len(), b.len());
@@ -239,6 +244,31 @@ fn school_neon(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) -> bool {
         }
         return true;
     }
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    {
+        let (la, lb) = (a.len(), b.len());
+        if la > x86_64::MAX || lb > x86_64::MAX || !x86_64::lanes() {
+            return false;
+        }
+        let Acc::Half(t) = acc(la.min(lb), m.n) else {
+            return false;
+        };
+        if t < la.min(lb) {
+            return false;
+        }
+        let mut av = [0u32; x86_64::MAX];
+        for (o, &x) in av.iter_mut().zip(a) {
+            *o = x as u32;
+        }
+        let mut bp = [0u64; x86_64::MAX + 2 * x86_64::PAD];
+        bp[x86_64::PAD..x86_64::PAD + lb].copy_from_slice(b);
+        // SAFETY: AVX2 was detected.
+        unsafe { x86_64::slide(r, &av[..la], &bp[..lb + 2 * x86_64::PAD], lb) };
+        for x in r.iter_mut() {
+            *x = m.reduce1(*x);
+        }
+        return true;
+    }
     #[allow(unreachable_code)]
     false
 }
@@ -252,7 +282,7 @@ pub(crate) fn school(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) {
         tiny(r, a, b, m);
         return;
     }
-    if school_neon(r, a, b, m) {
+    if school_lanes(r, a, b, m) {
         return;
     }
     // b[k - i] = rb[lb - 1 - k + i].
@@ -366,7 +396,7 @@ pub(crate) fn school_sqr(r: &mut [u64], a: &[u64], m: &WordMod) {
         tiny(r, a, a, m);
         return;
     }
-    if school_neon(r, a, a, m) {
+    if school_lanes(r, a, a, m) {
         return;
     }
     let finish = |k: usize, mut c: u64, mut s: u128| {
@@ -547,9 +577,7 @@ pub(crate) fn ks(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod, scratch: &mut
 /// take.
 pub(crate) fn ntt(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) {
     let (la, lb, square) = (a.len(), b.len(), b.is_empty());
-    let bits = m.bits();
-    if let Some(p) = nat::word_poly_plan(la, lb, bits) {
-        nat::word_poly_mul(r, a, b, m.n, p);
+    if transforms(r, a, b, m) {
         return;
     }
     // Too long: pieces of the longer operand times the shorter, added at their places.
@@ -571,11 +599,50 @@ pub(crate) fn ntt(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) {
     let mut t = vec![0u64; piece + ly - 1];
     for (i, chunk) in x.chunks(piece).enumerate() {
         let t = &mut t[..chunk.len() + ly - 1];
-        let p = nat::word_poly_plan(chunk.len(), ly, bits).expect("a piece the transforms take");
-        nat::word_poly_mul(t, chunk, y, m.n, p);
+        let done = transforms(t, chunk, y, m);
+        assert!(done, "a piece the transforms take");
         for (o, &v) in r[i * piece..].iter_mut().zip(t.iter()) {
             *o = m.add(*o, v);
         }
+    }
+}
+
+/// The product of `a` and `b` (the square of `a` when `b` is empty) into `r` by one set of
+/// transforms, when they take a product this long: on the lanes of `f64` of x86-64 when the CPU
+/// has AVX2 and FMA, by the transforms of the multiplication otherwise. Returns whether it did.
+fn transforms(r: &mut [u64], a: &[u64], b: &[u64], m: &WordMod) -> bool {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if x86_64::lanes() {
+        return x86_64::ntt::mul(r, a, b, m);
+    }
+    match nat::word_poly_plan(a.len(), b.len(), m.bits()) {
+        Some(p) => {
+            nat::word_poly_mul(r, a, b, m.n, p);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The product of the polynomials of the integer coefficients `a` and `b` (a square when `b` is
+/// empty), of at most `coeff_bits <= 112` bits, the product's below `2^bound_bits` in magnitude,
+/// into `out` as magnitudes of four limbs and signs, by the transforms on the lanes of `f64` of
+/// x86-64 when the CPU has AVX2 and FMA. Returns whether it did.
+#[allow(unused_variables)]
+pub(crate) fn mul_int(
+    out: &mut [([u64; 4], bool)],
+    a: &[i128],
+    b: &[i128],
+    coeff_bits: u32,
+    bound_bits: u32,
+) -> bool {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    {
+        x86_64::ntt::mul_int(out, a, b, coeff_bits, bound_bits)
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
+    {
+        false
     }
 }
 
@@ -589,19 +656,30 @@ pub(crate) enum Method {
     Transforms,
 }
 
-/// Whether the transforms run on NEON lanes here; elsewhere, four times slower, they start
-/// later and Kronecker substitution takes the lengths between.
-pub(crate) const NEON: bool = cfg!(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    not(miri)
-));
+/// Whether the transforms run on vector lanes here (NEON on aarch64, AVX2 with FMA on x86-64
+/// when the CPU has them); elsewhere, four times slower, they start later and Kronecker
+/// substitution takes the lengths between.
+#[inline]
+pub(crate) fn lanes() -> bool {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    {
+        x86_64::lanes()
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
+    {
+        cfg!(all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            target_pointer_width = "64",
+            not(miri)
+        ))
+    }
+}
 
 /// Up to this many coefficients in the longer operand, products of residues below `2^32` whose
-/// sums fit a word take the vector kernel of the schoolbook method (NEON), which beats the
-/// transforms there on an Apple M4.
-const NEON_SCHOOL: usize = 128;
+/// sums fit a word take the vector kernel of the schoolbook method (NEON, AVX2), which beats the
+/// transforms there on an Apple M4; the same length is taken on x86-64, not measured there.
+const LANES_SCHOOL: usize = 128;
 
 /// The method of a product of `la` by `lb` coefficients (a square when `lb` is 0) modulo `m`.
 pub(crate) fn method(la: usize, lb: usize, m: &WordMod) -> Method {
@@ -610,11 +688,12 @@ pub(crate) fn method(la: usize, lb: usize, m: &WordMod) -> Method {
     if short <= school_max(m.bits(), lb == 0) {
         return Method::School;
     }
-    if NEON && long <= NEON_SCHOOL && matches!(acc(short, m.n), Acc::Half(t) if t >= short) {
+    let lanes = lanes();
+    if lanes && long <= LANES_SCHOOL && matches!(acc(short, m.n), Acc::Half(t) if t >= short) {
         // The vector kernel's sums of 32-bit products in a word.
         return Method::School;
     }
-    if NEON || long + short >= if cfg!(miri) { 40 } else { 8192 } {
+    if lanes || long + short >= if cfg!(miri) { 40 } else { 8192 } {
         return Method::Transforms;
     }
     Method::Kronecker
@@ -695,13 +774,40 @@ pub(crate) fn mul_cyclic_low(
     m: &WordMod,
 ) -> Option<Vec<u64>> {
     let (la, lb) = (a.len(), b.len());
-    if la == 0 || lb == 0 || method(la, lb, m) != Method::Transforms || !NEON && !cfg!(miri) {
+    if la == 0 || lb == 0 || method(la, lb, m) != Method::Transforms || !lanes() && !cfg!(miri) {
         return None;
     }
-    let p = nat::word_poly_plan_cyclic(la.min(lb), k, m.bits())?;
     let mut r = vec![0u64; len];
-    nat::word_poly_mul_cyclic_range(&mut r, a, b, m.n, p, 0);
-    Some(r)
+    mul_cyclic_range(&mut r, a, b, k, 0, m).then_some(r)
+}
+
+/// The coefficients `lo..lo + r.len()` of the product of `a` (not empty) and `b` (`a` when it is
+/// empty) modulo `x^(2^k) - 1`, operands of at most `2^k` coefficients, into `r`, by the
+/// transforms of `2^k` points; whether they take that `k`.
+pub(crate) fn mul_cyclic_range(
+    r: &mut [u64],
+    a: &[u64],
+    b: &[u64],
+    k: u32,
+    lo: usize,
+    m: &WordMod,
+) -> bool {
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if x86_64::lanes() {
+        return x86_64::ntt::mul_cyclic_range(r, a, b, m, k, lo);
+    }
+    let short = if b.is_empty() {
+        a.len()
+    } else {
+        a.len().min(b.len())
+    };
+    match nat::word_poly_plan_cyclic(short, k, m.bits()) {
+        Some(p) => {
+            nat::word_poly_mul_cyclic_range(r, a, b, m.n, p, lo);
+            true
+        }
+        None => false,
+    }
 }
 
 /// The coefficients `lo..lo + len` of the product of `a` and `b` (not empty), exactly, by the
@@ -716,10 +822,14 @@ pub(crate) fn mul_middle(
     m: &WordMod,
 ) -> Option<Vec<u64>> {
     let (la, lb) = (a.len(), b.len());
-    if la == 0 || lb == 0 || method(la, lb, m) != Method::Transforms || !NEON && !cfg!(miri) {
+    if la == 0 || lb == 0 || method(la, lb, m) != Method::Transforms || !lanes() && !cfg!(miri) {
         return None;
     }
     let mut r = vec![0u64; len];
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if x86_64::lanes() {
+        return x86_64::ntt::mul_middle(&mut r, a, b, m, lo).then_some(r);
+    }
     nat::word_poly_mul_middle(&mut r, a, b, m.n, lo)?;
     Some(r)
 }
@@ -1073,4 +1183,100 @@ fn compose_part(p: &[u64], pows: &[Vec<u64>], m: &WordMod) -> Vec<u64> {
         *x = m.add(*x, y);
     }
     a
+}
+
+/// The kernels of the products modulo a word for the tests of this crate, which are outside it:
+/// each by itself, whatever the lengths the library takes it for, beside the code that runs
+/// without it. Not a part of the library's interface.
+#[doc(hidden)]
+pub mod testing {
+    use super::WordMod;
+    use crate::math::numbers::nat;
+
+    /// Whether the vector kernels run here.
+    pub fn lanes() -> bool {
+        super::lanes()
+    }
+
+    /// The product of `a` and `b` (the square of `a` when `b` is empty) modulo `n` by the
+    /// transforms the library takes here, `None` past their lengths.
+    pub fn transforms(a: &[u64], b: &[u64], n: u64) -> Option<Vec<u64>> {
+        let lb = if b.is_empty() { a.len() } else { b.len() };
+        let mut r = vec![0u64; a.len() + lb - 1];
+        super::transforms(&mut r, a, b, &WordMod::new(n)).then_some(r)
+    }
+
+    /// [`transforms`] by the transforms of the multiplication, which run without the kernels of
+    /// x86-64.
+    pub fn transforms_fallback(a: &[u64], b: &[u64], n: u64) -> Option<Vec<u64>> {
+        let lb = if b.is_empty() { a.len() } else { b.len() };
+        let mut r = vec![0u64; a.len() + lb - 1];
+        let p = nat::word_poly_plan(a.len(), b.len(), WordMod::new(n).bits())?;
+        nat::word_poly_mul(&mut r, a, b, n, p);
+        Some(r)
+    }
+
+    /// The coefficients `lo..lo + len` of the product modulo `x^(2^k) - 1` and `n`, by the
+    /// transforms the library takes here.
+    pub fn cyclic_range(
+        a: &[u64],
+        b: &[u64],
+        n: u64,
+        k: u32,
+        lo: usize,
+        len: usize,
+    ) -> Option<Vec<u64>> {
+        let mut r = vec![0u64; len];
+        super::mul_cyclic_range(&mut r, a, b, k, lo, &WordMod::new(n)).then_some(r)
+    }
+
+    /// The coefficients `lo..lo + len` of the product modulo `n`, by the shortest transform that
+    /// keeps them exact, of those the library takes here.
+    pub fn middle(a: &[u64], b: &[u64], n: u64, lo: usize, len: usize) -> Option<Vec<u64>> {
+        let mut r = vec![0u64; len];
+        let m = WordMod::new(n);
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if super::x86_64::lanes() {
+            return super::x86_64::ntt::mul_middle(&mut r, a, b, &m, lo).then_some(r);
+        }
+        nat::word_poly_mul_middle(&mut r, a, b, m.n, lo)?;
+        Some(r)
+    }
+
+    /// The product of the integer polynomials `a` and `b` (a square when `b` is empty), of
+    /// coefficients of at most `coeff_bits` bits, the product's below `2^bound_bits`, as
+    /// magnitudes and signs, by the vector transforms; `None` where there are none.
+    pub fn integers(
+        a: &[i128],
+        b: &[i128],
+        coeff_bits: u32,
+        bound_bits: u32,
+    ) -> Option<Vec<([u64; 4], bool)>> {
+        let lb = if b.is_empty() { a.len() } else { b.len() };
+        let mut out = vec![([0u64; 4], false); a.len() + lb - 1];
+        super::mul_int(&mut out, a, b, coeff_bits, bound_bits).then_some(out)
+    }
+
+    /// The product of `a` and `b` modulo `n` by the schoolbook method, its vector kernel where
+    /// it applies.
+    pub fn school(a: &[u64], b: &[u64], n: u64) -> Vec<u64> {
+        let mut r = vec![0u64; a.len() + b.len() - 1];
+        super::school(&mut r, a, b, &WordMod::new(n));
+        r
+    }
+
+    /// The square of `a` modulo `n` by the schoolbook method, its vector kernel where it applies.
+    pub fn school_sqr(a: &[u64], n: u64) -> Vec<u64> {
+        let mut r = vec![0u64; 2 * a.len() - 1];
+        super::school_sqr(&mut r, a, &WordMod::new(n));
+        r
+    }
+
+    /// The values of the polynomial of the residues `c` modulo `n` at the residues `x`, by
+    /// Horner's rule at many points at once.
+    pub fn horner_many(c: &[u64], x: &[u64], n: u64) -> Vec<u64> {
+        let mut v = x.to_vec();
+        crate::math::poly::eval::word_horner_many(&WordMod::new(n), c, &mut v);
+        v
+    }
 }

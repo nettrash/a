@@ -3,6 +3,7 @@
 
 use crate::math::numbers::nat::binvert;
 pub(crate) use crate::math::poly::arith::nmod::WordMod;
+use core::hint::select_unpredictable;
 
 /// `a·w mod n` for `a, w < n`, `wp` the [`WordMod::shoup`] of `w`: Shoup's product for
 /// `n < 2^63`, reduced; the reciprocal above.
@@ -57,7 +58,7 @@ impl Redc {
         let q = lo.wrapping_mul(self.inv);
         let p = ((u128::from(q) * u128::from(self.n)) >> 64) as u64;
         let (r, b) = hi.overflowing_sub(p);
-        if b { r.wrapping_add(self.n) } else { r }
+        select_unpredictable(b, r.wrapping_add(self.n), r)
     }
 }
 
@@ -69,7 +70,8 @@ const SHORT: usize = 4;
 
 /// The values of the polynomial of the residues `c`, the constant first, at the residues `v`, in
 /// place, by Horner's rule at `BLOCK` points at once, independent chains of products: for
-/// `n < 2^30` on aarch64 32 points at once on NEON lanes; below `2^63` Shoup's products by each
+/// `n < 2^30` 32 points at once on NEON lanes on aarch64, and on AVX2 lanes on x86-64 when the
+/// CPU has them; below `2^63` Shoup's products by each
 /// point, the values kept below `3n` between the steps when `n < 2^62` and reduced at the end;
 /// above, Montgomery's products (the reciprocal of `n` for an even `n`).
 pub(crate) fn horner_many(m: &WordMod, c: &[u64], v: &mut [u64]) {
@@ -93,6 +95,14 @@ pub(crate) fn horner_many(m: &WordMod, c: &[u64], v: &mut [u64]) {
     #[cfg(all(target_arch = "aarch64", not(miri)))]
     let v = if n < 1 << 30 {
         let done = neon::horner(n as u32, top, rest, v);
+        &mut v[done..]
+    } else {
+        v
+    };
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    let v = if n < 1 << 30 && avx2::detected() {
+        // SAFETY: AVX2 was detected.
+        let done = unsafe { avx2::horner(n as u32, top, rest, v) };
         &mut v[done..]
     } else {
         v
@@ -318,6 +328,77 @@ mod neon {
                     t = vminq_u32(t, vsubq_u32(t, nv));
                     t = vminq_u32(t, vsubq_u32(t, nv));
                     vst1q_u32(v.as_mut_ptr().add(4 * j), t);
+                }
+            }
+            for i in 0..LANES {
+                xs[b * LANES + i] = u64::from(v[i]);
+            }
+        }
+        blocks * LANES
+    }
+}
+
+/// Horner's rule at many points modulo `n < 2^30` with AVX2, as the NEON kernel: Shoup's products
+/// on 32-bit lanes, the high halves of `v·x′` by `vpmuludq` on the even and on the odd lanes and
+/// a blend, `v·x − q·n` by two `vpmulld`, the values below `3n < 2^32` between the steps; 32
+/// points at once, four vectors of eight.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+mod avx2 {
+    use core::arch::x86_64::*;
+
+    /// The points a block.
+    const LANES: usize = 32;
+
+    /// Whether the CPU has AVX2: looked up once, by the standard library.
+    #[inline]
+    pub(super) fn detected() -> bool {
+        !cfg!(a_baseline) && std::is_x86_feature_detected!("avx2")
+    }
+
+    /// The values at the leading whole blocks of the points `xs`, in place: the number of
+    /// points done.
+    ///
+    /// # Safety
+    ///
+    /// The CPU must have AVX2.
+    #[target_feature(enable = "avx2")]
+    pub(super) unsafe fn horner(n: u32, top: u64, rest: &[u64], xs: &mut [u64]) -> usize {
+        let blocks = xs.len() / LANES;
+        let n64 = u64::from(n);
+        for b in 0..blocks {
+            let x: [u32; LANES] = core::array::from_fn(|i| xs[b * LANES + i] as u32);
+            let xp: [u32; LANES] = core::array::from_fn(|i| ((u64::from(x[i]) << 32) / n64) as u32);
+            let mut v = [0u32; LANES];
+            // SAFETY: every load and store is of eight `u32`s inside the arrays of `LANES`, at
+            // offsets `8j`, `j < LANES / 8`.
+            unsafe {
+                let nv = _mm256_set1_epi32(n as i32);
+                let ld =
+                    |a: &[u32; LANES], j: usize| _mm256_loadu_si256(a.as_ptr().add(8 * j).cast());
+                let xv: [__m256i; 4] = core::array::from_fn(|j| ld(&x, j));
+                // The constants of the even lanes, and those of the odd lanes moved to the even.
+                let pe: [__m256i; 4] = core::array::from_fn(|j| ld(&xp, j));
+                let po: [__m256i; 4] = core::array::from_fn(|j| _mm256_srli_epi64::<32>(pe[j]));
+                let mut acc = [_mm256_set1_epi32(top as u32 as i32); 4];
+                for &a in rest.iter().rev() {
+                    let c = _mm256_set1_epi32(a as u32 as i32);
+                    for j in 0..4 {
+                        let w = acc[j];
+                        let even = _mm256_mul_epu32(w, pe[j]);
+                        let odd = _mm256_mul_epu32(_mm256_srli_epi64::<32>(w), po[j]);
+                        let q = _mm256_blend_epi32::<0xaa>(_mm256_srli_epi64::<32>(even), odd);
+                        let r = _mm256_sub_epi32(
+                            _mm256_mullo_epi32(w, xv[j]),
+                            _mm256_mullo_epi32(q, nv),
+                        );
+                        acc[j] = _mm256_add_epi32(r, c);
+                    }
+                }
+                for (j, a) in acc.iter().enumerate() {
+                    let mut t = *a;
+                    t = _mm256_min_epu32(t, _mm256_sub_epi32(t, nv));
+                    t = _mm256_min_epu32(t, _mm256_sub_epi32(t, nv));
+                    _mm256_storeu_si256(v.as_mut_ptr().add(8 * j).cast(), t);
                 }
             }
             for i in 0..LANES {

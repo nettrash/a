@@ -1,0 +1,26 @@
+[package]
+name = "mpoly-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+build = "build.rs"
+
+# Scoreboard harness for a::math::mpoly (polynomials in several variables, Groebner bases).
+# Not part of the crate.
+
+[lib]
+name = "mpbench"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mpoly-bench"
+path = "src/main.rs"
+
+[dependencies]
+a = { package = "nettrash-a", path = "../../lib", default-features = false, features = ["mpoly"] }
+
+# The crate as a user gets it: the default release profile (opt-level 3, no LTO).
+[profile.release]
+debug = false
+
+[workspace]

@@ -13,6 +13,7 @@ Algorithms in pure Rust, with no dependencies:
 - **Rational numbers** (`a::math::rational`): `Rational`, in lowest terms, with its arithmetic, conversions to and from floats and text, continued fractions, best approximations, rational reconstruction, and the Bernoulli and harmonic numbers.
 - **Arbitrary-precision floats** (`a::math::float`): `BigFloat` and `BigComplex`, correctly rounded in four modes as MPFR and GNU MPC, with their arithmetic, roots and powers, conversions and text, the exponential, logarithmic, circular and hyperbolic functions and their inverses, and the constants π, `e`, `ln 2`, `ln 10`, `γ` and Catalan's `G`.
 - **Polynomials** (`a::math::poly`): `Polynomial<T>` over the integers, the rationals, floats and complex floats, and `ModPolynomial` modulo any integer, with fast products and division, greatest common divisors and resultants, evaluation at many points and interpolation, roots in double precision, certified or correctly rounded, and factorisation modulo primes and over the integers and the rationals.
+- **Multivariate polynomials** (`a::math::mpoly`): `MPolynomial<T>`, sparse, over the integers, the rationals and the prime fields, in the lexicographic, graded, weighted and block orders, with products and division by several divisors, greatest common divisors, resultants and square-free factorisations; Gröbner bases by F4 and by Buchberger's algorithm, with the dimension and the degree of an ideal, elimination and the operations on ideals; the change of order of a basis; and the solutions of systems that have finitely many: exact, in real boxes and complex rectangles that are certain, and over prime fields.
 - **Fourier transforms** (`a::math::fft`): complex transforms of any length, real transforms, the cosine and sine transforms of types I to IV, transforms of two and three dimensions, and linear and circular convolutions and correlations, on `f32` and `f64`.
 - **Special functions** (`a::math::special`): the gamma family, the error functions, Bessel and Airy functions of real order, the zeta function and polylogarithms, Lambert W and the exponential integrals, elliptic integrals, Jacobi elliptic functions and orthogonal polynomials — of `f32`, `f64` and complex arguments, each with a stated ulp bound.
 - **Finite fields** (`a::math::field`): prime fields of any size, their extensions and the towers of pairings, binary fields in polynomial and normal bases, and the fields of AES and GCM.
@@ -24,9 +25,11 @@ Algorithms in pure Rust, with no dependencies:
 - **Lattices** (`a::math::lattice`): LLL reduction, exactly and by the L² algorithm, with deep insertions, and BKZ; shortest and closest vectors and short vectors by enumeration, exactly; and integer relations among real numbers by PSLQ.
 - **Sparse matrices** (`a::math::sparse`): compressed row, compressed column and coordinate storage of floats and complex numbers, Matrix Market files, fill-reducing orderings, sparse Cholesky, `L·D·Lᴴ`, LU and QR factorisations, Krylov solvers with preconditioners, and a few eigenvalues by the Lanczos and Arnoldi methods.
 - **Numerical methods** (`a::math::numerics`): the zeros of a function and of a system, integrals in one and several dimensions and the Gaussian rules, initial value problems for stiff and non-stiff ordinary differential equations with dense output and events, minima with and without bounds, least squares and linear programming, splines, Chebyshev and rational approximation, and numerical differentiation, on `f32` and `f64`.
+- **Random numbers** (`a::math::random`): seeded generators (xoshiro256**, PCG64, the counter-based Philox4x32, SplitMix64) behind one trait, with uniform floats, integers in a range without bias, shuffles and samples without replacement; the same stream on every platform.
+- **Statistics** (`a::math::stats`): probability distributions of `f32` and `f64` with densities, distribution functions, upper tails computed as such, quantiles and moments, each within a stated number of units in the last place, and samplers whose draws are the same on every platform; descriptive statistics, linear regression, confidence intervals and hypothesis tests.
 - **Hash functions** (`a::hash`): SHA-224, SHA-256, SHA-384 and SHA-512, and RFC 9380's `expand_message_xmd`.
 
-Every algorithm has a page with its method, examples and measurements against the reference implementations (GMP, MPFR, GNU MPC, PARI, FLINT, Arb, NTL, fplll, M4RI, primesieve, primecount, GMP-ECM, OpenSSL, mcl, blst, arkworks, malachite, ruint, crypto-bigint, num-dual, glam, faer, nalgebra, SuiteSparse, FFTW, rustfft, Apple's Accelerate, GSL, Boost, SciPy and others); the tables below link to them. The pages of the lattices, of the newest exact linear algebra, of the finite fields, the pairings, the curves over binary fields, the hashing to curves, SHA-2, the fixed-width integers, the quaternions and the dual numbers also say what they were verified against (fplll, FLINT, PARI, NTL, M4RI, GMP, mpmath, sympy, SciPy, OpenSSL, arkworks, the `bls12_381` crate, blst, py_ecc, RustCrypto, ruint, crypto-bigint, bnum, glam, nalgebra, num-dual, and the published test vectors of NIST, the RFCs, Ethereum and gnark-crypto). These pages are timed now as well: the timings of everything v0.2 added come from one run of all its areas on 2026-11-26, those of the other pages from their own runs, and each page gives its conditions. The API reference is on [docs.rs](https://docs.rs/nettrash-a). The crate needs Rust 1.88 (edition 2024). Its fastest paths are, on aarch64, NEON and assembly kernels, among them generated assembly for the prime fields of the curves, the finite fields and the pairings, and the ARMv8 SHA-256 and SHA-512 instructions; on x86_64, assembly for the sums and differences, products and quotients of integers, SSE2 and AVX2 kernels for the Fourier transforms and the SHA extensions for SHA-256; and the binary fields, GHASH and the polynomials modulo 2 multiply by the carry-less products `PMULL` and `PCLMULQDQ`. The instructions are taken where the CPU has them, and everything else is portable Rust.
+Every algorithm has a page with its method, examples and measurements against the reference implementations (GMP, MPFR, GNU MPC, PARI, FLINT, Arb, NTL, fplll, M4RI, Singular, msolve, primesieve, primecount, GMP-ECM, OpenSSL, mcl, blst, arkworks, malachite, ruint, crypto-bigint, num-dual, glam, faer, nalgebra, SuiteSparse, FFTW, rustfft, Apple's Accelerate, GSL, Boost, SciPy and others); the tables below link to them. The pages of the lattices, of the newest exact linear algebra, of the finite fields, the pairings, the curves over binary fields, the hashing to curves, SHA-2, the fixed-width integers, the quaternions and the dual numbers also say what they were verified against (fplll, FLINT, PARI, NTL, M4RI, GMP, mpmath, sympy, SciPy, OpenSSL, arkworks, the `bls12_381` crate, blst, py_ecc, RustCrypto, ruint, crypto-bigint, bnum, glam, nalgebra, num-dual, and the published test vectors of NIST, the RFCs, Ethereum and gnark-crypto). These pages are timed now as well: the timings of everything v0.2 added come from one run of all its areas on 2026-11-26, those of the other pages from their own runs, and each page gives its conditions. The API reference is on [docs.rs](https://docs.rs/nettrash-a). The crate needs Rust 1.88 (edition 2024). Its fastest paths are, on aarch64, NEON and assembly kernels, among them generated assembly for the prime fields of the curves, the finite fields and the pairings, and the ARMv8 SHA-256 and SHA-512 instructions; on x86_64, assembly for the sums and differences, products and quotients of integers, SSE2 and AVX2 kernels for the Fourier transforms and the SHA extensions for SHA-256; and the binary fields, GHASH and the polynomials modulo 2 multiply by the carry-less products `PMULL` and `PCLMULQDQ`. The instructions are taken where the CPU has them, and everything else is portable Rust.
 
 The harnesses that made the measurements are in [`bench/`](https://github.com/nettrash/a/blob/HEAD/bench/README.md); the timings are of an Apple M4 Max, and the x86_64 paths are tested but were not timed for the pages. The tests run on the portable fallbacks of the SIMD and instruction-set paths with `RUSTFLAGS="--cfg a_baseline"`, which makes every run-time check of a CPU feature report it absent.
 
@@ -74,13 +77,14 @@ A feature enables the sections that its own needs, and the features are additive
 
 | Feature | Builds | Enables | Lines | Clean build, debug | release |
 | --- | --- | --- | ---: | ---: | ---: |
-| `sort` | `a::sort` | — | 17,057 | 0.6 s | 0.7 s |
+| `sort` | `a::sort` | — | 17,481 | 0.6 s | 0.7 s |
 | `hash` | `a::hash` | — | 1,540 | 0.3 s | 0.3 s |
 | `numbers` | `a::math::numbers` | — | 117,639 | 10.9 s | 16.8 s |
 | `uint` | `a::math::uint` | `numbers` | 126,390 | 10.9 s | 16.2 s |
 | `rational` | `a::math::rational` | `numbers` | 128,357 | 11.4 s | 17.0 s |
 | `float` | `a::math::float` | `numbers`, `rational` | 161,414 | 15.4 s | 22.1 s |
 | `poly` | `a::math::poly` | `fft`, `numbers`, `rational` | 164,776 | 12.9 s | 23.2 s |
+| `mpoly` | `a::math::mpoly` | `matrix`, `numbers`, `poly`, `rational` | 209,438 | 16.2 s | 27.8 s |
 | `fft` | `a::math::fft` | — | 10,152 | 1.6 s | 8.6 s |
 | `special` | `a::math::special` | — | 34,909 | 0.7 s | 1.1 s |
 | `field` | `a::math::field` | `numbers`, `poly` | 184,892 | 15.0 s | 52.4 s |
@@ -88,11 +92,13 @@ A feature enables the sections that its own needs, and the features are additive
 | `pairing` | `a::math::pairing` | `ec`, `field`, `hash`, `numbers` | 205,182 | 17.6 s | 73.3 s |
 | `matrix` | `a::math::matrix` | — | 31,471 | 1.0 s | 1.6 s |
 | `quaternion` | `a::math::quaternion` | — | 2,424 | 0.2 s | 0.2 s |
-| `dual` | `a::math::dual` | `matrix`, `numerics` | 73,424 | 3.4 s | 10.9 s |
+| `dual` | `a::math::dual` | `matrix`, `numerics` | 74,081 | 3.4 s | 10.9 s |
 | `lattice` | `a::math::lattice` | `float`, `matrix`, `numbers`, `rational` | 200,659 | 17.4 s | 28.3 s |
 | `sparse` | `a::math::sparse` | `matrix` | 55,589 | 1.9 s | 2.5 s |
-| `numerics` | `a::math::numerics` | `fft`, `matrix` | 70,819 | 3.3 s | 10.5 s |
-| `full` | the whole library | every feature | 397,683 | 27.5 s | 86.6 s |
+| `random` | `a::math::random` | — | 714 | 0.2 s | 0.2 s |
+| `numerics` | `a::math::numerics` | `fft`, `matrix`, `random` | 71,476 | 3.3 s | 10.5 s |
+| `stats` | `a::math::stats` | `matrix`, `random`, `sort`, `special` | 103,985 | 2.5 s | 3.1 s |
+| `full` | the whole library | every feature | 430,839 | 31.9 s | 91.9 s |
 
 The lines are those of the section and of the sections it enables, and the builds are clean ones of that feature alone on an Apple M4 Max (16 cores) with Rust 1.100, the shortest of three.
 
@@ -106,6 +112,7 @@ Some items need two sections, and are built when both features are on:
 | `Quaternion::to_matrix` and `from_matrix` | `quaternion`, `matrix` |
 | `Polynomial::companion` | `poly`, `matrix` |
 | `Polynomial::complex_roots` and `real_roots`, `ComplexRoot` | `poly`, `float` |
+| `ZeroDimensional::complex_solutions`, `ComplexSolution`, `ComplexBox` | `mpoly`, `float` |
 | `NormalBasis`, `NormalElement`, `BasisConversion` | `field`, `matrix` |
 | `numerics::jacobi` (the Gauss–Jacobi rule) | `numerics`, `special` |
 
@@ -140,6 +147,7 @@ These sort any `T: Ord`.
 | [Bitonic](https://github.com/nettrash/a/blob/HEAD/lib/docs/sorting/bitonic.md) | `bitonic`, `bitonic_parallel` | no | O(n log² n) | O(n log² n) | O(n log² n) | O(log n) |
 | [Odd-Even](https://github.com/nettrash/a/blob/HEAD/lib/docs/sorting/odd_even.md) | `odd_even`, `odd_even_parallel` | yes | O(n) | O(n²) | O(n²) | O(1) |
 | [Stooge](https://github.com/nettrash/a/blob/HEAD/lib/docs/sorting/stooge.md) | `stooge` | no | O(n^2.71) | O(n^2.71) | O(n^2.71) | O(log n) |
+| [Select](https://github.com/nettrash/a/blob/HEAD/lib/docs/sorting/select.md) (the n-th element, not a sort) | `select_nth` | no | O(n) | O(n) | O(n) | O(1)–O(log n) |
 
 ¹ About n·log₁.₃ n comparisons in practice; no O(n log n) bound has been proved, and no known input reaches O(n²).
 
@@ -440,6 +448,32 @@ Measured on an Apple M4 Max on one thread, in ns, µs, ms or s a call, against t
 | `factor`, n = 2⁶⁴ − 59 | degree 1,000 | 74.9 ms | FLINT 169 ms |
 | `factor` over the integers, 64-bit coefficients | degree 100 | 535 µs | FLINT 1.28 ms |
 | `factor`, Swinnerton-Dyer polynomial | degree 32 | 576 µs | FLINT 877 µs |
+
+### Multivariate polynomials and Gröbner bases
+
+[`a::math::mpoly`](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly.md) has polynomials in several variables, `MPolynomial<T>` of a `Ring<T>`, sparse, with exact coefficients: `Number`, `Rational`, `u64` for the residues of a prime of one word, and `Residue` for those of a prime of any size. The monomial orders are the lexicographic, the graded lexicographic, the graded reverse lexicographic, the weighted and the block orders. Greatest common divisors are proved by division, bases over the rationals by an exact check, and the solutions of a system come in boxes that are certain.
+
+| Operations | Functions | Method |
+| --- | --- | --- |
+| [Rings and polynomials](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly.md) | `Ring`, `Order`, `MPolynomial<T>`, `Residue`; `parse` and `Display`, `var`, `term`, `from_terms`, `terms`, `coeff`, `total_degree`, `in_ring`; `+`, `-`, `*` | the terms sorted by the order, the leading one first; the exponents of a term packed into the fields of the order, 8, 16, 32 or 64 bits wide, so that monomials compare and multiply as words |
+| [Arithmetic](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_arith.md) | `*`, `mul_sparse`, `mul_dense`, `pow`, `div_rem`, `div_exact`, `eval`, `eval_var`, `substitute`, `derivative`, `coefficients_in`, `content`, `to_univariate`, `to_rational`, `reduce_into`, `lift`, `clear_denominators` | products by the heap of Monagan and Pearce, and by Kronecker's substitution into one variable where the operands are dense; division by several divisors on one heap; Horner's rule variable by variable |
+| [Greatest common divisors, resultants, square-free factorisation](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_gcd.md) | `gcd`, `gcd_zippel`, `gcd_brown`, `gcd_subresultant`, `gcd_heuristic`, `lcm`, `gcd_cofactors`, `content_in`, `primitive_part_in`, `resultant`, `discriminant`, `square_free`, `is_square_free`, `square_free_part` | Zippel's sparse and Brown's dense interpolation over a prime field, the subresultant sequence where the field is too small; over the integers the heuristic of Char, Geddes and Gonnet and images modulo primes; resultants by Collins's interpolation with a bound that makes them certain; Yun's algorithm, and its form in characteristic `p` |
+| [Gröbner bases](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_groebner.md) | `groebner_basis`, `elimination_ideal`; `GroebnerBasis`: `buchberger`, `is_groebner_basis`, `normal_form`, `contains`, `dimension`, `degree`, `standard_monomials`, `hilbert_numerator`, `hilbert_function`, `hilbert_polynomial`, `eliminate`, `sum`, `product`, `intersection`, `quotient`, `saturation` | reduced bases over the rationals and the prime fields; Buchberger's algorithm with Gebauer and Möller's criteria and the sugar strategy; the Hilbert numerator by Bayer and Stillman's recursion with Bigatti's pivot; elimination by block orders, saturation by Rabinowitsch's variable |
+| [F4](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_f4.md) | behind `groebner_basis` for `u64` and `Rational` | Faugère's F4 with the linear algebra split as Faugère and Lachartre's and sums reduced lazily for every prime of one word; over the rationals F4 modulo primes, Arnold's rule for the unlucky ones, the Chinese remainder theorem and rational reconstruction, and an exact check on homogeneous generators that proves the basis |
+| [Change of order](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_solve.md#change-of-order) | `convert`, `to_lex`, `shape_position`, `is_shape_position`, `minimal_polynomial`, `eliminant` | the algorithm of Faugère, Gianni, Lazard and Mora; over the rationals modulo primes of one word, lifted and proved by normal forms |
+| [Solving](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_solve.md#solving-over-the-rationals) | `solve`, `Solutions`, `ZeroDimensional`: `degree`, `count`, `count_real`, `is_radical`, `parametrisation`, `rational_solutions`, `real_solutions`, `complex_solutions`; `Parametrisation`, `RealSolution`, `ComplexSolution`; `solve_prime_field`, `FieldPoints` | a rational univariate representation, lifted from primes and proved on the generators; the radical by Seidenberg's lemma where no form separates; real roots isolated and coordinates in exact interval arithmetic on rationals; over a prime field the lexicographic basis solved variable by variable |
+
+What the [page](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly.md#verification) verified:
+
+| Part | Against | Verified |
+| --- | --- | --- |
+| [Arithmetic](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_arith.md#verification) | FLINT 3.6; the definition | 140 products, divisions with every quotient, powers, derivatives and values equal; the heap and the dense product against the product term by term for the four coefficient types and every width of the fields |
+| [Greatest common divisors, resultants, square-free factorisations](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_gcd.md#verification) | FLINT 3.6; Sylvester's determinant | 84 greatest common divisors, 68 resultants, 67 discriminants and 68 square-free factorisations equal, in characteristic 0 and modulo `2⁶⁴ − 59`, `2⁶¹ − 1`, 7, 3 and 2; each algorithm against the others on constructed pairs in one to six variables |
+| [Gröbner bases](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_groebner.md#verification) | Singular 4.4.1, msolve 0.11.0, SymPy 1.14.0; the defining property | 299 reduced bases equal polynomial by polynomial, over the rationals and modulo five primes; the dimension, the degree and the number of standard monomials of 260; 20 eliminations and 11 operations on ideals |
+| [F4](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_f4.md#verification) | Singular 4.4.1 and msolve 0.11.0; Buchberger's algorithm | 79 reference bases, 21 of them over the rationals; 960 random systems over 10 primes from 2 to `2⁶⁴ − 59`, equal to Buchberger's on the 951 it finishes; inputs with unlucky primes |
+| [Change of order and solving](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly_solve.md#verification) | Singular (`fglm`, `dim`, `vdim`), msolve (`-P 1`); exact interval arithmetic | 34 lexicographic bases equal term by term and 2,756 conversions equal to the basis made in the target order; the structure of 40 systems; the parametrisations and the numbers of real solutions of 33; every generator has 0 in its exact value on every real box and complex rectangle |
+
+Timed by [`bench/mpoly`](https://github.com/nettrash/a/blob/HEAD/bench/README.md) on an Apple M4 Max on one thread, in the default release profile, against FLINT 3.6, msolve 0.11.0 and Singular 4.4.1 on the same inputs, every result compared before it is timed; the [page](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/mpoly.md#speed) has the cases and each sub-page its conditions. These are the times of the first version, before the pass that tunes it. Products take 1.3 to 83 times FLINT's time on 34 cases, the median 2.6 (1.3 to 3.2 times on the sparse ones), and greatest common divisors 0.48 to 23 times on 34 pairs, the median 4.1. `groebner_basis` modulo a prime of one word takes 0.18 to 1.7 times msolve's time on 26 systems, the median 1.02 (Katsura-9 in 0.295 s against 0.175 s, Eco-8 in 3.16 ms against 4.08 ms), and is faster than Singular on 36 of 42 (3.80 s on Katsura-9). Over the rationals it takes 0.75 to 58 times msolve's time on 13 systems (Katsura-7 in 1.81 s against 0.0315 s) and 0.85 to 65 times the time of Singular's `std` on 21, the median 4.9; the result is proved before it is returned, and msolve's is not. The change to the lexicographic order takes 0.94 to 4.1 times the time of Singular's `fglm` over the rationals and 0.27 to 1.1 times modulo 65,521; `solve` takes 1.6 to 17 times the whole run of msolve on 6 systems.
 
 ### Fourier transforms
 
@@ -839,6 +873,56 @@ Timed on an Apple M4 Max on one thread against the fastest of GSL 2.8, Boost 1.9
 | `LinearProgram::solve`, density 0.02 | 550 rows, 1000 variables | 57.1 ms | HiGHS 44.0 ms (interior point) |
 | `Spline::evaluate` | 10⁴ knots, a point | 11.4 ns | GSL 27.9 ns |
 | `aaa`, the absolute value | 1000 samples | 12.2 ms | SciPy 8.94 ms |
+
+### Random numbers
+
+[`a::math::random`](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/random.md) has seeded pseudorandom generators behind the trait `Rng`, whose one required method is `next_u64`, and the uniform draws built on it. The same seed gives the same stream on every platform. None of the generators is for cryptography.
+
+| Operations | Functions | Method |
+| --- | --- | --- |
+| [Generators](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/random.md#the-generators) | `Xoshiro256`, `Pcg64`, `Philox4x32`, `SplitMix64` | xoshiro256** with jumps of `2¹²⁸` and `2¹⁹²` steps; PCG XSL RR 128/64 (NumPy's `PCG64`) with streams and `advance`; Philox4x32-10, counter-based, with `block`, `seek` and `2⁶⁴` streams; seeds spread by SplitMix64 |
+| [Floats](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/random.md#the-draws) | `f64`, `f32`, `open_f64`, `open_f32` | the high 53 (24) bits of a word, exactly; the open interval for logarithms and quantiles |
+| [Integers](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/random.md#the-draws) | `below`, `between`, `bool`, `fill_bytes` | Lemire's multiplication with rejection, without the bias of a remainder |
+| [Shuffles and samples](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/random.md#the-draws) | `shuffle`, `sample` | Fisher and Yates; a sample without replacement in memory for its `k` indices |
+
+What the [page](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/random.md) verified:
+
+| Part | Against | Verified |
+| --- | --- | --- |
+| Generators | the authors' code, NumPy 2.3's `PCG64`, Random123's known answers, the transition matrix of xoshiro256** over GF(2) | the reference streams of each; the jumps, `advance` (also backwards), `seek` and the streams |
+| Draws | χ² tests on fixed seeds | the grids and ends of the floats; the rejection threshold of `below` word by word; uniform ranges, orders of a shuffle and ordered samples |
+
+### Statistics and probability
+
+[`a::math::stats`](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats.md) has probability distributions of `f32` and `f64`, each a small `Copy` struct whose constructor checks its parameters once. Their functions come from the traits `Continuous`, `Discrete`, `Moments` and `Sample`, and each one's error is bounded in units in the last place, as in `a::math::special`. The upper tail `sf` is computed as such, never as `1 − cdf`.
+
+| Operations | Functions | Method |
+| --- | --- | --- |
+| [Continuous distributions](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats.md#methods) | `Normal`, `Uniform`, `Exponential`: `pdf`, `ln_pdf`, `cdf`, `sf`, `quantile`, `isf` | the standardised argument and the products in double-double, rounded once; the normal by `erfc` with a first-order correction |
+| [Closed-form continuous distributions](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_continuous.md) | `LogNormal`, `Cauchy`, `Logistic`, `Laplace`, `Pareto`, `Weibull` | logarithms, exponentials, the arctangent and the logit in double-double, with a separate exponent where a product leaves the range |
+| [The gamma and beta families](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_gamma_beta.md) | `Gamma`, `ChiSquared`, `Beta`, `StudentT`, `FisherF` | densities from the incomplete gamma and beta prefixes in saddle-point form; distribution functions and quantiles by the incomplete functions and their inverses, on double-double arguments |
+| [Discrete distributions](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_discrete.md) | `Poisson`, `Bernoulli`, `Binomial`, `Geometric`, `NegativeBinomial`, `Hypergeometric`, `DiscreteUniform`: `pmf`, `ln_pmf`, `cdf`, `sf`, `quantile`, `isf` | the probability in Loader's saddle-point form in double-double; the distribution functions by the incomplete gamma and beta functions, the hypergeometric by its sum from the nearer tail |
+| Moments | `mean`, `variance`, `std_dev`, `skewness`, `kurtosis`, `entropy` | closed forms in double-double; entropies of the counts by their sums, then by series |
+| [Descriptive statistics](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_describe.md) | `mean`, `variance`, `skewness`, `kurtosis`, `geometric_mean`, `harmonic_mean`, `median`, `mad`, `quantile` (nine definitions), `iqr`, `mode`, `trimmed_mean`, `winsorised_mean`, weighted forms, `Running`, `Histogram`, `Ecdf` | sums in double-double, rounded once; order statistics by [`select_nth`](https://github.com/nettrash/a/blob/HEAD/lib/docs/sorting/select.md); Pébay's formulas for the accumulator and its merge |
+| Covariance and correlation | `covariance`, `correlation`, `spearman_rho`, `kendall_tau`, `ranks`, `covariance_matrix`, `correlation_matrix` | exact sums of products; average ranks; Knight's O(n log n) count for Kendall's τ-b |
+| [Sampling, continuous](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_sampling_continuous.md) | `Sample` for every continuous distribution: `sample`, `fill` | the 256-layer ziggurat for the normal and the exponential, with exact tails; Marsaglia and Tsang's method for the gamma, and through it χ², beta, t and F; inversion and transforms for the rest; only operations that IEEE 754 fixes, so a seed gives the same draws everywhere |
+| [Sampling, discrete](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_sampling_discrete.md) | `Sample` for every discrete distribution; `Categorical` over weights | BTPE for the binomial, PTRS for the Poisson, HRUA for the hypergeometric, inversion for small parameters, to counts of `2⁵³`; the negative binomial as a Poisson variate of a gamma mean; Walker and Vose's alias table |
+| [Linear regression](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_regression.md) | `ols`, `wls`, `simple_regression`: coefficients, standard errors, t statistics, p-values, R², F, covariance, leverage, intervals and predictions | Householder QR of the scaled design, refined with residuals in double-double; the covariance from `R⁻¹`, never from `XᵀX` |
+| [Confidence intervals](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_intervals.md) | `mean_interval` (t and z), `mean_difference_interval` (Welch), `variance_interval`, `proportion_interval` (Wilson, Clopper–Pearson, Agresti–Coull, Wald), `poisson_interval` | the quantiles of the t, normal, χ² and beta distributions; Wilson's ends in a form without cancellation |
+| [Hypothesis tests](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats_tests.md) | `t_test`, `paired_t_test`, `t_test_two_sample`, `welch_t_test`, `chi_squared_test`, `chi_squared_independence`, `ks_test`, `ks_test_two_sample`, `mann_whitney_u`, `wilcoxon`, `shapiro_wilk`, `fisher_exact`; `ks_cdf`, `ks_sf`, `kolmogorov_cdf`, `kolmogorov_sf` | p-values as upper tails; the exact Kolmogorov–Smirnov distribution by Durbin's matrix in double-double, Pelz and Good's expansion beyond; exact null distributions of the rank tests for small samples; Royston's method for Shapiro–Wilk |
+
+What the [page](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats.md) verified:
+
+| Part | Against | Verified |
+| --- | --- | --- |
+| [Accuracy](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats.md#accuracy) | mpmath at 256 bits or more | densities, probabilities and their logarithms within 0.6 ulps (0.51 for all but the gamma and beta families); distribution functions within 1.5; quantiles within 1.5, in units of their conditioning where a location cancels (2.5 for `FisherF`); `f32` within 0.51 throughout; to the ends of the float range |
+| Descriptive statistics | exact rational sums, mpmath at 400 bits, NumPy and SciPy | moments, covariances and correlations within 0.51 ulps, ill-conditioned data included; quantiles of the nine definitions, ranks and histograms equal to NumPy's and SciPy's to the bit |
+| Quantiles | the definition, and the distribution functions; SciPy 1.18 and Boost.Math 1.92 | the least `k` of a discrete quantile exactly; `cdf(quantile(p)) = p` down to `10⁻³⁰⁰`; 5,344 values of the two libraries within `2.2·10⁻¹⁴` or equal, the exceptions settled by mpmath |
+| Samplers | references in Python and mpmath at 500 bits; χ² and Kolmogorov–Smirnov fits on fixed seeds | the first draws of every branch equal to the reference's, on aarch64, x86-64, and big-endian and 32-bit targets under Miri; fits on up to 10⁷ draws a case |
+| Regression and intervals | normal equations in mpmath at 600 bits; SciPy | coefficients, fitted values and sums of squares within 0.51 ulps to a condition number of 10¹⁴; standard errors within 2.5 ulps times the condition number; interval ends within 4 ulps |
+| Hypothesis tests | mpmath at 256 bits, exact rational null distributions; SciPy 1.18 | statistics within 0.51 ulps and p-values within 4 where the method is exact; the approximate methods (normal approximations, Pelz and Good, Royston) to their definitions |
+
+Timed by `bench/stats` on an Apple M4 Max on one thread, in the default release profile, the median of 21 samples alternated in one process, against Boost.Math and Boost.Random 1.92, GSL 2.8, SciPy 1.18, NumPy 2.3, statrs 0.18, rand 0.9 and rand_distr 0.5; the [page](https://github.com/nettrash/a/blob/HEAD/lib/docs/math/stats.md#speed) has the conditions and the groups. These are the times of the first version, before the pass that tunes them: of 650 cases, 326 have a reference that does the same work (within twice this library's error bound, with compensated sums where this library's are), and 75 of those take at most 1.05 times its time; the median is 2.51. The generators and their draws tie or win (0.331 to 1.45), the samplers take 0.696 to 3.92 of the fastest reference's time, the descriptive statistics 1.16 at the median, and the tests and intervals 0.067 at the median against SciPy; the distribution functions take 4.68 times the fastest reference's time at the median, for bounds of 0.5 to 1.5 ulps that those references hold only in the centre.
 
 ## Hash
 
