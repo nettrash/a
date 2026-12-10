@@ -205,6 +205,77 @@ pub mod kernels_testing {
         unsafe { redc_limbs(r.as_mut_ptr(), u.as_mut_ptr(), m.as_ptr(), n, minv) }
     }
 
+    /// The products by number-theoretic transforms, whatever the lengths from which the
+    /// multiplication takes them, and the operations and the passes of each set of their lanes
+    /// by itself (`set`: 0 the lanes of the target, 1 those of AVX2 on `x86_64`; a function
+    /// returns `None`, and does nothing, when the CPU lacks the set).
+    pub mod transforms {
+        use super::super::fft::testing;
+
+        /// The configurations of the transforms: 4 primes for coefficients of 48 bits, 5 for
+        /// 56 and for 64, 6 for 72, 7 for 88 and 8 for 104.
+        pub const CONFIGS: usize = 6;
+
+        /// Whether the passes run on the lanes of AVX2.
+        pub fn vector() -> bool {
+            testing::vector()
+        }
+
+        /// `r = x y` for `x.len() >= y.len() >= 1` and `r` of both lengths together, by the
+        /// configuration `config`, or the one of least cost for `None`: the primes, the bits of
+        /// a coefficient and the `k` of the transforms of `2^k` points, or `None`, and nothing
+        /// done, when the configuration does not take the product.
+        pub fn mul(
+            config: Option<usize>,
+            r: &mut [u64],
+            x: &[u64],
+            y: &[u64],
+        ) -> Option<(usize, usize, u32)> {
+            testing::mul(config, r, x, y)
+        }
+
+        /// `r = x^2` for `x` not empty and `r` twice as long, as [`mul`].
+        pub fn sqr(config: Option<usize>, r: &mut [u64], x: &[u64]) -> Option<(usize, usize, u32)> {
+            testing::sqr(config, r, x)
+        }
+
+        /// `x y` modulo `B^n - 1` for the least `n >= min` limbs the transforms have, the
+        /// twiddles shared or not: `None` when no plan takes the operands, or one of them is
+        /// longer than `n` limbs.
+        pub fn mul_wrapped(min: usize, x: &[u64], y: &[u64], shared: bool) -> Option<Vec<u64>> {
+            testing::mul_wrapped(min, x, y, shared)
+        }
+
+        /// One operation of the lanes of `set` on four vectors of four values modulo the prime
+        /// `prime` of the eight: by `op`, 0 the sums of the first two, 1 their differences, 2 the
+        /// products of the first by the second with the third for constants, 3 and 4 its
+        /// products by the lanes 0 and 1 and by the lanes 2 and 3 of the second, 5 its
+        /// reduction, 6 the Montgomery products of the first two, 7 the transpose of the four, 8
+        /// the first normalized, 9 its constants, 10 its lanes reversed, 11 its negations, 12
+        /// the first eight values by their index modulo 2, 13 all by their index modulo 4, 14 the
+        /// first two interleaved, 15 the first two values and zeros, and otherwise the first
+        /// value in every lane. The results are at the start of the 16 values, zeros after them.
+        pub fn lanes(set: u8, op: u8, prime: usize, x: &[i32; 16]) -> Option<[i32; 16]> {
+            testing::lanes(set, op, prime, x)
+        }
+
+        /// The passes of a product modulo the prime `prime` by the lanes of `set`, on transforms
+        /// of `2^k` points, `5 <= k <= 21`, for the residues `x` and `y` of the operands'
+        /// coefficients, 1 to `2^k` of each: the twiddles (`2^(k+1)` values), the transform of
+        /// `x` (`2^k`), and the values left where the product is (`2^k`, of which the first
+        /// `n <= 2^k` are the cyclic convolution of `x` and `y` modulo the prime, in `[0, q)`).
+        pub fn passes(
+            set: u8,
+            prime: usize,
+            k: u32,
+            x: &[i32],
+            y: &[i32],
+            n: usize,
+        ) -> Option<Vec<i32>> {
+            testing::passes(set, prime, k, x, y, n)
+        }
+    }
+
     /// Each set of the `x86_64` kernels by itself.
     #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
     pub mod sets {

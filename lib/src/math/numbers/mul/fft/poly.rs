@@ -26,7 +26,7 @@
 
 use super::super::super::div::limbs::{div_2by1, invert_limb};
 use super::{
-    Lanes, MAX_K, MIN_K, PRIME_DATA, PRIMES, V, barrett, centred, finish, forward, inverse,
+    Lanes, MAX_K, MIN_K, PRIME_DATA, PRIMES, Prime, barrett, centred, finish, forward, inverse,
     pointwise, pow_mod, split, twiddles,
 };
 
@@ -53,7 +53,7 @@ fn cached_twiddles(i: usize) -> (*const i32, *const i32) {
     let table = TWIDDLE_TABLES[i].get_or_init(|| {
         let mut t = vec![0i32; 2 << TWIDDLE_K].into_boxed_slice();
         // SAFETY: the table holds `2^(TWIDDLE_K + 1)` values, `MIN_K <= TWIDDLE_K`.
-        unsafe { twiddles::<V>(t.as_mut_ptr(), TWIDDLE_K, &PRIME_DATA[i]) };
+        unsafe { twiddles(t.as_mut_ptr(), TWIDDLE_K, &PRIME_DATA[i]) };
         t
     });
     let fw = table.as_ptr();
@@ -432,25 +432,24 @@ fn residues(
             db(dpb, sb);
         }
         for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-            let c = V::consts(&data.prime);
             let (fw, inv) = if k <= TWIDDLE_K {
                 cached_twiddles(i)
             } else {
-                twiddles::<V>(t, k, data);
+                twiddles(t, k, data);
                 (t.cast_const(), t.add(l).cast_const())
             };
             let r_t: [(i32, i32); 4] = core::array::from_fn(|t| data.pow2[t * b_bits]);
             let x = res.add(i * l);
-            split::<V>(x, k, dpa, sa, la, dn, &r_t, fw, c);
-            forward::<V>(x, k, fw, c);
+            split(x, k, dpa, sa, la, dn, &r_t, fw, &data.prime);
+            forward(x, k, fw, &data.prime);
             if square {
-                pointwise::<V>(x, x, l, c);
+                pointwise(x, x, l, &data.prime);
             } else {
-                split::<V>(bt, k, dpb, sb, lb, dn, &r_t, fw, c);
-                forward::<V>(bt, k, fw, c);
-                pointwise::<V>(x, bt, l, c);
+                split(bt, k, dpb, sb, lb, dn, &r_t, fw, &data.prime);
+                forward(bt, k, fw, &data.prime);
+                pointwise(x, bt, l, &data.prime);
             }
-            inverse::<V>(x, k, inv, c);
+            inverse(x, k, inv, &data.prime);
             // 2^32 L^-1 (P / q_i)^-1 mod q_i.
             let q = data.prime.q as u64;
             let rem = PRIMES[..np]
@@ -461,7 +460,7 @@ fn residues(
             let mu = pow_mod(rem, q - 2, q) * ((1u64 << 32) % q) % q;
             let mu = mu * (data.inv2k[k as usize] as i64).rem_euclid(q as i64) as u64 % q;
             let mu = centred(mu, q);
-            finish::<V>(x, k, len, (mu, barrett(mu, q as u32)), inv, c);
+            finish(x, k, len, (mu, barrett(mu, q as u32)), inv, &data.prime);
             // The values past `len` of the row were not written: zero them for the slice.
             for j in len..l {
                 *x.add(j) = 0;
@@ -862,18 +861,27 @@ pub(crate) fn split_transform(b: &[u64], kl: usize, p: &SplitPlan) -> SplitTrans
             piece_digits(db.add(s * p.dn * sb), sb, b, kl, s, p);
         }
         for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-            let c = V::consts(&data.prime);
             let fw = if k <= TWIDDLE_K {
                 cached_twiddles(i).0
             } else {
-                twiddles::<V>(tw, k, data);
+                twiddles(tw, k, data);
                 tw.cast_const()
             };
             let r_t: [(i32, i32); 4] = core::array::from_fn(|t| data.pow2[t * p.b]);
             for s in 0..pc {
                 let x = t.as_mut_ptr().add((i * pc + s) * l);
-                split::<V>(x, k, db.add(s * p.dn * sb), sb, nb, p.dn, &r_t, fw, c);
-                forward::<V>(x, k, fw, c);
+                split(
+                    x,
+                    k,
+                    db.add(s * p.dn * sb),
+                    sb,
+                    nb,
+                    p.dn,
+                    &r_t,
+                    fw,
+                    &data.prime,
+                );
+                forward(x, k, fw, &data.prime);
             }
         }
         t.set_len(np * pc * l);
@@ -960,23 +968,42 @@ fn split_core(out: &mut [u64], ow: usize, a: &[u64], kl: usize, other: Other, p:
         }
         let rp = res.as_mut_ptr();
         for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-            let c = V::consts(&data.prime);
             let (fw, inv) = if k <= TWIDDLE_K {
                 cached_twiddles(i)
             } else {
-                twiddles::<V>(t, k, data);
+                twiddles(t, k, data);
                 (t.cast_const(), t.add(l).cast_const())
             };
             let r_t: [(i32, i32); 4] = core::array::from_fn(|t| data.pow2[t * p.b]);
             for s in 0..fa {
                 let x = wa.add(s * l);
-                split::<V>(x, k, da.add(s * p.dn * sa), sa, la, p.dn, &r_t, fw, c);
-                forward::<V>(x, k, fw, c);
+                split(
+                    x,
+                    k,
+                    da.add(s * p.dn * sa),
+                    sa,
+                    la,
+                    p.dn,
+                    &r_t,
+                    fw,
+                    &data.prime,
+                );
+                forward(x, k, fw, &data.prime);
             }
             for s in 0..fb {
                 let x = wb.add(s * l);
-                split::<V>(x, k, db.add(s * p.dn * sb), sb, lb, p.dn, &r_t, fw, c);
-                forward::<V>(x, k, fw, c);
+                split(
+                    x,
+                    k,
+                    db.add(s * p.dn * sb),
+                    sb,
+                    lb,
+                    p.dn,
+                    &r_t,
+                    fw,
+                    &data.prime,
+                );
+                forward(x, k, fw, &data.prime);
             }
             let bt: *const i32 = match other {
                 Other::Square => wa,
@@ -997,20 +1024,9 @@ fn split_core(out: &mut [u64], ow: usize, a: &[u64], kl: usize, other: Other, p:
                 let x = rp.add((i * nt + tt) * l);
                 let lo = tt.saturating_sub(pc - 1);
                 let hi = tt.min(pc - 1);
-                for j in (0..l).step_by(4) {
-                    let mut acc = V::splat(0);
-                    for (cnt, s) in (lo..=hi).enumerate() {
-                        let u = tt - s;
-                        let prod = V::load(wa.add(s * l + j)).mont(V::load(bt.add(u * l + j)), c);
-                        acc = acc.add(prod);
-                        if cnt % 4 == 3 {
-                            acc = acc.reduce(c);
-                        }
-                    }
-                    acc.reduce(c).store(x.add(j));
-                }
-                inverse::<V>(x, k, inv, c);
-                finish::<V>(x, k, n_out, (mu, barrett(mu, q as u32)), inv, c);
+                piece(x, wa, bt, l, tt, lo, hi, &data.prime);
+                inverse(x, k, inv, &data.prime);
+                finish(x, k, n_out, (mu, barrett(mu, q as u32)), inv, &data.prime);
                 for j in n_out..l {
                     *x.add(j) = 0;
                 }
@@ -1035,6 +1051,64 @@ fn split_core(out: &mut [u64], ow: usize, a: &[u64], kl: usize, other: Other, p:
     } else {
         th.run::<4>(out, ow, n_out, &res);
     }
+}
+
+/// Sets the `l` values at `x` to the transform modulo `p` of the piece `tt` of a product, the sum
+/// for `s` from `lo` to `hi` of the pointwise products of the rows `s` at `wa` and `tt - s` at
+/// `bt`, rows of `l` values: Montgomery products, the sum reduced every four of them and at the
+/// end.
+///
+/// # Safety
+///
+/// `lo <= hi <= tt`, `l` a multiple of 4; the rows `lo..=hi` at `wa` and `tt - hi..=tt - lo` at
+/// `bt` must be valid for reads and the `l` values at `x` for writes.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn piece_by<S: Lanes>(
+    x: *mut i32,
+    wa: *const i32,
+    bt: *const i32,
+    l: usize,
+    tt: usize,
+    lo: usize,
+    hi: usize,
+    p: &Prime,
+) {
+    let c = S::consts(p);
+    // SAFETY: as the caller guarantees.
+    unsafe {
+        for j in (0..l).step_by(4) {
+            let mut acc = S::splat(0);
+            for (cnt, s) in (lo..=hi).enumerate() {
+                let u = tt - s;
+                let prod = S::load(wa.add(s * l + j)).mont(S::load(bt.add(u * l + j)), c);
+                acc = acc.add(prod);
+                if cnt % 4 == 3 {
+                    acc = acc.reduce(c);
+                }
+            }
+            acc.reduce(c).store(x.add(j));
+        }
+    }
+}
+
+by_lanes! {
+    /// [`piece_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`piece_by`].
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn piece(
+        x: *mut i32,
+        wa: *const i32,
+        bt: *const i32,
+        l: usize,
+        tt: usize,
+        lo: usize,
+        hi: usize,
+        p: &Prime,
+    ) = piece_by
 }
 
 /// The constants of the theorem of [`split_core`].

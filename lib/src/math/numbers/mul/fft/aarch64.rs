@@ -242,6 +242,18 @@ impl Lanes for Neon {
         // SAFETY: NEON, which every aarch64 target of this module has.
         unsafe { Neon(vnegq_s32(self.0)) }
     }
+
+    #[inline(always)]
+    unsafe fn four<const ND: usize>(
+        res: &[*const i32; 8],
+        j: usize,
+        c: &Crt,
+        out: &mut [[u64; 8]; 4],
+        o: usize,
+    ) {
+        // SAFETY: forwarded.
+        unsafe { four::<ND>(res, j, c, out, o) }
+    }
 }
 
 /// Sets `out[e][o..o + 4]` to limb `e` of the coefficients `j..j + 4` of the product, from their
@@ -257,7 +269,7 @@ impl Lanes for Neon {
 ///
 /// The residues `j..j + 4` of each prime must be valid for reads.
 #[inline(always)]
-pub(super) unsafe fn four<const ND: usize>(
+unsafe fn four<const ND: usize>(
     res: &[*const i32; 8],
     j: usize,
     c: &Crt,

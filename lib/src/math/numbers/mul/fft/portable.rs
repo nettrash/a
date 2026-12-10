@@ -1,7 +1,8 @@
-//! The portable lanes of the transforms, for Miri and the targets without NEON: four `i32`s,
-//! each operation computing what the NEON instruction of the aarch64 lanes computes, so that both
-//! give the same values, and the Chinese remainder theorem of four coefficients in 64-bit
-//! integers.
+//! The portable lanes of the transforms, for Miri and the targets without NEON, x86-64 among
+//! them, where they run on the CPUs without AVX2 and the others take the lanes of `x86_64.rs`:
+//! four `i32`s, each operation computing what the NEON instruction of the aarch64 lanes computes,
+//! so that all give the same values, and the Chinese remainder theorem of four coefficients in
+//! 64-bit integers.
 //!
 //! Measured on an Apple M4 Max, where the compiler vectorizes some of it, a product by this code
 //! took 1.5 to 1.8 times as long as GMP 6.3's from 1024 limbs, and about four times as long as by
@@ -205,6 +206,18 @@ impl Lanes for Port {
     fn neg(self) -> Self {
         Port(self.0.map(i32::wrapping_neg))
     }
+
+    #[inline(always)]
+    unsafe fn four<const ND: usize>(
+        res: &[*const i32; 8],
+        j: usize,
+        c: &Crt,
+        out: &mut [[u64; 8]; 4],
+        o: usize,
+    ) {
+        // SAFETY: forwarded.
+        unsafe { four::<ND>(res, j, c, out, o) }
+    }
 }
 
 /// Sets `out[e][o..o + 4]` to limb `e` of the coefficients `j..j + 4` of the product, from their
@@ -217,7 +230,7 @@ impl Lanes for Port {
 ///
 /// The residues `j..j + 4` of each prime must be valid for reads.
 #[inline(always)]
-pub(super) unsafe fn four<const ND: usize>(
+unsafe fn four<const ND: usize>(
     res: &[*const i32; 8],
     j: usize,
     c: &Crt,
