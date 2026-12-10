@@ -17,7 +17,13 @@ tunable!(
     /// (EPYC 7763, 9V74 and 9V45, Xeon 8573C and 6975P-C; `bench/tune`), a product by these lanes
     /// took 1.05 to 1.20 of Toom-4's time at 15,752 limbs, 0.91 to 1.09 at 33,761 and 0.99 to 1.14
     /// at 37,137, then 0.87 to 1.00 at 40,850, 0.76 to 0.91 at 44,935 and 0.73 to 0.83 at 65,787.
-    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 42_000 }
+    ///
+    /// On x86-64 the CPUs that have AVX2 take the transforms from 1000 limbs, by the lanes of
+    /// `x86_64.rs`. Measured on the same runners, a product by those took 0.75 to 0.84 of Toom's
+    /// time at 998 limbs on the EPYCs and 1.22 to 1.24 on the Xeon 8573C, whose vector products
+    /// are slower and whose Toom's methods faster, and at 2049 limbs 0.53 to 0.58 and 0.83; they
+    /// crossed at 751 to 908 limbs on the EPYCs and at 2579 to 2836 on the Xeon.
+    pub(in super::super) FFT_MUL = if cfg!(miri) { 250 } else { 42_000 }, avx2 = 1000
 );
 
 tunable!(
@@ -26,18 +32,25 @@ tunable!(
     /// operand of twice the limbs: 1.01 to 1.19 of the time of Toom's methods at 15,127 limbs, 1.02
     /// to 1.16 at 20,132 and 0.88 to 1.02 at 22,145, then 0.83 to 0.93 at 24,359 and 0.69 to 0.79
     /// at 32,420.
-    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 24_000 }
+    ///
+    /// With AVX2, from 650 limbs: measured on the same runners, the methods crossed at 493 to 542
+    /// limbs on the EPYCs and at 1694 to 1863 on the Xeon 8573C.
+    pub(in super::super) FFT_MUL_UNBALANCED = if cfg!(miri) { 125 } else { 24_000 }, avx2 = 650
 );
 
 tunable!(
     /// From this many limbs, a square is computed by the transforms. Measured on the same runners:
     /// 0.99 to 1.13 of Toom-4's time at 33,761 limbs and 0.92 to 1.09 at 40,850, then 0.83 to 0.98
     /// at 44,935 and 0.78 to 0.89 at 65,787.
-    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 44_000 }
+    ///
+    /// With AVX2, from 1300 limbs: measured on the same runners, the methods crossed at 908 to 998
+    /// limbs on the EPYCs and at 2836 on the Xeon 8573C.
+    pub(in super::super) FFT_SQR = if cfg!(miri) { 250 } else { 44_000 }, avx2 = 1300
 );
 
 /// Whether the transforms overtake Toom's methods within a few hundred limbs, which is what
-/// Newton's division needs of them: these lanes do not.
+/// Newton's division needs of them: these lanes do not. Those of AVX2 do so from some 750 to 2800
+/// limbs; the division has not been measured with them, and keeps the thresholds of these.
 pub(in super::super::super) const FAST: bool = false;
 
 /// The lanes of the transforms on this target.

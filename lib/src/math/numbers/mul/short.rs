@@ -94,8 +94,17 @@ derived!(
 
 /// From this many limbs in the shorter operand, a balanced product is computed by the transforms:
 /// for the callers that weigh a short product against a whole one.
-#[cfg(not(a_tune))]
+#[cfg(not(any(
+    a_tune,
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
+)))]
 pub(in super::super) const TRANSFORMS: usize = FFT_MUL;
+/// [`FFT_MUL`], which follows the CPU on x86-64.
+#[cfg(all(
+    not(a_tune),
+    all(target_arch = "x86_64", target_pointer_width = "64", not(miri))
+))]
+pub(in super::super) const TRANSFORMS: super::super::tune::ByCpu = FFT_MUL;
 /// [`FFT_MUL`] as the build has it: a constant for the callers that are `const` themselves.
 #[cfg(a_tune)]
 pub(in super::super) const TRANSFORMS: usize = FFT_MUL.constant();
@@ -138,7 +147,7 @@ fn split_sqr(n: usize) -> usize {
 pub(in super::super) fn mulhigh_itch(n: usize) -> usize {
     if n < MULHIGH_DC {
         0
-    } else if n >= MULHIGH_FULL {
+    } else if MULHIGH_FULL <= n {
         mul_itch(n, n)
     } else {
         let k = split(n);
@@ -151,7 +160,7 @@ pub(in super::super) fn mulhigh_itch(n: usize) -> usize {
 pub(in super::super) fn sqrhigh_itch(n: usize) -> usize {
     if n < SQRHIGH_DC {
         0
-    } else if n >= SQRHIGH_FULL {
+    } else if SQRHIGH_FULL <= n {
         sqr_itch(n)
     } else {
         let k = split_sqr(n);
@@ -183,7 +192,7 @@ pub(in super::super) unsafe fn mulhigh(
             basecase::mul_unbalanced(r, x, n, y, n);
         } else if n < MULHIGH_DC {
             mulhigh_basecase(r, x, y, n);
-        } else if n >= MULHIGH_FULL {
+        } else if MULHIGH_FULL <= n {
             mul(r, x, n, y, n, s);
         } else {
             mulhigh_dc(r, x, y, n, s);
@@ -253,7 +262,7 @@ pub(in super::super) unsafe fn sqrhigh(r: *mut u64, x: *const u64, n: usize, s: 
             basecase::sqr(r, x, n);
         } else if n < SQRHIGH_DC {
             sqrhigh_basecase(r, x, n);
-        } else if n >= SQRHIGH_FULL {
+        } else if SQRHIGH_FULL <= n {
             sqr(r, x, n, s);
         } else {
             sqrhigh_dc(r, x, n, s);

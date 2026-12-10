@@ -22,8 +22,15 @@
 //!   doubled high products comes to. `m` is only read by a product of its low half, so it is
 //!   the low half of an unsigned product (`vpmuludq`) rather than a low product. 12 instructions.
 //!
-//! The counts are of the instructions as written here, with the constants in registers; no
-//! timings were taken on an x86-64 CPU for this file.
+//! The counts are of the instructions as written here, with the constants in registers.
+//!
+//! # Speed
+//!
+//! Measured on GitHub's x86-64 runners (`bench/tune`), a product by these lanes took 0.22 to
+//! 0.28 of the time of one by the portable lanes at 16,000 limbs on EPYC 7763, 9V74 and 9V45, and
+//! 0.21 to 0.26 at 130,000; against Toom's methods 0.27 to 0.30 and 0.15 to 0.17 there, and 0.43
+//! and 0.24 on a Xeon 8573C. The thresholds of the transforms follow: see `FFT_MUL` in
+//! `portable.rs`.
 //!
 //! # The lanes of eight
 //!

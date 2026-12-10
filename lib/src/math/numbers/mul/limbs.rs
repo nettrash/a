@@ -114,7 +114,7 @@ enum Method {
 /// The method [`mul`] takes for operands of `nx >= ny` limbs.
 #[inline]
 fn method(nx: usize, ny: usize) -> Method {
-    let fft = ny >= FFT_MUL || (ny >= FFT_MUL_UNBALANCED && nx >= 2 * ny);
+    let fft = FFT_MUL <= ny || (FFT_MUL_UNBALANCED <= ny && nx >= 2 * ny);
     if fft && fft::fits(nx, ny) {
         Method::Fft
     } else if ny < KARATSUBA_MUL {
@@ -141,7 +141,7 @@ fn method(nx: usize, ny: usize) -> Method {
 /// The method [`sqr`] takes for an operand of `n` limbs.
 #[inline]
 fn sqr_method(n: usize) -> Method {
-    if n >= FFT_SQR && fft::fits(n, n) {
+    if FFT_SQR <= n && fft::fits(n, n) {
         Method::Fft
     } else if n < KARATSUBA_SQR {
         Method::Schoolbook
