@@ -74,22 +74,14 @@ impl Odd {
     pub(in super::super) fn plus(&self, a: u64, b: u64) -> u64 {
         let m = self.ring.m;
         let (s, carry) = a.overflowing_add(b);
-        if carry || s >= m {
-            s.wrapping_sub(m)
-        } else {
-            s
-        }
+        select_unpredictable(carry | (s >= m), s.wrapping_sub(m), s)
     }
 
     /// `a - b` for residues.
     #[inline(always)]
     pub(in super::super) fn minus(&self, a: u64, b: u64) -> u64 {
         let (d, borrow) = a.overflowing_sub(b);
-        if borrow {
-            d.wrapping_add(self.ring.m)
-        } else {
-            d
-        }
+        select_unpredictable(borrow, d.wrapping_add(self.ring.m), d)
     }
 
     /// The residue `a` to the power `e`: 1 for `e = 0`. From the low bit up, the bits in pairs:

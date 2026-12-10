@@ -3,6 +3,7 @@
 
 use crate::math::numbers::nat::binvert;
 pub(crate) use crate::math::poly::arith::nmod::WordMod;
+use core::hint::select_unpredictable;
 
 /// `a·w mod n` for `a, w < n`, `wp` the [`WordMod::shoup`] of `w`: Shoup's product for
 /// `n < 2^63`, reduced; the reciprocal above.
@@ -57,7 +58,7 @@ impl Redc {
         let q = lo.wrapping_mul(self.inv);
         let p = ((u128::from(q) * u128::from(self.n)) >> 64) as u64;
         let (r, b) = hi.overflowing_sub(p);
-        if b { r.wrapping_add(self.n) } else { r }
+        select_unpredictable(b, r.wrapping_add(self.n), r)
     }
 }
 

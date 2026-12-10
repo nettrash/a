@@ -11,6 +11,7 @@ use super::fp::Fp;
 use super::{ff, nmod, zn};
 use crate::math::numbers::{Number, is_prime_u64, limbs_of, nat};
 use core::cmp::Ordering;
+use core::hint::select_unpredictable;
 use std::sync::Arc;
 
 /// The good primes the factorisation tries, keeping the one with the fewest factors and the
@@ -742,7 +743,8 @@ fn recombine(
                 for q in 0..nt {
                     if narrow {
                         let v = psum128[q][j] + t128[q].0[idx[j]];
-                        psum128[q][j + 1] = if v >= p128 { v - p128 } else { v };
+                        psum128[q][j + 1] =
+                            select_unpredictable(v >= p128, v.wrapping_sub(p128), v);
                     } else {
                         let (lo, hi) = psum[q].split_at_mut(j + 1);
                         hi[0].copy_from_slice(&lo[j]);

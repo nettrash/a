@@ -23,6 +23,7 @@ use super::enum_gso::{Gso, dot};
 use crate::math::matrix::ModMatrix;
 use crate::math::numbers::nat::addmul_1;
 use crate::math::numbers::{ByteOrder, Number, from_limbs, is_prime_u64, limbs_of};
+use core::hint::select_unpredictable;
 
 /// The number of rows from which the data come from residues rather than the elimination.
 /// Measured on an Apple M4 Max, `n` from 4 to 40 on bases reduced by `lll_fp` (uniform of 10 to
@@ -66,7 +67,7 @@ impl Field {
     fn redc(self, t: u128) -> u64 {
         let m = (t as u64).wrapping_mul(self.neg_inv);
         let u = ((t + u128::from(m) * u128::from(self.p)) >> 64) as u64;
-        if u >= self.p { u - self.p } else { u }
+        select_unpredictable(u >= self.p, u.wrapping_sub(self.p), u)
     }
 
     /// `a·b mod p` for `a, b < p`, both and the result in the ordinary form.
@@ -77,7 +78,8 @@ impl Field {
 
     #[inline(always)]
     fn sub(self, a: u64, b: u64) -> u64 {
-        if a >= b { a - b } else { a + (self.p - b) }
+        let (d, borrow) = a.overflowing_sub(b);
+        select_unpredictable(borrow, d.wrapping_add(self.p), d)
     }
 
     /// `a⁻¹ mod p` for `a` not zero modulo `p`.

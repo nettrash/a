@@ -31,6 +31,7 @@ use super::super::pow::montgomery::{
 use super::super::pow::window::{Registers, Ring};
 use super::super::scratch::{Scratch, need};
 use core::cmp::Ordering;
+use core::hint::select_unpredictable;
 use core::ptr;
 
 /// The arithmetic of residues modulo an odd `n` held in registers, fully reduced.
@@ -72,17 +73,13 @@ impl Field for Mont1 {
     #[inline(always)]
     fn add(&self, a: u64, b: u64) -> u64 {
         let (s, carry) = a.overflowing_add(b);
-        if carry || s >= self.m {
-            s.wrapping_sub(self.m)
-        } else {
-            s
-        }
+        select_unpredictable(carry | (s >= self.m), s.wrapping_sub(self.m), s)
     }
 
     #[inline(always)]
     fn sub(&self, a: u64, b: u64) -> u64 {
         let (d, borrow) = a.overflowing_sub(b);
-        if borrow { d.wrapping_add(self.m) } else { d }
+        select_unpredictable(borrow, d.wrapping_add(self.m), d)
     }
 
     #[inline(always)]

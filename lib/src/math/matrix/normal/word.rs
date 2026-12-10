@@ -7,6 +7,7 @@
 use super::hermite::Rows;
 use crate::math::matrix::Matrix;
 use crate::math::numbers::{Divisor, Number};
+use core::hint::select_unpredictable;
 
 /// The multiples of the determinant below which the form is computed in words.
 pub(super) const BELOW: u64 = 1 << 63;
@@ -63,14 +64,15 @@ fn mul(a: u64, b: u64, m: Md) -> u64 {
 /// `a − b mod m` for `a, b < m`.
 #[inline(always)]
 fn sub(a: u64, b: u64, m: u64) -> u64 {
-    if a >= b { a - b } else { a + (m - b) }
+    let (d, borrow) = a.overflowing_sub(b);
+    select_unpredictable(borrow, d.wrapping_add(m), d)
 }
 
 /// `a + b mod m` for `a, b < m < 2^63`.
 #[inline(always)]
 fn add(a: u64, b: u64, m: u64) -> u64 {
     let s = a + b;
-    if s >= m { s - m } else { s }
+    select_unpredictable(s >= m, s.wrapping_sub(m), s)
 }
 
 /// `(g, x, y)` with `g = gcd(a, b) = x·a + y·b`, for `a, b` not both zero.

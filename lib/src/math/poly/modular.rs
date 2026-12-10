@@ -9,6 +9,7 @@ use crate::math::numbers::{ByteOrder, Number, from_limbs, limbs_of, nat};
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
+use core::hint::select_unpredictable;
 use core::ops::{
     Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, RemAssign, Sub, SubAssign,
 };
@@ -167,7 +168,7 @@ impl Modulus {
     pub(crate) fn add(&self, r: &mut [u64], a: &[u64]) {
         if let Some(n) = self.word() {
             let (s, c) = r[0].overflowing_add(a[0]);
-            r[0] = if c || s >= n { s.wrapping_sub(n) } else { s };
+            r[0] = select_unpredictable(c | (s >= n), s.wrapping_sub(n), s);
             return;
         }
         let carry = nat::add_assign(r, a);
@@ -181,7 +182,7 @@ impl Modulus {
     pub(crate) fn sub(&self, r: &mut [u64], a: &[u64]) {
         if let Some(n) = self.word() {
             let (s, b) = r[0].overflowing_sub(a[0]);
-            r[0] = if b { s.wrapping_add(n) } else { s };
+            r[0] = select_unpredictable(b, s.wrapping_add(n), s);
             return;
         }
         if nat::sub_assign(r, a) {
@@ -1318,11 +1319,7 @@ fn word_scale(a: &[u64], f: u64, w: &super::arith::nmod::WordMod) -> Vec<u64> {
                 let carry = u64::from(t as u64 != 0);
                 let (hi, o1) = ((t >> 64) as u64).overflowing_add((mn >> 64) as u64);
                 let (hi, o2) = hi.overflowing_add(carry);
-                if o1 || o2 || hi >= n {
-                    hi.wrapping_sub(n)
-                } else {
-                    hi
-                }
+                select_unpredictable(o1 | o2 | (hi >= n), hi.wrapping_sub(n), hi)
             })
             .collect()
     } else {

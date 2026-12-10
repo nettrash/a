@@ -31,6 +31,7 @@ use super::prime::Fp;
 use super::prime_form::{Form, held, inline};
 use crate::math::field::arith::{Prime, limbs_of};
 use crate::math::numbers::Number;
+use core::hint::select_unpredictable;
 use std::sync::OnceLock;
 
 /// The most elements of a field with tables: three tables of 16-bit entries, `6q` bytes, at most
@@ -290,7 +291,7 @@ impl<'a> Walk<'a> {
         for (s, pj, ct) in &self.lows {
             let u = (v >> s) & self.dm;
             let w = u + ct[t as usize];
-            let w = if w >= p { w - p } else { w };
+            let w = select_unpredictable(w >= p, w.wrapping_sub(p), w);
             let d = w.wrapping_sub(u);
             v = v.wrapping_add(d << s);
             e = e.wrapping_add(d.wrapping_mul(*pj));
@@ -303,7 +304,7 @@ impl<'a> Walk<'a> {
     fn plus_one(&self, v: u32, e: u32) -> u16 {
         let w0 = v & self.dm;
         let s = w0 + self.one;
-        let s = if s >= self.p { s - self.p } else { s };
+        let s = select_unpredictable(s >= self.p, s.wrapping_sub(self.p), s);
         (e - w0 + s) as u16
     }
 
@@ -339,7 +340,7 @@ impl<'a> Walk<'a> {
                 let s = self.b * i as u32;
                 let u = (acc >> s) & self.dm;
                 let w = u + ct[((xv >> s) & self.dm) as usize];
-                let w = if w >= self.p { w - self.p } else { w };
+                let w = select_unpredictable(w >= self.p, w.wrapping_sub(self.p), w);
                 let d = w.wrapping_sub(u);
                 acc = acc.wrapping_add(d << s);
                 e = e.wrapping_add(d.wrapping_mul(self.pw[i]));
@@ -713,7 +714,7 @@ impl Zech {
             return ZERO;
         }
         let s = x + y;
-        if s >= self.n { s - self.n } else { s }
+        select_unpredictable(s >= self.n, s.wrapping_sub(self.n), s)
     }
 
     /// The sum of two logarithms: `hˣ + hʸ = h^(x + log(1 + h^(y − x)))`.
@@ -725,13 +726,14 @@ impl Zech {
         if y == ZERO {
             return x;
         }
-        let d = if y >= x { y - x } else { y + self.n - x };
+        let (d, borrow) = y.overflowing_sub(x);
+        let d = select_unpredictable(borrow, d.wrapping_add(self.n), d);
         let z = self.t().plus[d as usize];
         if z == u16::MAX {
             return ZERO;
         }
         let s = x + u32::from(z);
-        if s >= self.n { s - self.n } else { s }
+        select_unpredictable(s >= self.n, s.wrapping_sub(self.n), s)
     }
 
     /// The negation of a logarithm: `−1 = h^((q − 1)/2)` for odd `p`, `−a = a` for `p = 2`.
@@ -741,7 +743,7 @@ impl Zech {
             return x;
         }
         let s = x + self.n / 2;
-        if s >= self.n { s - self.n } else { s }
+        select_unpredictable(s >= self.n, s.wrapping_sub(self.n), s)
     }
 
     /// `e mod (q − 1)`.

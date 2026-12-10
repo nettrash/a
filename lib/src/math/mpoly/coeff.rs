@@ -5,6 +5,7 @@ use crate::math::poly::arith::nmod::WordMod;
 use crate::math::poly::{ModPolynomial, Polynomial};
 use crate::math::rational::Rational;
 use core::fmt;
+use core::hint::select_unpredictable;
 
 /// The arithmetic modulo a prime of one word: the prime and its precomputed reduction. Two are
 /// equal when their primes are.
@@ -347,18 +348,11 @@ impl sealed::Coefficient for u64 {
     }
     fn add(c: &WordPrime, a: &Self, b: &Self) -> Self {
         let (s, over) = a.overflowing_add(*b);
-        if over || s >= c.p {
-            s.wrapping_sub(c.p)
-        } else {
-            s
-        }
+        select_unpredictable(over | (s >= c.p), s.wrapping_sub(c.p), s)
     }
     fn sub(c: &WordPrime, a: &Self, b: &Self) -> Self {
-        if a >= b {
-            a - b
-        } else {
-            a.wrapping_sub(*b).wrapping_add(c.p)
-        }
+        let (d, borrow) = a.overflowing_sub(*b);
+        select_unpredictable(borrow, d.wrapping_add(c.p), d)
     }
     fn mul(c: &WordPrime, a: &Self, b: &Self) -> Self {
         let t = u128::from(*a) * u128::from(*b);
