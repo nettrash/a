@@ -242,6 +242,13 @@ mod cpu {
                 if avx2() { self.avx2 } else { self.other }
             }
 
+            /// The larger of the value on this CPU and `other`.
+            #[inline(always)]
+            pub(crate) fn max(self, other: usize) -> usize {
+                let value = self.get();
+                if value > other { value } else { other }
+            }
+
             /// The smaller of the two constants: a length below it is below the threshold on
             /// every CPU, which the comparisons find without asking which CPU this is.
             #[inline(always)]

@@ -54,13 +54,20 @@ tunable!(
     // Without the fast transforms (see `MU_QUOTIENT`), with quotients of eight times the divisor:
     // 1.05 to 1.12 of the time of divide and conquer for a divisor of 394 limbs, 0.97 to 1.01 for
     // 840, 0.96 to 1.00 for 1016 and 0.92 to 0.98 for 1228.
+    //
+    // With AVX2 on x86-64 (the lanes of `mul/fft/x86_64.rs`), from 400 limbs. Measured on the
+    // runners with quotients of eight times the divisor, Newton's method took 0.79 to 0.87 of the
+    // time of divide and conquer for a divisor of 394 limbs on the EPYC 7763, 9V74 and 9V45, 0.94
+    // on the Xeon 8370C and 1.22 on the Xeon 8573C, 6975P-C and 6973P-C, whose products modulo
+    // `B^m - 1` were folded at that length when it was measured; for 575 limbs 0.64 to 0.71, 0.78
+    // and 0.91. They crossed at 247 to 359 limbs on the EPYCs and the 8370C, at 575 on the others.
     pub(in super::super) MU_DIV = if cfg!(miri) {
         24
     } else if FAST {
         128
     } else {
         1024
-    }
+    }, avx2 = 400
 );
 
 tunable!(
@@ -77,13 +84,20 @@ tunable!(
     // limbs by a divisor of 1024, and still 1.4 to 1.5 times for one of 28,274. With those products
     // folded (see `CYCLIC_MIN`) it took 1.21 to 1.26 times as long for a quotient of 691 limbs,
     // 1.00 to 1.04 for 5597, 0.94 to 0.98 for 9912 and 0.90 to 0.94 for 25,704.
+    //
+    // With AVX2 on x86-64, from 1400 limbs. Measured on the runners by a divisor of 1024 limbs,
+    // Newton's method took 0.78 to 0.86 of the time of divide and conquer for a quotient of 1478
+    // limbs on the EPYCs, 0.97 on the Xeon 8370C and 1.12 to 1.16 on the Xeon 8573C, 6975P-C and
+    // 6973P-C; for 2614 limbs 0.69 to 0.76, 0.87 and 0.99 to 1.01. They crossed at 691 to 919
+    // limbs on the EPYCs, at 1478 on the 8370C and at 2875 on the others: the threshold gives up
+    // as much on the ones as it costs on the others.
     pub(in super::super) MU_QUOTIENT = if cfg!(miri) {
         40
     } else if FAST {
         768
     } else {
         10_000
-    }
+    }, avx2 = 1400
 );
 
 tunable!(
@@ -97,13 +111,20 @@ tunable!(
     //
     // Without the fast transforms (see `MU_QUOTIENT`), no prepared division does: it has not been
     // measured there.
+    //
+    // With AVX2 on x86-64, from 400 limbs. Measured on the runners, a number of twice the limbs
+    // of a prepared divisor of 394 took 0.71 to 0.79 of the time of divide and conquer on the
+    // EPYCs, 0.88 on the Xeon 8370C and 1.15 to 1.16 on the Xeon 8573C, 6975P-C and 6973P-C; of
+    // 575 limbs 0.58 to 0.65, 0.72 and 0.85 to 0.87. They crossed at 225 to 327 limbs on the
+    // EPYCs, at 359 on the 8370C and at 523 to 575 on the others.
     MU_PREPARED = if cfg!(miri) {
         40
     } else if FAST {
         256
     } else {
         usize::MAX / 4
-    }
+    },
+    avx2 = 400
 );
 
 /// Below this many limbs, an inverse is a division of `B^(2n) - 1` (see [`invert`]). Measured on an
@@ -119,13 +140,20 @@ tunable!(
     // Without the fast transforms, every such product is folded: the divisions measured with them
     // by the portable lanes took 1.4 times as long and more (see `MU_QUOTIENT`), up to the longest
     // measured, a modulus of some 1000 limbs.
+    //
+    // With AVX2 on x86-64, from 800 limbs. Measured on the runners, making a divisor of `n` limbs
+    // ready and dividing once by it, with the last step of the inverse by the transforms, took
+    // 0.90 to 0.93 of the time with it folded for 804 limbs on the EPYCs and 0.98 to 1.03 on the
+    // Xeons; for 377 limbs 0.99 to 1.03 and 1.07 to 1.11, for 1421 limbs 0.84 to 0.87 and 0.92 to
+    // 0.98. They crossed at 455 to 500 limbs on the EPYCs and at 1292 to 1421 on the Xeons.
     CYCLIC_MIN = if cfg!(miri) {
         40
     } else if FAST {
         300
     } else {
         usize::MAX / 4
-    }
+    },
+    avx2 = 800
 );
 
 tunable!(
@@ -135,19 +163,27 @@ tunable!(
     /// limbs were 24–31% faster from 100 than from 300; from 60 to 100 as fast, and at 140 a divisor of
     /// 128 limbs 26% slower.
     // Without the fast transforms, as [`CYCLIC_MIN`].
+    //
+    // With AVX2 on x86-64, from 350 limbs. Measured on the runners, divisions with quotients of
+    // eight times a divisor of 354 limbs took 0.74 to 0.82 of the time with those products folded
+    // on the EPYCs, 0.96 on the Xeon 8370C and 1.12 to 1.13 on the Xeon 8573C, 6975P-C and
+    // 6973P-C; of 515 limbs 0.65 to 0.70, 0.84 and 0.97 to 0.98; of 243 limbs 0.83 to 0.90, 1.11
+    // and 1.26 to 1.27. They crossed at 183 to 243 limbs on the EPYCs, at 354 on the 8370C and at
+    // 515 on the others.
     CYCLIC_MIN_SHARED = if cfg!(miri) {
         30
     } else if FAST {
         80
     } else {
         usize::MAX / 4
-    }
+    },
+    avx2 = 350
 );
 
 /// Whether a division of `nn` limbs by a prepared divisor of `dn` takes Newton's method.
 #[inline]
 pub(in super::super) fn mu_prepared(nn: usize, dn: usize) -> bool {
-    dn >= MU_PREPARED && nn >= dn + MU_PREPARED.max(3)
+    MU_PREPARED <= dn && nn >= dn + MU_PREPARED.max(3)
 }
 
 /// Whether a division of `nn` limbs by `dn` takes Newton's method: from [`MU_DIV`] limbs in the
@@ -161,7 +197,7 @@ pub(in super::super) fn mu_prepared(nn: usize, dn: usize) -> bool {
 /// `div_q_top`), whose division is balanced.
 #[inline]
 pub(in super::super) fn mu(nn: usize, dn: usize) -> bool {
-    dn >= MU_DIV && nn >= dn + MU_QUOTIENT.max(3) && 8 * (nn - dn) >= dn
+    MU_DIV <= dn && nn >= dn + MU_QUOTIENT.max(3) && 8 * (nn - dn) >= dn
 }
 
 // Products modulo `B^m - 1`
@@ -183,7 +219,7 @@ impl Modulus {
         } else {
             CYCLIC_MIN
         };
-        if min >= from
+        if from <= min
             && let Some(p) = cyclic(min, shorter)
         {
             Modulus::Cyclic(p)

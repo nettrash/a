@@ -50,7 +50,7 @@ tunable!(
 
 /// Whether the transforms overtake Toom's methods within a few hundred limbs, which is what
 /// Newton's division needs of them: these lanes do not. Those of AVX2 do so from some 750 to 2800
-/// limbs; the division has not been measured with them, and keeps the thresholds of these.
+/// limbs, and the division's thresholds have a value of their own for them (`div/newton.rs`).
 pub(in super::super::super) const FAST: bool = false;
 
 /// The lanes of the transforms on this target.
