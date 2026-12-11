@@ -122,27 +122,7 @@ const MULTIMODULAR: usize = if cfg!(miri) { 4 } else { 48 };
 
 /// The coefficients as `i128`, each of at most 112 bits.
 fn small(a: &[Number]) -> Vec<i128> {
-    a.iter()
-        .map(|c| {
-            // At most 16 significant bytes, loaded at once: the low 16 of a little-endian
-            // vector (zeros above the value are harmless), the last 16 of a big-endian one.
-            let v = &c.value;
-            let k = v.len().min(16);
-            let mut b = [0u8; 16];
-            let m = if c.byte_order == ByteOrder::LittleEndian {
-                b[..k].copy_from_slice(&v[..k]);
-                u128::from_le_bytes(b)
-            } else {
-                b[16 - k..].copy_from_slice(&v[v.len() - k..]);
-                u128::from_be_bytes(b)
-            };
-            if c.is_negative() {
-                -(m as i128)
-            } else {
-                m as i128
-            }
-        })
-        .collect()
+    a.iter().map(small_one).collect()
 }
 
 /// The product of `a` and `b` (a square when `b` is `None`) by the number-theoretic transforms of
@@ -185,8 +165,69 @@ pub(crate) fn multimodular(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Num
 }
 
 /// Up to this many coefficients in the shorter operand, a product of small coefficients by
-/// [`words`].
-const WORDS: usize = if cfg!(miri) { 4 } else { 12 };
+/// [`words`]: measured on an Apple M4 against Kronecker substitution and the transforms, 0.74
+/// to 0.82 of their time from 13 to 48 coefficients of 32 and of 64 bits, and level at 64.
+const WORDS: usize = if cfg!(miri) { 4 } else { 48 };
+
+/// Up to this many coefficients in the longer operand, [`words`] keeps its integers in arrays.
+const WORDS_INLINE: usize = 8;
+
+/// `c += x y` for polynomials of machine integers whose sums of products fit an `i128`;
+/// `narrow` when every coefficient fits an `i64`, a product then one widening multiplication.
+#[inline(always)]
+fn convolve(c: &mut [i128], x: &[i128], y: &[i128], narrow: bool) {
+    if narrow {
+        for (i, &u) in x.iter().enumerate() {
+            if u == 0 {
+                continue;
+            }
+            let u = i128::from(u as i64);
+            for (o, &v) in c[i..].iter_mut().zip(y) {
+                *o += u * i128::from(v as i64);
+            }
+        }
+    } else {
+        for (i, &u) in x.iter().enumerate() {
+            if u == 0 {
+                continue;
+            }
+            for (o, &v) in c[i..].iter_mut().zip(y) {
+                *o += u * v;
+            }
+        }
+    }
+}
+
+/// A coefficient as an `i128`, of at most 112 bits.
+#[inline(always)]
+fn small_one(c: &Number) -> i128 {
+    // At most 16 significant bytes, loaded at once: the low 16 of a little-endian vector
+    // (zeros above the value are harmless), the last 16 of a big-endian one.
+    let v = &c.value;
+    let k = v.len().min(16);
+    let mut b = [0u8; 16];
+    let m = if c.byte_order == ByteOrder::LittleEndian {
+        b[..k].copy_from_slice(&v[..k]);
+        u128::from_le_bytes(b)
+    } else {
+        b[16 - k..].copy_from_slice(&v[v.len() - k..]);
+        u128::from_be_bytes(b)
+    };
+    if c.is_negative() {
+        -(m as i128)
+    } else {
+        m as i128
+    }
+}
+
+/// The number of the machine integer `v`.
+#[inline(always)]
+fn number_of(v: i128) -> Number {
+    let m = v.unsigned_abs();
+    let mut n = from_limbs(&[m as u64, (m >> 64) as u64], ByteOrder::LittleEndian);
+    n.negative = v < 0;
+    n
+}
 
 /// The schoolbook product of `a` and `b` (a square when `b` is `None`) in machine integers,
 /// when every sum of products fits an `i128`: the coefficients read once, each coefficient of
@@ -199,31 +240,50 @@ fn words(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Number>> {
         return None;
     }
     let (ba, bb) = (max_bits(a), b.map_or(max_bits(a), max_bits));
-    if ba + bb + bits_of(la.min(lb)) > 126 {
-        return if ba.max(bb) <= 64 { words3(a, b) } else { None };
+    // Sums past an `i128`: in three words, for coefficients of at most 64 bits.
+    let wide = ba + bb + bits_of(la.min(lb)) > 126;
+    if wide && ba.max(bb) > 64 {
+        return None;
+    }
+    let narrow = ba.max(bb) <= 63;
+    let len = la + lb - 1;
+    if la.max(lb) <= WORDS_INLINE {
+        // Short operands: the integers in arrays, no vector but the result's.
+        let mut x = [0i128; WORDS_INLINE];
+        let mut y = [0i128; WORDS_INLINE];
+        for (o, n) in x.iter_mut().zip(a) {
+            *o = small_one(n);
+        }
+        match b {
+            Some(b) => {
+                for (o, n) in y.iter_mut().zip(b) {
+                    *o = small_one(n);
+                }
+            }
+            None => y = x,
+        }
+        if wide {
+            let mut pos = [(0u128, 0u64); 2 * WORDS_INLINE - 1];
+            let mut neg = [(0u128, 0u64); 2 * WORDS_INLINE - 1];
+            convolve3(&mut pos[..len], &mut neg[..len], &x[..la], &y[..lb]);
+            return Some((0..len).map(|k| number_of3(pos[k], neg[k])).collect());
+        }
+        let mut c = [0i128; 2 * WORDS_INLINE - 1];
+        convolve(&mut c[..len], &x[..la], &y[..lb], narrow);
+        return Some(c[..len].iter().map(|&v| number_of(v)).collect());
     }
     let x = small(a);
     let y = b.map(small);
     let y = y.as_deref().unwrap_or(&x);
-    let mut c = vec![0i128; la + lb - 1];
-    for (i, &u) in x.iter().enumerate() {
-        if u == 0 {
-            continue;
-        }
-        for (o, &v) in c[i..].iter_mut().zip(y) {
-            *o += u * v;
-        }
+    if wide {
+        let mut pos = vec![(0u128, 0u64); len];
+        let mut neg = vec![(0u128, 0u64); len];
+        convolve3(&mut pos, &mut neg, &x, y);
+        return Some(pos.into_iter().zip(neg).map(|(p, n)| number_of3(p, n)).collect());
     }
-    Some(
-        c.into_iter()
-            .map(|v| {
-                let m = v.unsigned_abs();
-                let mut n = from_limbs(&[m as u64, (m >> 64) as u64], ByteOrder::LittleEndian);
-                n.negative = v < 0;
-                n
-            })
-            .collect(),
-    )
+    let mut c = vec![0i128; len];
+    convolve(&mut c, &x, y, narrow);
+    Some(c.into_iter().map(number_of).collect())
 }
 
 /// Up to this many coefficients in the shorter operand, a product of large coefficients by the
@@ -300,17 +360,13 @@ fn limbs_school(a: &[Number], b: Option<&[Number]>) -> Vec<Number> {
     out
 }
 
-/// [`words`] for coefficients of up to 64 bits whose sums need more than an `i128`: the sums of
-/// the positive and of the negative products apart, each in three words.
-fn words3(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Number>> {
-    let la = a.len();
-    let lb = b.map_or(la, <[Number]>::len);
-    let x = small(a);
-    let y = b.map(small);
-    let y = y.as_deref().unwrap_or(&x);
-    // (low 128 bits, high word) of the positive and the negative sums.
-    let mut pos = vec![(0u128, 0u64); la + lb - 1];
-    let mut neg = vec![(0u128, 0u64); la + lb - 1];
+/// The low 128 bits and the high word of a sum of products of words.
+type Sum3 = (u128, u64);
+
+/// [`convolve`] for coefficients of up to 64 bits whose sums need more than an `i128`: the sums
+/// of the positive and of the negative products apart, each in three words.
+#[inline(always)]
+fn convolve3(pos: &mut [Sum3], neg: &mut [Sum3], x: &[i128], y: &[i128]) {
     for (i, &u) in x.iter().enumerate() {
         if u == 0 {
             continue;
@@ -327,25 +383,27 @@ fn words3(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Number>> {
             *s = (lo, s.1 + u64::from(c));
         }
     }
-    Some(
-        pos.into_iter()
-            .zip(neg)
-            .map(|((pl, ph), (nl, nh))| {
-                let negative = (ph, pl) < (nh, nl);
-                let ((al, ah), (bl, bh)) = if negative {
-                    ((nl, nh), (pl, ph))
-                } else {
-                    ((pl, ph), (nl, nh))
-                };
-                let (lo, b) = al.overflowing_sub(bl);
-                let hi = ah - bh - u64::from(b);
-                let mut n =
-                    from_limbs(&[lo as u64, (lo >> 64) as u64, hi], ByteOrder::LittleEndian);
-                n.negative = negative && !n.is_zero();
-                n
-            })
-            .collect(),
-    )
+}
+
+/// The number of the sum of positive products `p` less that of the negative ones `n`.
+#[inline(always)]
+fn number_of3((pl, ph): Sum3, (nl, nh): Sum3) -> Number {
+    let negative = (ph, pl) < (nh, nl);
+    let ((al, ah), (bl, bh)) = if negative {
+        ((nl, nh), (pl, ph))
+    } else {
+        ((pl, ph), (nl, nh))
+    };
+    let (lo, b) = al.overflowing_sub(bl);
+    let hi = ah - bh - u64::from(b);
+    let mut n = from_limbs(&[lo as u64, (lo >> 64) as u64, hi], ByteOrder::LittleEndian);
+    n.negative = negative && !n.is_zero();
+    n
+}
+
+/// The product of the polynomial `b` by the constant `x`.
+fn by_constant(x: &Number, b: &[Number]) -> Vec<Number> {
+    b.iter().map(|y| x * y).collect()
 }
 
 /// The product of `a` and `b`, both not empty, by the schoolbook method for a constant, the
@@ -353,7 +411,11 @@ fn words3(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Number>> {
 pub(crate) fn mul(a: &[Number], b: &[Number]) -> Vec<Number> {
     let short = a.len().min(b.len());
     if short <= SCHOOL {
-        return crate::math::poly::coeff::sealed::schoolbook(a, b);
+        return if a.len() == 1 {
+            by_constant(&a[0], b)
+        } else {
+            by_constant(&b[0], a)
+        };
     }
     if short <= WORDS
         && let Some(c) = words(a, Some(b))
@@ -374,7 +436,7 @@ pub(crate) fn mul(a: &[Number], b: &[Number]) -> Vec<Number> {
 /// The square of `a`, not empty.
 pub(crate) fn sqr(a: &[Number]) -> Vec<Number> {
     if a.len() <= SCHOOL {
-        return crate::math::poly::coeff::sealed::schoolbook(a, a);
+        return vec![&a[0] * &a[0]];
     }
     if a.len() <= WORDS
         && let Some(c) = words(a, None)

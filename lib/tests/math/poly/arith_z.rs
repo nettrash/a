@@ -51,6 +51,63 @@ fn integer_products_agree_with_the_oracle() {
 }
 
 #[test]
+fn integer_products_in_machine_integers_at_their_bounds() {
+    // The products kept in machine integers: lengths about the arrays' (8) and the method's
+    // (48, and four times that in the longer operand) bounds, coefficients about 63 and 64 bits
+    // (one widening multiplication, sums in an `i128`, sums in three words) and the extreme
+    // values of each sign, so that every sum reaches its bound.
+    let mut s = 0x0123_4567_89AB_CDEF;
+    let lens = [1, 2, 7, 8, 9, 12, 13, 47, 48, 49, 192, 193];
+    let lens = &lens[..size(lens.len(), 6)];
+    for bits in [1usize, 31, 32, 62, 63, 64, 65, 100, 112] {
+        let top = (Number::from(1) << bits) - Number::from(1);
+        for kind in 0..3 {
+            let c = |s: &mut u64, len: usize| -> Polynomial<Number> {
+                Polynomial::new(
+                    (0..len)
+                        .map(|_| match kind {
+                            // Every coefficient the largest, of one sign.
+                            0 => top.clone(),
+                            // The largest, of either sign.
+                            1 if xorshift(s) & 1 == 0 => top.clone(),
+                            1 => -top.clone(),
+                            // Random, with zeros.
+                            _ => match below(s, 6) {
+                                0 => Number::from(0),
+                                1 => -top.clone(),
+                                _ => {
+                                    let x = number(s, 15) % &(&top + Number::from(1));
+                                    if xorshift(s) & 1 == 0 { x } else { -x }
+                                }
+                            },
+                        })
+                        .collect(),
+                )
+            };
+            for &la in lens {
+                for &lb in lens {
+                    if la.min(lb) > size(49, 9) {
+                        continue;
+                    }
+                    let (a, b) = (c(&mut s, la), c(&mut s, lb));
+                    assert_eq!(
+                        (&a * &b).coeffs(),
+                        &trim(oracle_mul(a.coeffs(), b.coeffs()))[..],
+                        "bits {bits} kind {kind} {la}x{lb}"
+                    );
+                }
+                let a = c(&mut s, la);
+                assert_eq!(
+                    a.sqr().coeffs(),
+                    &trim(oracle_mul(a.coeffs(), a.coeffs()))[..],
+                    "bits {bits} kind {kind} {la} squared"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn integer_products_with_borrows_across_fields() {
     // Coefficients of alternating signs and at the bound of the field, whose fields borrow.
     let big = Number::from_str_radix(&"f".repeat(64), 16, ByteOrder::BigEndian).unwrap();
