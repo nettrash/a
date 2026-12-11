@@ -198,6 +198,35 @@ fn convolve(c: &mut [i128], x: &[i128], y: &[i128], narrow: bool) {
     }
 }
 
+/// `c = x²` as [`convolve`], `c` zero on entry: the products of two different coefficients
+/// once, doubled, and the squares added.
+#[inline(always)]
+fn convolve_sqr(c: &mut [i128], x: &[i128], narrow: bool) {
+    for (i, &u) in x.iter().enumerate() {
+        if u == 0 {
+            continue;
+        }
+        let rest = &x[i + 1..];
+        if narrow {
+            let u = i128::from(u as i64);
+            for (o, &v) in c[2 * i + 1..].iter_mut().zip(rest) {
+                *o += u * i128::from(v as i64);
+            }
+        } else {
+            for (o, &v) in c[2 * i + 1..].iter_mut().zip(rest) {
+                *o += u * v;
+            }
+        }
+    }
+    for (k, o) in c.iter_mut().enumerate() {
+        *o *= 2;
+        if k % 2 == 0 {
+            let u = x[k / 2];
+            *o += u * u;
+        }
+    }
+}
+
 /// A coefficient as an `i128`, of at most 112 bits.
 #[inline(always)]
 fn small_one(c: &Number) -> i128 {
@@ -265,24 +294,37 @@ fn words(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Number>> {
         if wide {
             let mut pos = [(0u128, 0u64); 2 * WORDS_INLINE - 1];
             let mut neg = [(0u128, 0u64); 2 * WORDS_INLINE - 1];
-            convolve3(&mut pos[..len], &mut neg[..len], &x[..la], &y[..lb]);
+            if b.is_some() {
+                convolve3(&mut pos[..len], &mut neg[..len], &x[..la], &y[..lb]);
+            } else {
+                convolve3_sqr(&mut pos[..len], &mut neg[..len], &x[..la]);
+            }
             return Some((0..len).map(|k| number_of3(pos[k], neg[k])).collect());
         }
         let mut c = [0i128; 2 * WORDS_INLINE - 1];
-        convolve(&mut c[..len], &x[..la], &y[..lb], narrow);
+        if b.is_some() {
+            convolve(&mut c[..len], &x[..la], &y[..lb], narrow);
+        } else {
+            convolve_sqr(&mut c[..len], &x[..la], narrow);
+        }
         return Some(c[..len].iter().map(|&v| number_of(v)).collect());
     }
     let x = small(a);
     let y = b.map(small);
-    let y = y.as_deref().unwrap_or(&x);
     if wide {
         let mut pos = vec![(0u128, 0u64); len];
         let mut neg = vec![(0u128, 0u64); len];
-        convolve3(&mut pos, &mut neg, &x, y);
+        match &y {
+            Some(y) => convolve3(&mut pos, &mut neg, &x, y),
+            None => convolve3_sqr(&mut pos, &mut neg, &x),
+        }
         return Some(pos.into_iter().zip(neg).map(|(p, n)| number_of3(p, n)).collect());
     }
     let mut c = vec![0i128; len];
-    convolve(&mut c, &x, y, narrow);
+    match &y {
+        Some(y) => convolve(&mut c, &x, y, narrow),
+        None => convolve_sqr(&mut c, &x, narrow),
+    }
     Some(c.into_iter().map(number_of).collect())
 }
 
@@ -381,6 +423,37 @@ fn convolve3(pos: &mut [Sum3], neg: &mut [Sum3], x: &[i128], y: &[i128]) {
             };
             let (lo, c) = s.0.overflowing_add(t);
             *s = (lo, s.1 + u64::from(c));
+        }
+    }
+}
+
+/// `x²` as [`convolve3`], the sums zero on entry: the products of two different coefficients
+/// once, doubled, and the squares added to the positive sums.
+#[inline(always)]
+fn convolve3_sqr(pos: &mut [Sum3], neg: &mut [Sum3], x: &[i128]) {
+    for (i, &u) in x.iter().enumerate() {
+        if u == 0 {
+            continue;
+        }
+        let um = u.unsigned_abs();
+        for (j, &v) in x.iter().enumerate().skip(i + 1) {
+            let t = um * v.unsigned_abs();
+            let s = if (u < 0) != (v < 0) {
+                &mut neg[i + j]
+            } else {
+                &mut pos[i + j]
+            };
+            let (lo, c) = s.0.overflowing_add(t);
+            *s = (lo, s.1 + u64::from(c));
+        }
+    }
+    for (k, (p, n)) in pos.iter_mut().zip(neg.iter_mut()).enumerate() {
+        *p = (p.0 << 1, (p.1 << 1) | (p.0 >> 127) as u64);
+        *n = (n.0 << 1, (n.1 << 1) | (n.0 >> 127) as u64);
+        if k % 2 == 0 {
+            let m = x[k / 2].unsigned_abs();
+            let (lo, c) = p.0.overflowing_add(m * m);
+            *p = (lo, p.1 + u64::from(c));
         }
     }
 }
