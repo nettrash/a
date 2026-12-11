@@ -11,7 +11,7 @@
 //! percent more, so that two methods as fast as each other keep the simpler one). The rows are the scoreboards':
 //! `ours_ns` the method above, `ref_ns` the method below, and the crossover kept is printed to
 //! the standard error.
-use crate::math::numbers::{nat, tune};
+use crate::math::numbers::{ByteOrder, Divisor, from_limbs, nat, tune};
 use crate::probe::{Rng, ab};
 
 /// A threshold no size reaches (and that the sums of the derived thresholds do not overflow).
@@ -35,6 +35,15 @@ enum Kind {
     DivLong,
     /// `1024 + n` limbs by 1024, quotient and remainder.
     DivBy1024,
+    /// A [`Divisor`] of `n` limbs made and a number of `2n` divided by it, by Newton's method
+    /// whatever the sizes: the inverse of all its limbs, whose products modulo `B^m - 1` share
+    /// no operand.
+    Prepare,
+    /// `2n` limbs by a [`Divisor`] of `n` made once, quotient and remainder.
+    Prepared,
+    /// `9n` limbs by `n`, quotient and remainder, by Newton's method whatever the sizes: several
+    /// blocks, whose products share the inverse and the divisor.
+    NewtonLong,
 }
 
 struct Threshold {
@@ -67,8 +76,26 @@ const THRESHOLDS: &[Threshold] = &[
     t("MULHIGH_DC", Kind::MulHigh, "mulhigh n: Mulders over rows", 16, 160, 6),
     t("SQRHIGH_DC", Kind::SqrHigh, "sqrhigh n: Mulders over rows", 9, 48, 1),
     t("DC_DIV", Kind::DivQr, "div_qr 2n / n: divide and conquer over schoolbook", 12, 120, 4),
+    // Before the thresholds of Newton's method, which it is then measured with.
+    t(
+        "CYCLIC_MIN_SHARED",
+        Kind::NewtonLong,
+        "div_qr 9n / n by Newton: products modulo B^m - 1 by the transforms over folded ones",
+        40,
+        3000,
+        0,
+    ),
+    t(
+        "CYCLIC_MIN",
+        Kind::Prepare,
+        "Divisor of n limbs made, 2n / n by it: the inverse's last step by the transforms over folded",
+        60,
+        12_000,
+        0,
+    ),
     t("MU_DIV", Kind::DivLong, "div_qr 9n / n: Newton over divide and conquer", 32, 3000, 0),
     t("MU_QUOTIENT", Kind::DivBy1024, "div_qr (1024 + n) / 1024: Newton over divide and conquer", 128, 30_000, 0),
+    t("MU_PREPARED", Kind::Prepared, "2n / n by a Divisor made once: Newton over divide and conquer", 32, 3000, 0),
     Threshold {
         folded: true,
         ..t("MU_DIV", Kind::DivLong, "div_qr 9n / n: Newton with folded products over divide and conquer", 32, 3000, 0)
@@ -121,9 +148,25 @@ fn operation(kind: Kind, n: usize, rng: &mut Rng) -> Box<dyn FnMut()> {
                 std::hint::black_box(&r);
             })
         }
-        Kind::DivQr | Kind::DivLong | Kind::DivBy1024 => {
+        Kind::Prepare | Kind::Prepared => {
+            let d = from_limbs(&normalized(rng, n), ByteOrder::LittleEndian);
+            let a = from_limbs(&rng.limbs(2 * n), ByteOrder::LittleEndian);
+            if matches!(kind, Kind::Prepare) {
+                Box::new(move || {
+                    std::hint::black_box(Divisor::new(&d).div_rem(&a));
+                })
+            } else {
+                // One divisor for each method: what it prepares, it keeps.
+                let mut divisor = None;
+                Box::new(move || {
+                    let divisor = divisor.get_or_insert_with(|| Divisor::new(&d));
+                    std::hint::black_box(divisor.div_rem(&a));
+                })
+            }
+        }
+        Kind::DivQr | Kind::DivLong | Kind::DivBy1024 | Kind::NewtonLong => {
             let (dn, qn) = match kind {
-                Kind::DivLong => (n, 8 * n),
+                Kind::DivLong | Kind::NewtonLong => (n, 8 * n),
                 Kind::DivBy1024 => (1024, n),
                 _ => (n, n),
             };
@@ -147,6 +190,7 @@ pub fn main(samples: usize) {
     // What was kept for the thresholds that a later one moves aside while it is placed (0: the
     // constant).
     let (mut kept_fft_mul, mut kept_divisor, mut kept_quotient) = (0, 0, 0);
+    let (mut kept_cyclic, mut kept_shared) = (0, 0);
     for th in THRESHOLDS {
         if !only.is_empty() && !only.split(',').any(|o| o == th.name) {
             continue;
@@ -162,6 +206,17 @@ pub fn main(samples: usize) {
         if th.folded {
             tune::set("CYCLIC_MIN", OFF);
             tune::set("CYCLIC_MIN_SHARED", OFF);
+        }
+        // Newton's method for any division while the way of its products is placed, and the
+        // shared products folded while the others are.
+        if matches!(th.kind, Kind::NewtonLong) {
+            tune::set("MU_DIV", 3);
+            tune::set("MU_QUOTIENT", 3);
+            // The inverse the same on both sides.
+            tune::set("CYCLIC_MIN", OFF);
+        }
+        if matches!(th.kind, Kind::Prepare) {
+            tune::set("MU_PREPARED", 3);
         }
         let mut sizes = Vec::new();
         let mut n = th.lo;
@@ -209,15 +264,25 @@ pub fn main(samples: usize) {
         if matches!(th.kind, Kind::MulTwice) {
             tune::set("FFT_MUL", kept_fft_mul);
         }
-        if th.folded {
+        if matches!(th.kind, Kind::NewtonLong) {
+            tune::set("MU_DIV", 0);
+            tune::set("MU_QUOTIENT", 0);
             tune::set("CYCLIC_MIN", 0);
-            tune::set("CYCLIC_MIN_SHARED", 0);
+        }
+        if matches!(th.kind, Kind::Prepare) {
+            tune::set("MU_PREPARED", 0);
+        }
+        if th.folded {
+            tune::set("CYCLIC_MIN", kept_cyclic);
+            tune::set("CYCLIC_MIN_SHARED", kept_shared);
             tune::set(th.name, if th.name == "MU_DIV" { kept_divisor } else { kept_quotient });
             eprintln!("{} (folded products): {}", th.name, if cut == sizes.len() { "not ahead".to_string() } else { sizes[cut].to_string() });
             continue;
         }
         match th.name {
             "FFT_MUL" => kept_fft_mul = if cut == sizes.len() { 0 } else { sizes[cut] },
+            "CYCLIC_MIN" => kept_cyclic = if cut == sizes.len() { 0 } else { sizes[cut] },
+            "CYCLIC_MIN_SHARED" => kept_shared = if cut == sizes.len() { 0 } else { sizes[cut] },
             "MU_DIV" => kept_divisor = if cut == sizes.len() { 0 } else { sizes[cut] },
             "MU_QUOTIENT" => kept_quotient = if cut == sizes.len() { 0 } else { sizes[cut] },
             _ => {}

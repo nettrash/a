@@ -86,22 +86,25 @@ tunable!(
     }
 );
 
-/// From this many limbs in the divisor and in the quotient, a division by a divisor prepared for
-/// Newton's method (see [`Prepared`]) takes it: its inverse is already there, and the products skip
-/// a transform each. Measured on an Apple M4 Max against divide and conquer, a prepared division of
-/// 256 limbs by 128 took 0.91 of its time, of 512 by 256 0.62, and of 1024 by 512 0.44, but of 128
-/// by 64 1.41; decimal output, whose divisions by each power are few, was 10–14% faster from 64 KiB
-/// with Newton's method for prepared divisors than without, and at 8 KiB 9% faster from 256 limbs
-/// than from 128, where the first division by a power, which prepares it, costs more.
-// Without the fast transforms (see `MU_QUOTIENT`), no prepared division does: it has not been
-// measured there.
-const MU_PREPARED: usize = if cfg!(miri) {
-    40
-} else if FAST {
-    256
-} else {
-    usize::MAX / 4
-};
+tunable!(
+    /// From this many limbs in the divisor and in the quotient, a division by a divisor prepared for
+    /// Newton's method (see [`Prepared`]) takes it: its inverse is already there, and the products skip
+    /// a transform each. Measured on an Apple M4 Max against divide and conquer, a prepared division of
+    /// 256 limbs by 128 took 0.91 of its time, of 512 by 256 0.62, and of 1024 by 512 0.44, but of 128
+    /// by 64 1.41; decimal output, whose divisions by each power are few, was 10–14% faster from 64 KiB
+    /// with Newton's method for prepared divisors than without, and at 8 KiB 9% faster from 256 limbs
+    /// than from 128, where the first division by a power, which prepares it, costs more.
+    //
+    // Without the fast transforms (see `MU_QUOTIENT`), no prepared division does: it has not been
+    // measured there.
+    MU_PREPARED = if cfg!(miri) {
+        40
+    } else if FAST {
+        256
+    } else {
+        usize::MAX / 4
+    }
+);
 
 /// Below this many limbs, an inverse is a division of `B^(2n) - 1` (see [`invert`]). Measured on an
 /// Apple M4 Max, the divisions of 4 KiB by 2 KiB to 16 KiB by 8 KiB were as fast from 40 to 110
