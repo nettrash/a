@@ -1295,7 +1295,18 @@ fn newton_shapes() -> Vec<(usize, usize)> {
     let divisors = if cfg!(miri) {
         vec![MU_DIV, MU_DIV + 1, 41]
     } else {
-        vec![MU_DIV - 1, MU_DIV, MU_DIV + 1, 300, 801, 1500]
+        // 399 to 401: around the threshold of the x86-64 CPUs that have AVX2.
+        vec![
+            MU_DIV - 1,
+            MU_DIV,
+            MU_DIV + 1,
+            300,
+            399,
+            400,
+            401,
+            801,
+            1500,
+        ]
     };
     for &n in &divisors {
         let mut quotients = vec![
@@ -1308,6 +1319,8 @@ fn newton_shapes() -> Vec<(usize, usize)> {
         ];
         if !cfg!(miri) {
             quotients.extend([n + n / 2, 3 * n - 1, 8 * n + 5]);
+            // Around the quotients' threshold of the x86-64 CPUs that have AVX2.
+            quotients.extend([1399, 1400, 1401]);
         }
         for qn in quotients {
             if qn >= MU_QUOTIENT - 1 || qn > n {

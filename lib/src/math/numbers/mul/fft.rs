@@ -31,7 +31,9 @@
 //! (`sqdmulh`, a rounding shift and `mls`) brings any value to at most `q / 2 + 4`, and products of
 //! two variables are taken by signed Montgomery multiplication (Seiler, 2018), five operations
 //! for `a b 2^-32` with `|r| < |a b| / 2^32 + q / 2`. All of them work on four lanes at once on
-//! aarch64 (NEON), and on four `i32`s in plain Rust elsewhere.
+//! aarch64 (NEON), on x86-64 where the CPU has AVX2, which is looked up when the program runs
+//! (and there on eight lanes for the passes that allow it), and on four `i32`s in plain Rust
+//! elsewhere; every set of lanes computes the same values.
 //!
 //! # The transforms
 //!
@@ -69,8 +71,8 @@
 //! `floor((sum y_i floor(2^60 / q_i) + 2^58) / 2^60)`, whose error, below `2^32 / 2^60`, the
 //! quarter added absorbs. `c` is computed modulo `2^(32 nd)`, `nd` digits of 32 bits that hold
 //! `P`, by widening multiply-adds of the digits of `P / q_i` and of `-P` (four coefficients at a
-//! time on aarch64), and the limbs of eight coefficients, `8 w` bits apart, are added into the
-//! product, each limb of the product taking the pieces that land on it in one sum.
+//! time on aarch64 and with AVX2), and the limbs of eight coefficients, `8 w` bits apart, are
+//! added into the product, each limb of the product taking the pieces that land on it in one sum.
 //!
 //! # Memory
 //!
@@ -119,7 +121,47 @@ mod arch;
 #[path = "fft/portable.rs"]
 mod arch;
 
-use arch::{V, four};
+// The lanes of x86-64 for the CPUs that have AVX2, beside the portable ones under `arch`, which
+// run on the others: the kernels of the multiplication are chosen so.
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "fft/x86_64.rs"]
+mod x86_64;
+
+use arch::V;
+
+/// Declares a pass by the lanes the CPU has: a function of the arguments of the generic pass
+/// named after `=` (its constant arguments in brackets), which runs it on the lanes of the
+/// target, [`V`], or on x86-64, where the CPU has AVX2, on those lanes in a function compiled for
+/// them. The generic passes are inlined whole into both, so that the operations of the lanes are
+/// the instructions of the loops.
+macro_rules! by_lanes {
+    (
+        $(#[$meta:meta])*
+        $vis:vis unsafe fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)?
+            = $by:ident $([$($c:tt),*])?
+    ) => {
+        $(#[$meta])*
+        $vis unsafe fn $name($($arg: $ty),*) $(-> $ret)? {
+            #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+            if $crate::math::numbers::mul::fft::x86_64::avx2() {
+                /// The pass on the lanes of AVX2.
+                #[target_feature(enable = "avx2")]
+                unsafe fn avx2($($arg: $ty),*) $(-> $ret)? {
+                    // SAFETY: as the caller guarantees.
+                    unsafe {
+                        $by::<$crate::math::numbers::mul::fft::x86_64::Avx $(, $($c),*)?>(
+                            $($arg),*
+                        )
+                    }
+                }
+                // SAFETY: as the caller guarantees, and the CPU has AVX2.
+                return unsafe { avx2($($arg),*) };
+            }
+            // SAFETY: as the caller guarantees.
+            unsafe { $by::<$crate::math::numbers::mul::fft::V $(, $($c),*)?>($($arg),*) }
+        }
+    };
+}
 
 pub(in super::super) use arch::FAST;
 pub(super) use arch::{FFT_MUL, FFT_MUL_UNBALANCED, FFT_SQR};
@@ -360,8 +402,8 @@ static CRT: [Crt; 9] = {
 
 // Lanes
 
-/// Four residues, with the operations of the transforms on them: NEON vectors on aarch64, four
-/// `i32`s elsewhere, which compute the same values.
+/// Four residues, with the operations of the transforms on them: NEON vectors on aarch64, AVX2
+/// ones on x86-64 where the CPU has them, four `i32`s elsewhere, which compute the same values.
 pub(super) trait Lanes: Copy {
     /// The constants of a prime, as the lanes use them.
     type C: Copy;
@@ -429,6 +471,57 @@ pub(super) trait Lanes: Copy {
     fn rev(self) -> Self;
     /// The negations.
     fn neg(self) -> Self;
+    /// [`fwd4`] by these lanes, or by wider ones that compute the same values.
+    ///
+    /// # Safety
+    ///
+    /// As for [`fwd4`].
+    #[inline(always)]
+    unsafe fn forward_pair(a: *mut i32, l: usize, s: u32, w: *const i32, c: Self::C) {
+        // SAFETY: forwarded.
+        unsafe { fwd4::<Self>(a, l, s, w, c) }
+    }
+    /// [`inv4`] by these lanes, or by wider ones that compute the same values.
+    ///
+    /// # Safety
+    ///
+    /// As for [`inv4`].
+    #[inline(always)]
+    unsafe fn inverse_pair(a: *mut i32, l: usize, s: u32, w: *const i32, c: Self::C) {
+        // SAFETY: forwarded.
+        unsafe { inv4::<Self>(a, l, s, w, c) }
+    }
+    /// Multiplies the `l` values at `a` by those at `b`, Montgomery products, by these lanes, or
+    /// by wider ones that compute the same values.
+    ///
+    /// # Safety
+    ///
+    /// As for [`pointwise`].
+    #[inline(always)]
+    unsafe fn products(a: *mut i32, b: *const i32, l: usize, c: Self::C) {
+        // SAFETY: as the caller guarantees.
+        unsafe {
+            for i in (0..l).step_by(4) {
+                Self::load(a.add(i))
+                    .mont(Self::load(b.add(i)), c)
+                    .store(a.add(i));
+            }
+        }
+    }
+    /// Sets `out[e][o..o + 4]` to limb `e` of the coefficients `j..j + 4` of the product, from
+    /// their residues in `[0, q_i)` at `res[i] + j`, in `ND` digits of 32 bits: the Chinese
+    /// remainder theorem, as the target of the lanes computes it.
+    ///
+    /// # Safety
+    ///
+    /// The residues `j..j + 4` of each prime must be valid for reads.
+    unsafe fn four<const ND: usize>(
+        res: &[*const i32; 8],
+        j: usize,
+        c: &Crt,
+        out: &mut [[u64; 8]; 4],
+        o: usize,
+    );
 }
 
 // Twiddles
@@ -439,7 +532,8 @@ pub(super) trait Lanes: Copy {
 /// # Safety
 ///
 /// `k >= MIN_K`; the `2^(k+1)` `i32`s at `t` must be valid for writes.
-unsafe fn twiddles<S: Lanes>(t: *mut i32, k: u32, d: &PrimeData) {
+#[inline(always)]
+unsafe fn twiddles_by<S: Lanes>(t: *mut i32, k: u32, d: &PrimeData) {
     let half = 1usize << (k - 1);
     let (q, c) = (d.prime.q as i64, S::consts(&d.prime));
     let f = (1u64 << 31) as f64 / q as f64;
@@ -481,6 +575,15 @@ unsafe fn twiddles<S: Lanes>(t: *mut i32, k: u32, d: &PrimeData) {
             n *= 2;
         }
     }
+}
+
+by_lanes! {
+    /// [`twiddles_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`twiddles_by`].
+    unsafe fn twiddles(t: *mut i32, k: u32, d: &PrimeData) = twiddles_by
 }
 
 // The transforms
@@ -639,58 +742,85 @@ fn split_levels(k: u32) -> u32 {
     if k.is_multiple_of(2) { 2 } else { 1 }
 }
 
-/// The forward transform of the `2^k` values at `a` after [`split`], with the twiddles at `t`.
+/// The forward transform modulo `p` of the `2^k` values at `a` after [`split`], with the twiddles
+/// at `t`.
 ///
 /// # Safety
 ///
 /// `MIN_K <= k`; the `2^k` values at `a` must be valid for reads and writes, and the twiddles
 /// of [`twiddles`] at `t` for reads.
-unsafe fn forward<S: Lanes>(a: *mut i32, k: u32, t: *const i32, c: S::C) {
-    let l = 1usize << k;
+#[inline(always)]
+unsafe fn forward_by<S: Lanes>(a: *mut i32, k: u32, t: *const i32, p: &Prime) {
+    let (l, c) = (1usize << k, S::consts(p));
     let mut s = split_levels(k);
     // SAFETY: as the caller guarantees.
     unsafe {
         while s + 4 < k {
-            fwd4::<S>(a, l, s, t, c);
+            S::forward_pair(a, l, s, t, c);
             s += 2;
         }
         fwd_last4::<S>(a, l, t, c);
     }
 }
 
-/// The inverse transform of the `2^k` values at `a` but the levels of [`finish`], with the
-/// inverse twiddles at `w`.
+by_lanes! {
+    /// [`forward_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`forward_by`].
+    unsafe fn forward(a: *mut i32, k: u32, t: *const i32, p: &Prime) = forward_by
+}
+
+/// The inverse transform modulo `p` of the `2^k` values at `a` but the levels of [`finish`], with
+/// the inverse twiddles at `w`.
 ///
 /// # Safety
 ///
 /// As for [`forward`], with the inverse twiddles of [`twiddles`] at `w`.
-unsafe fn inverse<S: Lanes>(a: *mut i32, k: u32, w: *const i32, c: S::C) {
-    let l = 1usize << k;
+#[inline(always)]
+unsafe fn inverse_by<S: Lanes>(a: *mut i32, k: u32, w: *const i32, p: &Prime) {
+    let (l, c) = (1usize << k, S::consts(p));
     // SAFETY: as the caller guarantees.
     unsafe {
         inv_last4::<S>(a, l, w, c);
         let mut s = k as i32 - 6;
         while s >= split_levels(k) as i32 {
-            inv4::<S>(a, l, s as u32, w, c);
+            S::inverse_pair(a, l, s as u32, w, c);
             s -= 2;
         }
     }
 }
 
-/// Multiplies the `l` values at `a` by those at `b`, Montgomery products, or squares them when
-/// `b` is `a`.
+by_lanes! {
+    /// [`inverse_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`inverse_by`].
+    unsafe fn inverse(a: *mut i32, k: u32, w: *const i32, p: &Prime) = inverse_by
+}
+
+/// Multiplies the `l` values at `a` by those at `b` modulo `p`, Montgomery products, or squares
+/// them when `b` is `a`.
 ///
 /// # Safety
 ///
 /// The `l` values at `a` must be valid for reads and writes and those at `b` for reads; `l` is a
 /// multiple of 4.
-unsafe fn pointwise<S: Lanes>(a: *mut i32, b: *const i32, l: usize, c: S::C) {
+#[inline(always)]
+unsafe fn pointwise_by<S: Lanes>(a: *mut i32, b: *const i32, l: usize, p: &Prime) {
     // SAFETY: as the caller guarantees.
-    unsafe {
-        for i in (0..l).step_by(4) {
-            S::load(a.add(i)).mont(S::load(b.add(i)), c).store(a.add(i));
-        }
-    }
+    unsafe { S::products(a, b, l, S::consts(p)) }
+}
+
+by_lanes! {
+    /// [`pointwise_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`pointwise_by`].
+    unsafe fn pointwise(a: *mut i32, b: *const i32, l: usize, p: &Prime) = pointwise_by
 }
 
 // Coefficients and residues
@@ -720,9 +850,9 @@ unsafe fn residue<S: Lanes>(
     }
 }
 
-/// Sets the `2^k` values at `a` to the residues of the `nc` coefficients whose digits are at `d`
-/// (digit `t` of coefficient `j` at `d[t stride + j]`, zeros up to `stride`), zeros after them,
-/// with the first [`split_levels`] levels of the forward transform run on them.
+/// Sets the `2^k` values at `a` to the residues modulo `p` of the `nc` coefficients whose digits
+/// are at `d` (digit `t` of coefficient `j` at `d[t stride + j]`, zeros up to `stride`), zeros
+/// after them, with the first [`split_levels`] levels of the forward transform run on them.
 ///
 /// One level: `a[j] = a[j + L/2] = x[j]` while `x[j + L/2]` is zero, or the sum and difference
 /// of the two, reduced. Two levels, with `Z[1]` for the second half: from the four quarters, each
@@ -732,8 +862,9 @@ unsafe fn residue<S: Lanes>(
 ///
 /// `MIN_K <= k`, `nc <= stride`, `stride` a multiple of 4; the values at `a` must be valid for
 /// writes, the digits for reads, and the twiddles at `t` for reads.
+#[inline(always)]
 #[allow(clippy::too_many_arguments)]
-unsafe fn split<S: Lanes>(
+unsafe fn split_by<S: Lanes>(
     a: *mut i32,
     k: u32,
     d: *const i32,
@@ -742,21 +873,27 @@ unsafe fn split<S: Lanes>(
     dn: usize,
     r: &[(i32, i32); 4],
     t: *const i32,
-    c: S::C,
+    p: &Prime,
 ) {
     let top = nc.next_multiple_of(4);
-    let zero = S::splat(0);
+    let (zero, c) = (S::splat(0), S::consts(p));
     // SAFETY: the residues read lie below `top <= stride`, and the values written in `a`.
     unsafe {
-        let res = |j: usize| residue::<S>(d, j, stride, dn, r, c);
+        // Macros rather than closures, which the compiler may leave as functions of their own,
+        // not compiled for the instructions of the lanes.
+        macro_rules! res {
+            ($j:expr) => {
+                residue::<S>(d, $j, stride, dn, r, c)
+            };
+        }
         if split_levels(k) == 1 {
             let h = 1usize << (k - 1);
             for j in (0..h).step_by(4) {
                 let (u, v) = if j + h < top {
-                    let (u, v) = (res(j).reduce(c), res(j + h).reduce(c));
+                    let (u, v) = (res!(j).reduce(c), res!(j + h).reduce(c));
                     (u.add(v), u.sub(v))
                 } else if j < top {
-                    let u = res(j);
+                    let u = res!(j);
                     (u, u)
                 } else {
                     (zero, zero)
@@ -769,16 +906,18 @@ unsafe fn split<S: Lanes>(
         let qq = 1usize << (k - 2);
         let z1 = S::pair(t.add(2));
         for j in (0..qq).step_by(4) {
-            let quarter = |i: usize| {
-                if j + i * qq < top {
-                    res(j + i * qq).reduce(c)
-                } else {
-                    zero
-                }
-            };
-            let (r0, r1) = (quarter(0), quarter(1));
+            macro_rules! quarter {
+                ($i:expr) => {
+                    if j + $i * qq < top {
+                        res!(j + $i * qq).reduce(c)
+                    } else {
+                        zero
+                    }
+                };
+            }
+            let (r0, r1) = (quarter!(0), quarter!(1));
             let (u0, u1, u2, u3) = if j + 2 * qq < top {
-                let (r2, r3) = (quarter(2), quarter(3));
+                let (r2, r3) = (quarter!(2), quarter!(3));
                 (r0.add(r2), r1.add(r3), r0.sub(r2), r1.sub(r3))
             } else {
                 (r0, r1, r0, r1)
@@ -792,25 +931,59 @@ unsafe fn split<S: Lanes>(
     }
 }
 
-/// The last [`split_levels`] levels of the inverse transform of the `2^k` values at `a`, each
-/// result multiplied by `mu` and moved to `[0, q)`; only the first `n` are needed and kept. `w`
-/// holds the inverse twiddles.
+by_lanes! {
+    /// [`split_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`split_by`].
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn split(
+        a: *mut i32,
+        k: u32,
+        d: *const i32,
+        stride: usize,
+        nc: usize,
+        dn: usize,
+        r: &[(i32, i32); 4],
+        t: *const i32,
+        p: &Prime,
+    ) = split_by
+}
+
+/// The last [`split_levels`] levels of the inverse transform modulo `p` of the `2^k` values at
+/// `a`, each result multiplied by `mu` and moved to `[0, q)`; only the first `n` are needed and
+/// kept. `w` holds the inverse twiddles.
 ///
 /// # Safety
 ///
 /// As for [`inverse`].
-unsafe fn finish<S: Lanes>(a: *mut i32, k: u32, n: usize, mu: (i32, i32), w: *const i32, c: S::C) {
+#[inline(always)]
+unsafe fn finish_by<S: Lanes>(
+    a: *mut i32,
+    k: u32,
+    n: usize,
+    mu: (i32, i32),
+    w: *const i32,
+    p: &Prime,
+) {
+    let c = S::consts(p);
     let (m, mp) = (S::splat(mu.0), S::splat(mu.1));
-    let scale = |x: S| x.mul(m, mp, c).normalize(c);
+    // A macro rather than a closure, as in `split_by`.
+    macro_rules! scale {
+        ($x:expr) => {
+            $x.mul(m, mp, c).normalize(c)
+        };
+    }
     // SAFETY: every access lies in the `2^k` values at `a` and the inverse twiddle `Z[1]^-1`.
     unsafe {
         if split_levels(k) == 1 {
             let h = 1usize << (k - 1);
             for j in (0..h.min(n.next_multiple_of(4))).step_by(4) {
                 let (u, v) = (S::load(a.add(j)), S::load(a.add(j + h)));
-                scale(u.add(v)).store(a.add(j));
+                scale!(u.add(v)).store(a.add(j));
                 if j + h < n {
-                    scale(u.sub(v)).store(a.add(j + h));
+                    scale!(u.sub(v)).store(a.add(j + h));
                 }
             }
             return;
@@ -826,18 +999,28 @@ unsafe fn finish<S: Lanes>(a: *mut i32, k: u32, n: usize, mu: (i32, i32), w: *co
             let b1 = a0.sub(a1).reduce(c);
             let b2 = a2.add(a3).reduce(c);
             let b3 = a2.sub(a3).mul_lanes::<0, 1>(iz1, c);
-            scale(b0.add(b2)).store(a.add(j));
+            scale!(b0.add(b2)).store(a.add(j));
             if j + qq < n {
-                scale(b1.add(b3)).store(a.add(j + qq));
+                scale!(b1.add(b3)).store(a.add(j + qq));
             }
             if j + 2 * qq < n {
-                scale(b0.sub(b2)).store(a.add(j + 2 * qq));
+                scale!(b0.sub(b2)).store(a.add(j + 2 * qq));
             }
             if j + 3 * qq < n {
-                scale(b1.sub(b3)).store(a.add(j + 3 * qq));
+                scale!(b1.sub(b3)).store(a.add(j + 3 * qq));
             }
         }
     }
+}
+
+by_lanes! {
+    /// [`finish_by`] the lanes the CPU has.
+    ///
+    /// # Safety
+    ///
+    /// As for [`finish_by`].
+    unsafe fn finish(a: *mut i32, k: u32, n: usize, mu: (i32, i32), w: *const i32, p: &Prime)
+        = finish_by
 }
 
 /// Sets digit `t` of coefficient `j < nc`, bits `[j w + t b, j w + t b + b)` of the `n` limbs at
@@ -974,7 +1157,7 @@ fn add_coefficient<const W: usize, const ND: usize, const NL: usize>(
 /// The residues `j..j + 8` must be valid for reads and the limbs at `r` for writes.
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-unsafe fn group<const W: usize, const ND: usize, const NL: usize>(
+unsafe fn group<S: Lanes, const W: usize, const ND: usize, const NL: usize>(
     r: *mut u64,
     rn: usize,
     o: usize,
@@ -988,8 +1171,8 @@ unsafe fn group<const W: usize, const ND: usize, const NL: usize>(
     let mut limbs = [[0u64; 8]; 4];
     // SAFETY: as the caller guarantees.
     unsafe {
-        four::<ND>(res, j, crt, &mut limbs, 0);
-        four::<ND>(res, j + 4, crt, &mut limbs, 4);
+        S::four::<ND>(res, j, crt, &mut limbs, 0);
+        S::four::<ND>(res, j + 4, crt, &mut limbs, 4);
     }
     for t in n.saturating_sub(j).min(8)..8 {
         for l in limbs.iter_mut() {
@@ -1024,8 +1207,8 @@ unsafe fn group<const W: usize, const ND: usize, const NL: usize>(
 ///
 /// `n <= l`, `l` a multiple of 8; the `np l` residues at `res` must be valid for reads and the
 /// limbs at `r` for writes; the sum is below `2^(64 rn + 128)`.
-#[inline(never)]
-unsafe fn crt<const W: usize, const ND: usize, const NL: usize>(
+#[inline(always)]
+unsafe fn crt<S: Lanes, const W: usize, const ND: usize, const NL: usize>(
     r: *mut u64,
     rn: usize,
     res: *const i32,
@@ -1039,7 +1222,7 @@ unsafe fn crt<const W: usize, const ND: usize, const NL: usize>(
         let ptrs: [*const i32; 8] = core::array::from_fn(|i| res.add(i.min(c.np - 1) * l));
         let (mut pend, mut carry, mut o) = ([0u128; 8], 0u128, 0);
         for j in (0..n).step_by(8) {
-            group::<W, ND, NL>(r, rn, o, &ptrs, j, n, c, &mut pend, &mut carry);
+            group::<S, W, ND, NL>(r, rn, o, &ptrs, j, n, c, &mut pend, &mut carry);
             o += W / 8;
         }
         let mut e = 0;
@@ -1169,31 +1352,40 @@ fn plan(nx: usize, ny: usize) -> Option<Plan> {
         return None;
     }
     for cf in CONFIGS {
-        let cx = (64 * nx).div_ceil(cf.w);
-        let cy = (64 * ny).div_ceil(cf.w);
-        let (n, shorter) = if ny == 0 {
-            (2 * cx - 1, cx)
-        } else {
-            (cx + cy - 1, cy.min(cx))
-        };
-        if !exact(cf, shorter) {
-            continue;
-        }
-        let k = (usize::BITS - (n - 1).leading_zeros()).max(MIN_K);
-        if k > MAX_K {
-            continue;
-        }
-        let per_point = if ny == 0 {
-            4 * u64::from(k) + 20
-        } else {
-            6 * u64::from(k) + 30
-        };
-        let cost = cf.np as u64 * (per_point << k) + n as u64 * cf.crt_cycles as u64;
-        if best.is_none_or(|(_, c)| cost < c) {
-            best = Some((Plan { cf, k, cx, cy }, cost));
+        if let Some((p, cost)) = plan_with(cf, nx, ny)
+            && best.is_none_or(|(_, c)| cost < c)
+        {
+            best = Some((p, cost));
         }
     }
     best.map(|(p, _)| p)
+}
+
+/// The plan by the configuration `cf` for operands of `nx` and `ny` limbs (`ny` 0 for a square),
+/// `nx <= 2^22`, and its estimated cost in cycles, if the configuration is exact for them and
+/// they fit its transforms.
+fn plan_with(cf: Config, nx: usize, ny: usize) -> Option<(Plan, u64)> {
+    let cx = (64 * nx).div_ceil(cf.w);
+    let cy = (64 * ny).div_ceil(cf.w);
+    let (n, shorter) = if ny == 0 {
+        (2 * cx - 1, cx)
+    } else {
+        (cx + cy - 1, cy.min(cx))
+    };
+    if !exact(cf, shorter) {
+        return None;
+    }
+    let k = (usize::BITS - (n - 1).leading_zeros()).max(MIN_K);
+    if k > MAX_K {
+        return None;
+    }
+    let per_point = if ny == 0 {
+        4 * u64::from(k) + 20
+    } else {
+        6 * u64::from(k) + 30
+    };
+    let cost = cf.np as u64 * (per_point << k) + n as u64 * cf.crt_cycles as u64;
+    Some((Plan { cf, k, cx, cy }, cost))
 }
 
 /// Whether a product of operands of `nx >= ny` limbs fits the transforms.
@@ -1256,26 +1448,25 @@ unsafe fn product(r: *mut u64, x: *const u64, nx: usize, y: *const u64, ny: usiz
         }
         let crt_data = &CRT[np];
         for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-            let c = V::consts(&data.prime);
-            twiddles::<V>(t, k, data);
+            twiddles(t, k, data);
             let r_t: [(i32, i32); 4] = core::array::from_fn(|t| data.pow2[t * cf.b]);
             let a = res.add(i * l);
-            split::<V>(a, k, dx, sx, p.cx, cf.dn, &r_t, t, c);
-            forward::<V>(a, k, t, c);
+            split(a, k, dx, sx, p.cx, cf.dn, &r_t, t, &data.prime);
+            forward(a, k, t, &data.prime);
             if square {
-                pointwise::<V>(a, a, l, c);
+                pointwise(a, a, l, &data.prime);
             } else {
-                split::<V>(yt, k, dy, sy, p.cy, cf.dn, &r_t, t, c);
-                forward::<V>(yt, k, t, c);
-                pointwise::<V>(a, yt, l, c);
+                split(yt, k, dy, sy, p.cy, cf.dn, &r_t, t, &data.prime);
+                forward(yt, k, t, &data.prime);
+                pointwise(a, yt, l, &data.prime);
             }
-            inverse::<V>(a, k, t.add(l), c);
+            inverse(a, k, t.add(l), &data.prime);
             let q = data.prime.q as i64;
             let mu = centred(
                 (crt_data.mu[i] as i64 * data.inv2k[k as usize] as i64).rem_euclid(q) as u64,
                 q as u64,
             );
-            finish::<V>(a, k, n, (mu, barrett(mu, q as u32)), t.add(l), c);
+            finish(a, k, n, (mu, barrett(mu, q as u32)), t.add(l), &data.prime);
         }
         let rn = if square { 2 * nx } else { nx + ny };
         let above = theorem(r, rn, res, l, n, cf);
@@ -1299,10 +1490,22 @@ unsafe fn theorem(
 ) -> [u64; 2] {
     let crt_data = &CRT[cf.np];
     macro_rules! go {
-        ($w:literal, $nd:literal, $nl:literal) => {
+        ($w:literal, $nd:literal, $nl:literal) => {{
+            by_lanes! {
+                /// [`crt`] of these widths by the lanes the CPU has, a function of its own.
+                #[inline(never)]
+                unsafe fn run(
+                    r: *mut u64,
+                    rn: usize,
+                    res: *const i32,
+                    l: usize,
+                    n: usize,
+                    c: &Crt,
+                ) -> [u64; 2] = crt[$w, $nd, $nl]
+            }
             // SAFETY: as the caller guarantees.
-            unsafe { crt::<$w, $nd, $nl>(r, rn, res, l, n, crt_data) }
-        };
+            unsafe { run(r, rn, res, l, n, crt_data) }
+        }};
     }
     match (cf.w, crt_data.nd) {
         (48, 4) => go!(48, 4, 2),
@@ -1407,7 +1610,7 @@ impl Twiddles {
         // SAFETY: each prime's `2^(k+1)` values are written by `twiddles`.
         unsafe {
             for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-                twiddles::<V>(t.as_mut_ptr().add(2 * l * i), k, data);
+                twiddles(t.as_mut_ptr().add(2 * l * i), k, data);
             }
             t.set_len(2 * l * np);
         }
@@ -1442,7 +1645,7 @@ unsafe fn twiddles_of(
     }
     // SAFETY: as the caller guarantees.
     unsafe {
-        twiddles::<V>(t, p.k, data);
+        twiddles(t, p.k, data);
         (t, t.add(1 << p.k))
     }
 }
@@ -1484,12 +1687,11 @@ pub(in super::super) unsafe fn transform(
         let (t, dx) = (work.as_mut_ptr(), work.as_mut_ptr().add(2 * l));
         digits(dx, sx, x, nx, cf, cx);
         for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-            let c = V::consts(&data.prime);
             let (tf, _) = twiddles_of(tw, i, p, data, t);
             let r_t: [(i32, i32); 4] = core::array::from_fn(|t| data.pow2[t * cf.b]);
             let a = res.as_mut_ptr().add(i * l);
-            split::<V>(a, k, dx, sx, cx, cf.dn, &r_t, tf, c);
-            forward::<V>(a, k, tf, c);
+            split(a, k, dx, sx, cx, cf.dn, &r_t, tf, &data.prime);
+            forward(a, k, tf, &data.prime);
         }
         res.set_len(np * l);
     }
@@ -1537,20 +1739,19 @@ pub(in super::super) unsafe fn mul_cyclic(
         digits(dx, sx, x, nx, cf, cx);
         let crt_data = &CRT[np];
         for (i, data) in PRIME_DATA.iter().enumerate().take(np) {
-            let c = V::consts(&data.prime);
             let (tf, ti) = twiddles_of(tw, i, p, data, t);
             let r_t: [(i32, i32); 4] = core::array::from_fn(|t| data.pow2[t * cf.b]);
             let a = res.add(i * l);
-            split::<V>(a, k, dx, sx, cx, cf.dn, &r_t, tf, c);
-            forward::<V>(a, k, tf, c);
-            pointwise::<V>(a, y.res.as_ptr().add(i * l), l, c);
-            inverse::<V>(a, k, ti, c);
+            split(a, k, dx, sx, cx, cf.dn, &r_t, tf, &data.prime);
+            forward(a, k, tf, &data.prime);
+            pointwise(a, y.res.as_ptr().add(i * l), l, &data.prime);
+            inverse(a, k, ti, &data.prime);
             let q = data.prime.q as i64;
             let mu = centred(
                 (crt_data.mu[i] as i64 * data.inv2k[k as usize] as i64).rem_euclid(q) as u64,
                 q as u64,
             );
-            finish::<V>(a, k, l, (mu, barrett(mu, q as u32)), ti, c);
+            finish(a, k, l, (mu, barrett(mu, q as u32)), ti, &data.prime);
         }
         let [a0, a1] = theorem(r, n, res, l, l, cf);
         let (s0, c0) = (*r).overflowing_add(a0);
@@ -1576,6 +1777,259 @@ pub(in super::super) unsafe fn mul_cyclic(
                 }
                 i += 1;
             }
+        }
+    }
+}
+
+// For the tests of the crate
+
+/// The transforms behind safe signatures, for the tests of the crate: products by a chosen
+/// configuration, and the operations and the passes of each set of lanes by itself (`set`: 0 the
+/// lanes of the target, 1 those of AVX2 on x86-64; a function returns `None`, and does nothing,
+/// when the CPU lacks the set).
+pub(super) mod testing {
+    use super::{
+        CONFIGS, Lanes, MAX_K, MIN_K, PRIME_DATA, Plan, Prime, PrimeData, Twiddles, V, barrett,
+        centred, cyclic, finish_by, forward_by, inverse_by, mul_cyclic, plan, plan_with,
+        pointwise_by, product, split_by, transform, twiddles_by,
+    };
+
+    /// Whether the passes run on the lanes of AVX2.
+    pub(in super::super) fn vector() -> bool {
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        return super::x86_64::avx2();
+        #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+        false
+    }
+
+    /// The plan of a product by the configuration `config` of [`CONFIGS`], or by the one of
+    /// least cost for `None`, if there is one.
+    fn plan_of(config: Option<usize>, nx: usize, ny: usize) -> Option<Plan> {
+        match config {
+            None => plan(nx, ny),
+            Some(_) if nx > 1 << 22 => None,
+            Some(i) => plan_with(CONFIGS[i], nx, ny).map(|(p, _)| p),
+        }
+    }
+
+    /// `r = x y` by the transforms, for `x.len() >= y.len() >= 1` and `r` of both lengths
+    /// together: the primes, the bits of a coefficient and the `k` of the plan, or `None`, and
+    /// nothing done, when the configuration does not take the product.
+    pub(in super::super) fn mul(
+        config: Option<usize>,
+        r: &mut [u64],
+        x: &[u64],
+        y: &[u64],
+    ) -> Option<(usize, usize, u32)> {
+        let (nx, ny) = (x.len(), y.len());
+        assert!(nx >= ny && ny >= 1 && r.len() == nx + ny);
+        let p = plan_of(config, nx, ny)?;
+        // SAFETY: the limbs of the slices, `r` a unique borrow apart from both, by a plan of
+        // theirs.
+        unsafe { product(r.as_mut_ptr(), x.as_ptr(), nx, y.as_ptr(), ny, p) };
+        Some((p.cf.np, p.cf.w, p.k))
+    }
+
+    /// `r = x^2` by the transforms, for `x` not empty and `r` twice as long, as [`mul`].
+    pub(in super::super) fn sqr(
+        config: Option<usize>,
+        r: &mut [u64],
+        x: &[u64],
+    ) -> Option<(usize, usize, u32)> {
+        let n = x.len();
+        assert!(n >= 1 && r.len() == 2 * n);
+        let p = plan_of(config, n, 0)?;
+        // SAFETY: the limbs of the slices, `r` a unique borrow apart from `x`, by a plan of a
+        // square.
+        unsafe { product(r.as_mut_ptr(), x.as_ptr(), n, core::ptr::null(), 0, p) };
+        Some((p.cf.np, p.cf.w, p.k))
+    }
+
+    /// `x y` modulo `B^n - 1` for the least `n >= min` limbs the transforms have, with the
+    /// transform of `y` taken first and the twiddles shared or not: `None` when no plan takes
+    /// the operands, or one of them is longer than `n` limbs.
+    pub(in super::super) fn mul_wrapped(
+        min: usize,
+        x: &[u64],
+        y: &[u64],
+        shared: bool,
+    ) -> Option<Vec<u64>> {
+        assert!(min >= 1 && !x.is_empty() && !y.is_empty());
+        let p = cyclic(min, x.len().min(y.len()))?;
+        let n = p.limbs();
+        if x.len() > n || y.len() > n {
+            return None;
+        }
+        let tw = shared.then(|| Twiddles::of(&[p]));
+        let mut r = vec![0; n];
+        // SAFETY: the limbs of the slices, each of at most `n`, the shorter of at most the
+        // plan's; `r` has the `n` limbs of the plan.
+        unsafe {
+            let t = transform(y.as_ptr(), y.len(), p, tw.as_ref());
+            mul_cyclic(r.as_mut_ptr(), p, x.as_ptr(), x.len(), &t, tw.as_ref());
+        }
+        Some(r)
+    }
+
+    /// One operation of the lanes `S` on the vectors `x[0..4]`, `x[4..8]`, `x[8..12]` and
+    /// `x[12..16]` modulo `p`, its results from the start of the 16 values returned, zeros after
+    /// them: by `op`, 0 the sums of the first two, 1 their differences, 2 the products of the
+    /// first by the second with the third for constants, 3 and 4 its products by the lanes 0 and
+    /// 1 and by the lanes 2 and 3 of the second, 5 its reduction, 6 the Montgomery products of
+    /// the first two, 7 the transpose of the four, 8 the first normalized, 9 its constants, 10
+    /// its lanes reversed, 11 its negations, 12 `load2` of the first eight values, 13 `load4` of
+    /// all, 14 `store2` of the first two, 15 `pair` of the first values, and otherwise `splat` of
+    /// the first.
+    #[inline(always)]
+    fn lanes_by<S: Lanes>(op: u8, p: &Prime, x: &[i32; 16]) -> [i32; 16] {
+        let c = S::consts(p);
+        let mut out = [0; 16];
+        let (xp, op_) = (x.as_ptr(), out.as_mut_ptr());
+        // SAFETY: every load lies in the 16 values of `x` and every store in those of `out`.
+        unsafe {
+            let v: [S; 4] = core::array::from_fn(|i| S::load(xp.add(4 * i)));
+            match op {
+                0 => v[0].add(v[1]).store(op_),
+                1 => v[0].sub(v[1]).store(op_),
+                2 => v[0].mul(v[1], v[2], c).store(op_),
+                3 => v[0].mul_lanes::<0, 1>(v[1], c).store(op_),
+                4 => v[0].mul_lanes::<2, 3>(v[1], c).store(op_),
+                5 => v[0].reduce(c).store(op_),
+                6 => v[0].mont(v[1], c).store(op_),
+                7 => {
+                    for (i, t) in S::transpose(v).into_iter().enumerate() {
+                        t.store(op_.add(4 * i));
+                    }
+                }
+                8 => v[0].normalize(c).store(op_),
+                9 => v[0]
+                    .constants((1u64 << 31) as f64 / f64::from(p.q))
+                    .store(op_),
+                10 => v[0].rev().store(op_),
+                11 => v[0].neg().store(op_),
+                12 => {
+                    let (a, b) = S::load2(xp);
+                    a.store(op_);
+                    b.store(op_.add(4));
+                }
+                13 => {
+                    let (a, b, c, d) = S::load4(xp);
+                    for (i, t) in [a, b, c, d].into_iter().enumerate() {
+                        t.store(op_.add(4 * i));
+                    }
+                }
+                14 => S::store2(v[0], v[1], op_),
+                15 => S::pair(xp).store(op_),
+                _ => S::splat(x[0]).store(op_),
+            }
+        }
+        out
+    }
+
+    /// [`lanes_by`] the set of lanes `set`, modulo the prime `prime` of the eight.
+    pub(in super::super) fn lanes(
+        set: u8,
+        op: u8,
+        prime: usize,
+        x: &[i32; 16],
+    ) -> Option<[i32; 16]> {
+        let p = &PRIME_DATA[prime].prime;
+        match set {
+            0 => Some(lanes_by::<V>(op, p, x)),
+            #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+            1 if super::x86_64::avx2() => {
+                /// The operation on the lanes of AVX2.
+                #[target_feature(enable = "avx2")]
+                unsafe fn avx2(op: u8, p: &Prime, x: &[i32; 16]) -> [i32; 16] {
+                    lanes_by::<super::x86_64::Avx>(op, p, x)
+                }
+                // SAFETY: the CPU has AVX2.
+                Some(unsafe { avx2(op, p, x) })
+            }
+            _ => None,
+        }
+    }
+
+    /// The passes of a product modulo one prime by the lanes `S`, on transforms of `2^k` points:
+    /// the residues `x` and `y` of the coefficients of the operands (at most `2^k` each, a digit
+    /// a coefficient) are split, transformed and multiplied, and the product is transformed back
+    /// and scaled by `2^32 / 2^k`, its first `n` values. Returns the twiddles (`2^(k+1)` values),
+    /// the transform of `x` (`2^k`) and the values left where the product is (`2^k`, the first
+    /// `n` the cyclic convolution of `x` and `y` modulo the prime, in `[0, q)`).
+    #[inline(always)]
+    fn passes_by<S: Lanes>(d: &PrimeData, k: u32, x: &[i32], y: &[i32], n: usize) -> Vec<i32> {
+        let l = 1usize << k;
+        let (sx, sy) = (x.len().next_multiple_of(4), y.len().next_multiple_of(4));
+        let mut dx = x.to_vec();
+        dx.resize(sx, 0);
+        let mut dy = y.to_vec();
+        dy.resize(sy, 0);
+        let mut out = vec![0i32; 4 * l];
+        let mut yt = vec![0i32; l];
+        let q = i64::from(d.prime.q);
+        let mu = centred(
+            (((1i64 << 32) % q) * i64::from(d.inv2k[k as usize])).rem_euclid(q) as u64,
+            q as u64,
+        );
+        // Unused for coefficients of one digit.
+        let r = [(0, 0); 4];
+        // SAFETY: `MIN_K <= k`; `out` holds the twiddles, the transform of `x` and the product,
+        // `yt` the transform of `y`, and the digits fill their strides, multiples of 4 of at
+        // most `l`.
+        unsafe {
+            let t = out.as_mut_ptr();
+            let (xt, a) = (t.add(2 * l), t.add(3 * l));
+            twiddles_by::<S>(t, k, d);
+            split_by::<S>(a, k, dx.as_ptr(), sx, x.len(), 1, &r, t, &d.prime);
+            forward_by::<S>(a, k, t, &d.prime);
+            core::ptr::copy_nonoverlapping(a, xt, l);
+            split_by::<S>(
+                yt.as_mut_ptr(),
+                k,
+                dy.as_ptr(),
+                sy,
+                y.len(),
+                1,
+                &r,
+                t,
+                &d.prime,
+            );
+            forward_by::<S>(yt.as_mut_ptr(), k, t, &d.prime);
+            pointwise_by::<S>(a, yt.as_ptr(), l, &d.prime);
+            inverse_by::<S>(a, k, t.add(l), &d.prime);
+            let mu = (mu, barrett(mu, q as u32));
+            finish_by::<S>(a, k, n, mu, t.add(l), &d.prime);
+        }
+        out
+    }
+
+    /// [`passes_by`] the set of lanes `set`, modulo the prime `prime` of the eight, for `k` from
+    /// 5 to 21, operands of 1 to `2^k` coefficients and `n <= 2^k`.
+    pub(in super::super) fn passes(
+        set: u8,
+        prime: usize,
+        k: u32,
+        x: &[i32],
+        y: &[i32],
+        n: usize,
+    ) -> Option<Vec<i32>> {
+        let l = 1usize << k;
+        assert!((MIN_K..=MAX_K).contains(&k) && n <= l);
+        assert!((1..=l).contains(&x.len()) && (1..=l).contains(&y.len()));
+        let d = &PRIME_DATA[prime];
+        match set {
+            0 => Some(passes_by::<V>(d, k, x, y, n)),
+            #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+            1 if super::x86_64::avx2() => {
+                /// The passes on the lanes of AVX2.
+                #[target_feature(enable = "avx2")]
+                unsafe fn avx2(d: &PrimeData, k: u32, x: &[i32], y: &[i32], n: usize) -> Vec<i32> {
+                    passes_by::<super::x86_64::Avx>(d, k, x, y, n)
+                }
+                // SAFETY: the CPU has AVX2.
+                Some(unsafe { avx2(d, k, x, y, n) })
+            }
+            _ => None,
         }
     }
 }

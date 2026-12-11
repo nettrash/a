@@ -113,8 +113,8 @@ pub(super) const REDC_N: usize = if cfg!(miri) { 12 } else { 86 };
 // 1.02 from 420 to 448; with exponents as long as the modulus 0.99 at 368 and 376 limbs and 0.98 at
 // 384: about as long from the threshold of the transforms, 360 limbs.
 #[inline(always)]
-const fn redc_short(n: usize) -> bool {
-    n + 1 < TRANSFORMS
+fn redc_short(n: usize) -> bool {
+    TRANSFORMS > n + 1
 }
 
 /// `n` rounded up to an even number of limbs, so that a buffer after `n` limbs of an aligned one
