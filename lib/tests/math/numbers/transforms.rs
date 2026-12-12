@@ -321,6 +321,86 @@ fn products_by_the_plan_of_least_cost() {
 }
 
 #[test]
+fn products_on_lanes_of_f64_by_every_cut_at_every_length() {
+    // Every cut at every length of transform from 16 points to 2^14, the operands filling the
+    // transform to its last coefficient, to one past the half, and anywhere between; squares
+    // too. Nothing runs where the CPU lacks the lanes.
+    let mut state = 0x3C6E_F372_FE94_F82B;
+    let widths = [64usize, 88, 112];
+    assert_eq!(widths.len(), t::CUTS);
+    for (cut, &w) in widths.iter().enumerate() {
+        for k in 4..=size(14, 9) {
+            let l = 1usize << k;
+            // The most limbs whose coefficients fit the transform, and fewer.
+            let most = l * w / 64;
+            let totals = [
+                most,
+                most - 1,
+                most / 2 + 2,
+                most / 2 + 2 + below(&mut state, most / 2 - 1),
+            ];
+            for (i, &total) in totals.iter().enumerate() {
+                if total < 2 {
+                    continue;
+                }
+                let ny = match i % 3 {
+                    0 => total / 2,
+                    1 => 1 + below(&mut state, total / 2),
+                    _ => 1,
+                };
+                let nx = total - ny;
+                for kinds in [(0, 0), (1, 1), (0, 1), (2, 0), (3, 0)] {
+                    let (x, y) = (
+                        operand(&mut state, nx, kinds.0),
+                        operand(&mut state, ny, kinds.1),
+                    );
+                    let mut r = vec![u64::MAX; nx + ny];
+                    let Some(plan) = t::mul_f64(Some(cut), &mut r, &x, &y) else {
+                        return;
+                    };
+                    let what = || format!("{nx} by {ny} limbs by {plan:?}, {kinds:?}");
+                    assert_product(&r, &x, &y, k <= 11, &what);
+                }
+                let n = total / 2;
+                for kind in 0..3 {
+                    let x = operand(&mut state, n, kind);
+                    let mut r = vec![u64::MAX; 2 * n];
+                    let plan = t::mul_f64(Some(cut), &mut r, &x, &[]).expect("a square");
+                    let what = || format!("the square of {n} limbs by {plan:?}, kind {kind}");
+                    assert_product(&r, &x, &x, k <= 11, &what);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn products_on_lanes_of_f64_by_the_cut_of_least_cost() {
+    let mut state = 0x5851_F42D_4C95_7F2D;
+    for round in 0..size(60, 2) {
+        let nx = 1 + below(&mut state, if round % 3 == 0 { 12_000 } else { 1500 });
+        let ny = match round % 4 {
+            0 => nx,
+            1 => 1 + below(&mut state, nx),
+            2 => 1 + below(&mut state, 1 + nx / 8),
+            _ => nx - below(&mut state, 2.min(nx)),
+        };
+        let (kx, ky) = (below(&mut state, 3), below(&mut state, 3));
+        let (x, y) = (operand(&mut state, nx, kx), operand(&mut state, ny, ky));
+        let mut r = vec![u64::MAX; nx + ny];
+        let Some(plan) = t::mul_f64(None, &mut r, &x, &y) else {
+            return;
+        };
+        let what = || format!("{nx} by {ny} limbs by {plan:?}");
+        assert_product(&r, &x, &y, true, &what);
+        let mut s = vec![u64::MAX; 2 * ny];
+        let plan = t::mul_f64(None, &mut s, &y, &[]).expect("a square");
+        let what = || format!("the square of {ny} limbs by {plan:?}");
+        assert_product(&s, &y, &y, true, &what);
+    }
+}
+
+#[test]
 fn products_that_wrap_around_agree_with_the_folded_reference() {
     // `x y mod B^n - 1`, where `B^n - 1` stands for zero, for the `n` at least `min` the
     // transforms have: the reference's product with its limbs from the `n`-th on added at the

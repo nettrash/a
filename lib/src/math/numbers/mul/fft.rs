@@ -74,6 +74,14 @@
 //! time on aarch64 and with AVX2), and the limbs of eight coefficients, `8 w` bits apart, are
 //! added into the product, each limb of the product taking the pieces that land on it in one sum.
 //!
+//! # x86-64
+//!
+//! AVX2 has no high half of a 32-bit product on every lane, so the arithmetic above takes about
+//! ten operations for eight residues there. Where the CPU has AVX2 and FMA, a product or a
+//! square is computed instead by transforms modulo primes below `2^50` on lanes of `f64`
+//! ([`fma`]), with three to five primes for coefficients of 64 to 112 bits; the products modulo
+//! `B^n - 1` of the division and the transforms of the polynomials stay on the lanes of `i32`.
+//!
 //! # Memory
 //!
 //! The transforms, the twiddles and the digits of the coefficients take
@@ -126,6 +134,11 @@ mod arch;
 #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
 #[path = "fft/x86_64.rs"]
 mod x86_64;
+
+// The transforms on lanes of `f64`, which the products modulo a word of the polynomials share.
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+#[path = "fft/fma.rs"]
+pub(crate) mod fma;
 
 use arch::V;
 
@@ -1390,6 +1403,10 @@ fn plan_with(cf: Config, nx: usize, ny: usize) -> Option<(Plan, u64)> {
 
 /// Whether a product of operands of `nx >= ny` limbs fits the transforms.
 pub(super) fn fits(nx: usize, ny: usize) -> bool {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if fma::fits(nx, ny) {
+        return true;
+    }
     plan(nx, ny).is_some()
 }
 
@@ -1401,6 +1418,11 @@ pub(super) fn fits(nx: usize, ny: usize) -> bool {
 /// [`fits`]`(nx, ny)`, `nx >= ny >= 1`; the limbs of `x` and `y` must be valid for reads and those
 /// of `r` for writes, `r` apart from both.
 pub(super) unsafe fn mul(r: *mut u64, x: *const u64, nx: usize, y: *const u64, ny: usize) {
+    // SAFETY: forwarded.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if unsafe { fma::mul(r, x, nx, y, ny) } {
+        return;
+    }
     let p = plan(nx, ny).expect("a product that fits the transforms");
     // SAFETY: forwarded.
     unsafe { product(r, x, nx, y, ny, p) }
@@ -1413,6 +1435,11 @@ pub(super) unsafe fn mul(r: *mut u64, x: *const u64, nx: usize, y: *const u64, n
 /// [`fits`]`(n, n)`, `n >= 1`; the limbs of `x` must be valid for reads and those of `r` for
 /// writes, apart.
 pub(super) unsafe fn sqr(r: *mut u64, x: *const u64, n: usize) {
+    // SAFETY: forwarded, with no second operand.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if unsafe { fma::mul(r, x, n, core::ptr::null(), 0) } {
+        return;
+    }
     let p = plan(n, 0).expect("a square that fits the transforms");
     // SAFETY: forwarded, with no second operand.
     unsafe { product(r, x, n, core::ptr::null(), 0, p) }
@@ -1828,6 +1855,25 @@ pub(super) mod testing {
         // theirs.
         unsafe { product(r.as_mut_ptr(), x.as_ptr(), nx, y.as_ptr(), ny, p) };
         Some((p.cf.np, p.cf.w, p.k))
+    }
+
+    /// `r = x y` (`x^2` when `y` is empty) by the transforms on lanes of `f64` of x86-64, by the
+    /// cut `cut` of the three or the one of least cost: the primes, the bits of a coefficient
+    /// and the `k`, or `None`, and nothing done, elsewhere, without AVX2 and FMA, or past the
+    /// longest transform.
+    pub(in super::super) fn mul_f64(
+        cut: Option<usize>,
+        r: &mut [u64],
+        x: &[u64],
+        y: &[u64],
+    ) -> Option<(usize, usize, u32)> {
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        return super::fma::testing(cut, r, x, y);
+        #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+        {
+            let _ = (cut, r, x, y);
+            None
+        }
     }
 
     /// `r = x^2` by the transforms, for `x` not empty and `r` twice as long, as [`mul`].
