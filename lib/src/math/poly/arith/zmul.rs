@@ -318,7 +318,12 @@ fn words(a: &[Number], b: Option<&[Number]>) -> Option<Vec<Number>> {
             Some(y) => convolve3(&mut pos, &mut neg, &x, y),
             None => convolve3_sqr(&mut pos, &mut neg, &x),
         }
-        return Some(pos.into_iter().zip(neg).map(|(p, n)| number_of3(p, n)).collect());
+        return Some(
+            pos.into_iter()
+                .zip(neg)
+                .map(|(p, n)| number_of3(p, n))
+                .collect(),
+        );
     }
     let mut c = vec![0i128; len];
     match &y {
