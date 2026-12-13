@@ -400,6 +400,71 @@ fn products_on_lanes_of_f64_by_the_cut_of_least_cost() {
     }
 }
 
+/// A product and a square on the lanes of `f64` by the cut `cut` whose operands fill transforms
+/// of `2^k` points, against the residues of the reference; nothing where the CPU lacks the lanes.
+fn long_products_on_lanes_of_f64(state: &mut u64, cut: usize, w: usize, k: u32) {
+    let most = (1usize << k) * w / 64;
+    for (nx, ny) in [(most / 2, most / 2), (most - most / 8, most / 8)] {
+        let (x, y) = (operand(state, nx, 0), operand(state, ny, 1));
+        let mut r = vec![u64::MAX; nx + ny];
+        let Some(plan) = t::mul_f64(Some(cut), &mut r, &x, &y) else {
+            return;
+        };
+        assert_eq!(plan.2, k, "{nx} by {ny} limbs by {plan:?}");
+        let what = || format!("{nx} by {ny} limbs by {plan:?}");
+        assert_product(&r, &x, &y, false, &what);
+    }
+    let n = most / 2;
+    let x = operand(state, n, 0);
+    let mut r = vec![u64::MAX; 2 * n];
+    let plan = t::mul_f64(Some(cut), &mut r, &x, &[]).expect("a square");
+    assert_eq!(plan.2, k, "the square of {n} limbs by {plan:?}");
+    let what = || format!("the square of {n} limbs by {plan:?}");
+    assert_product(&r, &x, &x, false, &what);
+}
+
+#[test]
+fn products_on_lanes_of_f64_past_the_transforms_of_the_other_lanes() {
+    // Transforms of 2^22 points by the two cuts that reach them, the shorter operand of the
+    // balanced products past the 2^20 coefficients of the first cut: in a release build, as the
+    // transforms of a debug one take minutes.
+    if size(1, 0) == 0 || cfg!(debug_assertions) {
+        return;
+    }
+    let mut state = 0x9E37_79B9_7F4A_7C15;
+    long_products_on_lanes_of_f64(&mut state, 1, 88, 22);
+    long_products_on_lanes_of_f64(&mut state, 2, 112, 22);
+}
+
+#[test]
+#[ignore = "a gigabyte and more of working memory: run it with `cargo test --release --test math \
+            -- --ignored numbers::transforms`"]
+fn products_on_lanes_of_f64_by_the_longest_transforms() {
+    let mut state = 0x7F4A_7C15_9E37_79B9;
+    long_products_on_lanes_of_f64(&mut state, 1, 88, 23);
+    long_products_on_lanes_of_f64(&mut state, 2, 112, 23);
+    long_products_on_lanes_of_f64(&mut state, 2, 112, 24);
+}
+
+#[test]
+fn products_on_lanes_of_f64_stop_where_a_cut_is_not_exact() {
+    // A shorter operand of more coefficients than a cut gives exactly is refused by that cut,
+    // however short the transform would be, and taken by the cut of least cost.
+    let n = (1 << 20) + 1;
+    let (x, y) = (vec![u64::MAX; n], vec![u64::MAX; n]);
+    let mut r = vec![0; 2 * n];
+    assert_eq!(t::mul_f64(Some(0), &mut r, &x, &y), None);
+    assert_eq!(t::mul_f64(Some(0), &mut r, &x, &[]), None);
+    if size(1, 0) == 0 {
+        return;
+    }
+    if let Some(plan) = t::mul_f64(None, &mut r, &x, &y) {
+        assert_ne!(plan.1, 64, "{plan:?}");
+        let what = || format!("{n} by {n} limbs of ones by {plan:?}");
+        assert_product(&r, &x, &y, false, &what);
+    }
+}
+
 #[test]
 fn products_that_wrap_around_agree_with_the_folded_reference() {
     // `x y mod B^n - 1`, where `B^n - 1` stands for zero, for the `n` at least `min` the

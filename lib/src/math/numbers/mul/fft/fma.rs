@@ -52,8 +52,9 @@
 use core::arch::x86_64::*;
 use std::sync::OnceLock;
 
-/// The longest transform, `2^21` points, as the transforms of the multiplication.
-pub(crate) const MAX_K: u32 = 21;
+/// The longest transform, `2^24` points: of a product of numbers of up to `2^23` limbs each. The
+/// products of polynomials stop at `2^21` points, as the transforms on the other lanes.
+pub(crate) const MAX_K: u32 = 24;
 
 /// The shortest transform, `2^4` points: the last four levels run on blocks of 16.
 pub(crate) const MIN_K: u32 = 4;
@@ -66,15 +67,15 @@ pub(crate) const BLOCK: usize = 1 << 13;
 /// once for it (256 KiB): a longer transform builds its own.
 pub(crate) const TWIDDLE_K: u32 = 14;
 
-/// The primes, the five largest of the form `c 2^22 + 1` below `2^50`, the largest first, and a
+/// The primes, the five largest of the form `c 2^25 + 1` below `2^50`, the largest first, and a
 /// generator of the multiplicative group of each: up to four for a product modulo a word, and
 /// five for the largest integer coefficients.
 pub(crate) const PRIMES: [(u64, u64); 5] = [
-    (1_125_899_831_345_153, 3),
-    (1_125_899_818_762_241, 3),
-    (1_125_899_726_487_553, 5),
-    (1_125_899_692_933_121, 3),
-    (1_125_899_630_018_561, 7),
+    (1_125_899_437_080_577, 5),
+    (1_125_899_302_862_849, 3),
+    (1_125_898_195_566_593, 3),
+    (1_125_897_625_141_249, 29),
+    (1_125_896_819_834_881, 14),
 ];
 
 /// `a b mod q`.
@@ -112,9 +113,9 @@ pub(crate) struct Prime {
     /// The prime and its reciprocal.
     pub(crate) p: f64,
     pub(crate) pinv: f64,
-    /// A root of unity of order `2^j`, for `j <= 21`.
+    /// A root of unity of order `2^j`, for `j <= 24`.
     pub(crate) roots: [f64; MAX_K as usize + 1],
-    /// `2^-k mod p`, for `k <= 21`.
+    /// `2^-k mod p`, for `k <= 24`.
     pub(crate) inv2k: [f64; MAX_K as usize + 1],
     /// `2^32 mod p`.
     pub(crate) t32: f64,
@@ -429,7 +430,7 @@ pub(crate) unsafe fn eight(w: *const f64, wp: *const f64, b: usize) -> (Tw, Tw) 
 ///
 /// # Safety
 ///
-/// `h` is a power of two, at least 8 and at most `2^20`; the `4h` values at `t` must be valid
+/// `h` is a power of two, at least 8 and at most `2^23`; the `4h` values at `t` must be valid
 /// for writes.
 #[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn twiddles(t: *mut f64, h: usize, d: &Prime) {
@@ -1079,14 +1080,33 @@ pub(crate) fn product(np: usize, skip: usize) -> [u64; 4] {
 /// bits, each read as `dn` digits of `db` bits.
 ///
 /// With `P` the product of the primes, more than `2^(50 np - 1)`, the coefficients of the
-/// product are exact while `2 m (2^w - 1)^2 < P` for a shorter operand of `m` coefficients: for
-/// every `m` up to `2^20`, half the longest transform, as `2^21 2^(2w) <= 2^(50 np - 1)` for the
-/// three cuts.
+/// product are exact, and below `P / 2`, while `2 m 2^(2w) <= 2^(50 np - 1)` for a shorter
+/// operand of `m` coefficients: for every `m` up to `2^(50 np - 2 - 2w)` ([`Cut::reach`]), which
+/// is `2^20` for the first cut, `2^22` for the second and `2^24` for the third.
 struct Cut {
     np: usize,
     w: usize,
     dn: usize,
     db: usize,
+}
+
+impl Cut {
+    /// The most coefficients of the shorter operand for which the product is exact.
+    const fn reach(&self) -> usize {
+        1 << (50 * self.np - 2 - 2 * self.w)
+    }
+
+    /// The `k` of the transforms of a product of `cx` coefficients by `cy` (a square for `cy`
+    /// 0), if the cut gives it exactly by a transform no longer than the longest.
+    fn fits(&self, cx: usize, cy: usize) -> Option<u32> {
+        let (n, m) = if cy == 0 {
+            (2 * cx - 1, cx)
+        } else {
+            (cx + cy - 1, cx.min(cy))
+        };
+        let k = log_len(n);
+        (k <= MAX_K && m <= self.reach()).then_some(k)
+    }
 }
 
 /// The cuts: a limb by three primes, 88 bits by four and 112 by five. The lengths of their
@@ -1132,8 +1152,10 @@ struct Cutting {
 }
 
 /// The cutting of least cost for operands of `nx` and `ny` limbs (`ny` 0 for a square), if any
-/// fits the transforms of up to `2^21` points: the cost is the points of the transforms of all
-/// the primes, and the fewer primes at the same cost.
+/// gives the product exactly by transforms of up to `2^24` points: the cost is the points of the
+/// transforms of all the primes, and the fewer primes at the same cost. A limb a coefficient
+/// reaches a shorter operand of `2^20` limbs, 88 bits one of some 5.7 million, and 112 bits
+/// operands of `2^23` limbs each.
 fn cutting(nx: usize, ny: usize) -> Option<Cutting> {
     if nx == 0 || nx > 1 << 23 || ny > 1 << 23 {
         return None;
@@ -1141,11 +1163,9 @@ fn cutting(nx: usize, ny: usize) -> Option<Cutting> {
     let mut best: Option<(Cutting, usize)> = None;
     for cut in &CUTS {
         let (cx, cy) = ((64 * nx).div_ceil(cut.w), (64 * ny).div_ceil(cut.w));
-        let n = if ny == 0 { 2 * cx - 1 } else { cx + cy - 1 };
-        let k = log_len(n);
-        if k > MAX_K {
+        let Some(k) = cut.fits(cx, cy) else {
             continue;
-        }
+        };
         let cost = cut.np << k;
         if best.is_none_or(|(_, c)| cost < c) {
             best = Some((Cutting { cut, k, cx, cy }, cost));
@@ -1421,10 +1441,10 @@ pub(crate) fn testing(
         Some(i) => {
             let cut = &CUTS[i];
             let (cx, cy) = ((64 * nx).div_ceil(cut.w), (64 * ny).div_ceil(cut.w));
-            let k = log_len(if ny == 0 { 2 * cx - 1 } else { cx + cy - 1 });
-            if nx > 1 << 23 || ny > 1 << 23 || k > MAX_K {
+            if nx > 1 << 23 || ny > 1 << 23 {
                 return None;
             }
+            let k = cut.fits(cx, cy)?;
             Cutting { cut, k, cx, cy }
         }
     };

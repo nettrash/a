@@ -22,6 +22,10 @@ use crate::math::numbers::nat::div_2by1;
 use core::arch::x86_64::*;
 use std::sync::OnceLock;
 
+/// The longest transform of the products of polynomials, `2^21` points, as on the other lanes:
+/// the transforms themselves reach further, for the products of numbers.
+const MAX_K: u32 = 21;
+
 /// [`load`] by the way the modulus `n` asks for.
 ///
 /// # Safety
