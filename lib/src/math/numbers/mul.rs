@@ -239,6 +239,24 @@ pub mod kernels_testing {
             testing::sqr(config, r, x)
         }
 
+        /// The cuts of the transforms on lanes of `f64` of x86-64: 3 primes for coefficients of
+        /// 64 bits, 4 for 88 and 5 for 112.
+        pub const CUTS: usize = 3;
+
+        /// `r = x y` for `x` not empty and `r` of both lengths together, `x^2` in twice its
+        /// length when `y` is empty, by the transforms on lanes of `f64` of x86-64 and the cut
+        /// `cut`, or the one of least cost for `None`: the primes, the bits of a coefficient and
+        /// the `k` of the transforms, or `None`, and nothing done, on another target, without
+        /// AVX2 and FMA, or past the longest transform.
+        pub fn mul_f64(
+            cut: Option<usize>,
+            r: &mut [u64],
+            x: &[u64],
+            y: &[u64],
+        ) -> Option<(usize, usize, u32)> {
+            testing::mul_f64(cut, r, x, y)
+        }
+
         /// `x y` modulo `B^n - 1` for the least `n >= min` limbs the transforms have, the
         /// twiddles shared or not: `None` when no plan takes the operands, or one of them is
         /// longer than `n` limbs.
