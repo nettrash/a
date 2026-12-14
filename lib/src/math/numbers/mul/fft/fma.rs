@@ -57,7 +57,11 @@
 //! and all of it with the thread. Memory taken from the system at every product is paid for in
 //! the faults of its pages: glibc gives back what is past 32 MiB at once, and on an EPYC 9V74 a
 //! fresh buffer was 20 to 30 % of every product of numbers from 393,216 limbs each (12 ms of
-//! 57 ms there, 183 ms of 849 ms at `2^22` limbs), 0.2 % below.
+//! 57 ms there, 183 ms of 849 ms at `2^22` limbs), 0.2 % below. On Linux a new buffer of 32 MiB
+//! or more is also given to the kernel as one to back by huge pages (`madvise`, the one call
+//! of the library into the C library, which the standard library links): a seventh of the
+//! faults' time, for the buffers a thread does not keep and for the first product of one that
+//! it does.
 
 use core::arch::x86_64::*;
 use core::cell::Cell;
@@ -497,6 +501,40 @@ thread_local! {
     static KEPT: Cell<Vec<f64>> = const { Cell::new(Vec::new()) };
 }
 
+/// The values from which a new buffer asks the kernel for huge pages: 32 MiB, from where glibc
+/// takes every allocation from the system.
+const HUGE: usize = 1 << 22;
+
+/// Room for `len` values, not set; from [`HUGE`] on Linux the kernel is asked to back it by
+/// huge pages, one fault for 2 MiB in place of one for 4 KiB, where transparent huge pages
+/// are on or left to `madvise`. Measured on an EPYC 9V45, a buffer written once took 0.13 to
+/// 0.17 of the time without, 50 ms against 386 ms for 1 GiB. The advice changes nothing of
+/// the memory, and a kernel that refuses it leaves the pages as they were.
+fn room(len: usize) -> Vec<f64> {
+    let v: Vec<f64> = Vec::with_capacity(len);
+    #[cfg(target_os = "linux")]
+    if len >= HUGE {
+        unsafe extern "C" {
+            /// `madvise(2)` of the C library that the standard library links.
+            fn madvise(
+                addr: *mut core::ffi::c_void,
+                len: usize,
+                advice: core::ffi::c_int,
+            ) -> core::ffi::c_int;
+        }
+        /// `MADV_HUGEPAGE` of Linux.
+        const HUGE_PAGES: core::ffi::c_int = 14;
+        let from = v.as_ptr() as usize;
+        let (start, end) = (from.next_multiple_of(4096), (from + 8 * len) & !4095);
+        if end > start {
+            // SAFETY: whole pages inside the allocation, which the advice neither reads nor
+            // writes; its result is of no use, as the buffer serves without it.
+            unsafe { madvise(start as *mut core::ffi::c_void, end - start, HUGE_PAGES) };
+        }
+    }
+    v
+}
+
 /// A buffer of `f64`s that starts at a multiple of 64 bytes, so that no vector of it lies across
 /// two lines of the cache.
 pub(crate) struct Buffer {
@@ -509,7 +547,7 @@ pub(crate) struct Buffer {
 impl Buffer {
     /// Room for `len` values, not set.
     pub(crate) fn new(len: usize) -> Buffer {
-        let v: Vec<f64> = Vec::with_capacity(len + 8);
+        let v = room(len + 8);
         let off = v.as_ptr().align_offset(64).min(8);
         Buffer {
             v,
@@ -527,7 +565,7 @@ impl Buffer {
         if v.capacity() < len + 8 {
             // The shorter one is freed first, so that the two are never held together.
             drop(v);
-            v = Vec::with_capacity(len + 8);
+            v = room(len + 8);
         }
         let off = v.as_ptr().align_offset(64).min(8);
         Buffer { v, off, kept: true }
