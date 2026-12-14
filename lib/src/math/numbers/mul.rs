@@ -257,6 +257,14 @@ pub mod kernels_testing {
             testing::mul_f64(cut, r, x, y)
         }
 
+        /// The `f64`s of the buffer that this thread keeps from its last product by the
+        /// transforms on lanes of `f64` of x86-64, 0 before the first and after one whose buffer
+        /// is past the 512 MiB a thread keeps: `None` on another target and without AVX2 and
+        /// FMA, where the buffer of the transforms is freed with each product.
+        pub fn kept_f64() -> Option<usize> {
+            testing::kept_f64()
+        }
+
         /// `x y` modulo `B^n - 1` for the least `n >= min` limbs the transforms have, the
         /// twiddles shared or not: `None` when no plan takes the operands, or one of them is
         /// longer than `n` limbs.

@@ -1876,6 +1876,16 @@ pub(super) mod testing {
         }
     }
 
+    /// The `f64`s of the buffer that this thread keeps from its last product by the transforms
+    /// on lanes of `f64` of x86-64, 0 before the first and after one past the 512 MiB a thread
+    /// keeps: `None` elsewhere and without AVX2 and FMA.
+    pub(in super::super) fn kept_f64() -> Option<usize> {
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        return super::fma::available().then(super::fma::Buffer::kept);
+        #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+        None
+    }
+
     /// `r = x^2` by the transforms, for `x` not empty and `r` twice as long, as [`mul`].
     pub(in super::super) fn sqr(
         config: Option<usize>,

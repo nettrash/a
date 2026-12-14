@@ -444,6 +444,73 @@ fn products_on_lanes_of_f64_by_the_longest_transforms() {
     long_products_on_lanes_of_f64(&mut state, 1, 88, 23);
     long_products_on_lanes_of_f64(&mut state, 2, 112, 23);
     long_products_on_lanes_of_f64(&mut state, 2, 112, 24);
+    // The buffer of a transform of 2^24 points by five primes is past what a thread keeps.
+    let x = operand(&mut state, 1 << 23, 0);
+    let mut r = vec![0; 1 << 24];
+    if let Some(plan) = t::mul_f64(Some(2), &mut r, &x, &[]) {
+        assert_eq!(plan.2, 24, "{plan:?}");
+        assert_eq!(t::kept_f64(), Some(0));
+    }
+}
+
+#[test]
+fn products_on_lanes_of_f64_keep_the_buffer_of_the_thread() {
+    // A thread keeps the buffer of its last product: a longer product takes a longer one, a
+    // shorter product the one that is there, and what an earlier product left in it changes
+    // nothing of the next.
+    let Some(before) = t::kept_f64() else {
+        return;
+    };
+    assert_eq!(before, 0, "before any product");
+    let mut state = 0x3C6E_F372_FE94_F82B;
+    let (short, long) = (size(2_000, 300), size(20_000, 1_200));
+    let (x, y) = (operand(&mut state, short, 0), operand(&mut state, short, 1));
+    let mut first = vec![u64::MAX; 2 * short];
+    let plan = t::mul_f64(None, &mut first, &x, &y).expect("a product");
+    let small = t::kept_f64().expect("the lanes of f64");
+    assert!(
+        small >= (plan.0 + 1) << plan.2,
+        "{small} values by {plan:?}"
+    );
+    let (u, v) = (operand(&mut state, long, 2), operand(&mut state, long, 3));
+    let mut wide = vec![u64::MAX; 2 * long];
+    let plan = t::mul_f64(None, &mut wide, &u, &v).expect("a product");
+    let large = t::kept_f64().expect("the lanes of f64");
+    assert!(
+        large > small && large >= (plan.0 + 1) << plan.2,
+        "{large} values by {plan:?}"
+    );
+    // Each cut has its own length of buffer for the same operand, and none takes a shorter one.
+    let mut most = large;
+    let mut squares = Vec::new();
+    for cut in 0..t::CUTS {
+        let mut square = vec![0; 2 * long];
+        t::mul_f64(Some(cut), &mut square, &u, &[]).expect("a square");
+        let now = t::kept_f64().expect("the lanes of f64");
+        assert!(
+            now >= most,
+            "the square by the cut {cut}: {now} after {most}"
+        );
+        most = now;
+        squares.push(square);
+    }
+    for cut in 0..t::CUTS {
+        let mut again = vec![0; 2 * short];
+        t::mul_f64(Some(cut), &mut again, &x, &y).expect("a product");
+        assert_eq!(t::kept_f64(), Some(most), "cut {cut}");
+        assert_eq!(again, first, "cut {cut}");
+    }
+    for (cut, square) in squares.iter().enumerate() {
+        let what = || format!("the square of {long} limbs by the cut {cut} in a kept buffer");
+        assert_product(square, &u, &u, false, &what);
+    }
+    let what = || format!("{short} by {short} limbs in a new buffer");
+    assert_product(&first, &x, &y, false, &what);
+    let what = || format!("{long} by {long} limbs in a longer buffer");
+    assert_product(&wide, &u, &v, false, &what);
+    // Another thread has its own.
+    let other = std::thread::spawn(t::kept_f64).join().expect("a thread");
+    assert_eq!(other, Some(0));
 }
 
 #[test]

@@ -48,8 +48,19 @@
 //! `k = floor(sum y_i / p_i)`, which a sum of `f64`s and a quarter give as `c < P / 2`, and the
 //! coefficients are added `w` bits apart, the carries kept in a sum of three or four limbs.
 //! The residues modulo a word and the integer coefficients of the polynomials are with them.
+//!
+//! # The working memory
+//!
+//! The rows of residues, the transform of the second operand, the twiddles of a long transform
+//! and the digits of the operands are one buffer, and a thread keeps the buffer of its last
+//! product for the next one, up to 512 MiB ([`KEEP`]); a longer one is freed with the product,
+//! and all of it with the thread. Memory taken from the system at every product is paid for in
+//! the faults of its pages: glibc gives back what is past 32 MiB at once, and on an EPYC 9V74 a
+//! fresh buffer was 20 to 30 % of every product of numbers from 393,216 limbs each (12 ms of
+//! 57 ms there, 183 ms of 849 ms at `2^22` limbs), 0.2 % below.
 
 use core::arch::x86_64::*;
+use core::cell::Cell;
 use std::sync::OnceLock;
 
 /// The longest transform, `2^24` points: of a product of numbers of up to `2^23` limbs each. The
@@ -474,11 +485,23 @@ pub(crate) unsafe fn twiddles(t: *mut f64, h: usize, d: &Prime) {
     }
 }
 
+/// The most values of a buffer that a thread keeps between products: 512 MiB, which the product
+/// of two numbers of `2^22` limbs each needs.
+pub(crate) const KEEP: usize = 1 << 26;
+
+thread_local! {
+    /// The buffer of the last product of this thread, of up to [`KEEP`] values, empty while a
+    /// product has it.
+    static KEPT: Cell<Vec<f64>> = const { Cell::new(Vec::new()) };
+}
+
 /// A buffer of `f64`s that starts at a multiple of 64 bytes, so that no vector of it lies across
 /// two lines of the cache.
 pub(crate) struct Buffer {
     pub(crate) v: Vec<f64>,
     pub(crate) off: usize,
+    /// Whether the thread keeps the buffer when it is dropped.
+    kept: bool,
 }
 
 impl Buffer {
@@ -486,7 +509,37 @@ impl Buffer {
     pub(crate) fn new(len: usize) -> Buffer {
         let v: Vec<f64> = Vec::with_capacity(len + 8);
         let off = v.as_ptr().align_offset(64).min(8);
-        Buffer { v, off }
+        Buffer {
+            v,
+            off,
+            kept: false,
+        }
+    }
+
+    /// Room for `len` values, not set, in the buffer the thread kept from its last product when
+    /// that one is long enough, which the thread keeps again when this one is dropped: memory
+    /// that the allocator takes from the system at every call costs a fifth to a third of a
+    /// long product in the faults of its pages.
+    pub(crate) fn lent(len: usize) -> Buffer {
+        let mut v = KEPT.try_with(Cell::take).unwrap_or_default();
+        if v.capacity() < len + 8 {
+            // The shorter one is freed first, so that the two are never held together.
+            drop(v);
+            v = Vec::with_capacity(len + 8);
+        }
+        let off = v.as_ptr().align_offset(64).min(8);
+        Buffer { v, off, kept: true }
+    }
+
+    /// The values of the buffer this thread keeps, for the tests.
+    pub(crate) fn kept() -> usize {
+        KEPT.try_with(|c| {
+            let v = c.take();
+            let n = v.capacity();
+            c.set(v);
+            n
+        })
+        .unwrap_or(0)
     }
 
     /// The first value.
@@ -499,6 +552,16 @@ impl Buffer {
     pub(crate) fn const_ptr(&self) -> *const f64 {
         // SAFETY: `off <= 8`, inside the capacity.
         unsafe { self.v.as_ptr().add(self.off) }
+    }
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        if self.kept && self.v.capacity() <= KEEP + 8 {
+            let v = core::mem::take(&mut self.v);
+            // Freed with the closure where the thread is past its own end.
+            let _ = KEPT.try_with(move |c| c.set(v));
+        }
     }
 }
 
@@ -1008,7 +1071,7 @@ pub(crate) unsafe fn rows_with(
         if square { 0 } else { l },
         if k > TWIDDLE_K { 2 * l } else { 0 },
     );
-    let mut buffer = Buffer::new(np * l + other + own + room);
+    let mut buffer = Buffer::lent(np * l + other + own + room);
     // SAFETY: the buffer holds the `np` rows of `l` residues, the transform of the second
     // operand and the twiddles of a long transform, each written before it is read, at multiples
     // of 64 bytes.
