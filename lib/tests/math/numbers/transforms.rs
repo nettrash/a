@@ -530,6 +530,14 @@ fn products_on_lanes_of_f64_stop_where_a_cut_is_not_exact() {
         let what = || format!("{n} by {n} limbs of ones by {plan:?}");
         assert_product(&r, &x, &y, false, &what);
     }
+    // Past the 2^24 coefficients of 112 bits of the longest transform no cut takes a product:
+    // nothing of the operands is read, nor of the product written.
+    let most = (112usize << 24) / 64;
+    let (x, y) = (vec![0u64; most / 2 + 1], vec![0u64; most / 2 + 1]);
+    let mut r = vec![0; most + 2];
+    for cut in [None, Some(0), Some(1), Some(2)] {
+        assert_eq!(t::mul_f64(cut, &mut r, &x, &y), None, "{cut:?}");
+    }
 }
 
 #[test]

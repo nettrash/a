@@ -63,8 +63,9 @@ use core::arch::x86_64::*;
 use core::cell::Cell;
 use std::sync::OnceLock;
 
-/// The longest transform, `2^24` points: of a product of numbers of up to `2^23` limbs each. The
-/// products of polynomials stop at `2^21` points, as the transforms on the other lanes.
+/// The longest transform, `2^24` points: of a product of numbers of 29.3 million limbs together,
+/// 14.6 million each. The products of polynomials stop at `2^21` points, as the transforms on
+/// the other lanes.
 pub(crate) const MAX_K: u32 = 24;
 
 /// The shortest transform, `2^4` points: the last four levels run on blocks of 16.
@@ -485,8 +486,9 @@ pub(crate) unsafe fn twiddles(t: *mut f64, h: usize, d: &Prime) {
     }
 }
 
-/// The most values of a buffer that a thread keeps between products: 512 MiB, which the product
-/// of two numbers of `2^22` limbs each needs.
+/// The most values of a buffer that a thread keeps between products: 512 MiB, which the square
+/// of a number of `2^22` limbs and the product of two of 3 million limbs each need; the product
+/// of two of `2^22` limbs each, with the digits of both, is past it.
 pub(crate) const KEEP: usize = 1 << 26;
 
 thread_local! {
@@ -1205,6 +1207,10 @@ pub(crate) fn available() -> bool {
         && std::is_x86_feature_detected!("fma")
 }
 
+/// The most limbs of an operand: those of the `2^24` coefficients of the longest transform by
+/// the widest cut, which the two operands of a product share.
+const LIMBS: usize = (112 << MAX_K) / 64;
+
 /// How a product is computed: the cut, the transforms' `k`, and the coefficients of the operands.
 #[derive(Clone, Copy)]
 struct Cutting {
@@ -1218,9 +1224,9 @@ struct Cutting {
 /// gives the product exactly by transforms of up to `2^24` points: the cost is the points of the
 /// transforms of all the primes, and the fewer primes at the same cost. A limb a coefficient
 /// reaches a shorter operand of `2^20` limbs, 88 bits one of some 5.7 million, and 112 bits
-/// operands of `2^23` limbs each.
+/// any operands of `2^24` coefficients together: 29.3 million limbs, 14.6 million each.
 fn cutting(nx: usize, ny: usize) -> Option<Cutting> {
-    if nx == 0 || nx > 1 << 23 || ny > 1 << 23 {
+    if nx == 0 || nx > LIMBS || ny > LIMBS {
         return None;
     }
     let mut best: Option<(Cutting, usize)> = None;
@@ -1504,7 +1510,7 @@ pub(crate) fn testing(
         Some(i) => {
             let cut = &CUTS[i];
             let (cx, cy) = ((64 * nx).div_ceil(cut.w), (64 * ny).div_ceil(cut.w));
-            if nx > 1 << 23 || ny > 1 << 23 {
+            if nx > LIMBS || ny > LIMBS {
                 return None;
             }
             let k = cut.fits(cx, cy)?;
