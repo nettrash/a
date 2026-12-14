@@ -223,7 +223,7 @@ fn short_time(samples: usize) {
 
 const LONG: &[usize] = &[
     1 << 10, 1 << 12, 1 << 14, 1 << 15, 1 << 16, 1 << 17, 1 << 18, 3 << 17, 1 << 19, 3 << 18, 1 << 20, 3 << 19,
-    1 << 21, 3 << 20, 1 << 22,
+    1 << 21, 3 << 20, 1 << 22, 3 << 21, 1 << 23,
 ];
 
 /// The working memory of a product by the transforms on lanes of `f64`, in `f64`s: the rows of
@@ -249,14 +249,55 @@ fn fresh(len: usize) {
     std::hint::black_box(&mut v);
 }
 
-/// Whole products and squares of 1024 to 4 million limbs against GMP's, and, where the
+/// [`fresh`] with the kernel asked for huge pages for the buffer (`madvise`'s `MADV_HUGEPAGE`,
+/// which Linux honours where transparent huge pages are on or `madvise`): one fault for 2 MiB
+/// instead of one for 4 KiB. `false`, and nothing done, on another system.
+fn fresh_huge(len: usize) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        unsafe extern "C" {
+            fn madvise(addr: *mut core::ffi::c_void, len: usize, advice: i32) -> i32;
+        }
+        const MADV_HUGEPAGE: i32 = 14;
+        let mut v: Vec<f64> = Vec::with_capacity(len);
+        let p = v.as_mut_ptr();
+        let (from, to) = (p as usize, p as usize + 8 * len);
+        let start = from.next_multiple_of(4096);
+        let end = to & !4095;
+        if end > start {
+            // SAFETY: whole pages inside the allocation; the advice changes nothing of them.
+            unsafe { madvise(start as *mut core::ffi::c_void, end - start, MADV_HUGEPAGE) };
+        }
+        let mut i = 0;
+        while i < len {
+            // SAFETY: inside the capacity.
+            unsafe { p.add(i).write_volatile(1.0) };
+            i += 512;
+        }
+        std::hint::black_box(&mut v);
+        true
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = len;
+        false
+    }
+}
+
+/// Whole products and squares of 1024 to 8 million limbs against GMP's, and, where the
 /// transforms run on lanes of `f64`, the cost of their working memory taken fresh against the
 /// whole product.
 fn long_time(samples: usize) {
     let mut rng = Rng(11);
     let (mut s1, mut s2) = (Vec::new(), Vec::new());
     for &n in LONG {
-        let samples = if n >= 1 << 18 { samples.min(5) } else { samples.min(11) };
+        let samples = if n > 1 << 22 {
+            samples.min(3)
+        } else if n >= 1 << 18 {
+            samples.min(5)
+        } else {
+            samples.min(11)
+        };
         let x = rng.limbs(n);
         let y = rng.limbs(n);
         let mut r = vec![0u64; 2 * n];
@@ -277,6 +318,14 @@ fn long_time(samples: usize) {
             let p = format!("{n} limbs, {} MiB", (len * 8) >> 20);
             let note = "not a comparison: the share of a product that its working memory costs when the allocator takes it from the system (allocated, a write a page, freed)";
             row("long", "transform buffer, fresh", &p, a, "nat::mul_to", mul, note);
+            if fresh_huge(len) {
+                let huge = || {
+                    let _ = fresh_huge(len);
+                };
+                let (h, _) = ab(samples, huge, huge);
+                let note = "not a comparison: the same buffer with the kernel asked for huge pages (madvise), against it without";
+                row("long", "transform buffer, fresh, huge pages", &p, h, "transform buffer, fresh", a, note);
+            }
         }
     }
 }

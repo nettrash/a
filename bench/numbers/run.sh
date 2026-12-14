@@ -4,7 +4,7 @@
 # pub(crate) kernels are reachable. Rows: short products (nat::mulhigh_to, nat::sqrhigh_to)
 # against GMP's mpn_mul_n/mpn_sqr and the crate's whole products, 12-512 limbs; the Jacobi symbol
 # (Number::jacobi and the nat::euclid_steps kernel) against mpz_jacobi, 8-2048 limbs;
-# quotients_into against quotients, 2-1024 limbs; whole products and squares of 1024 to 4 million
+# quotients_into against quotients, 2-1024 limbs; whole products and squares of 1024 to 8 million
 # limbs against mpn_mul_n/mpn_sqr (long), with the cost of the transforms' working memory. The public operations of Number (add, mul,
 # div, gcd, pow, roots, radix, ...) are measured by the pages' own tables (docs/math/*.md); the
 # number-theory functions by bench/nt.
