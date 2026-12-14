@@ -595,6 +595,64 @@ fn products_that_wrap_around_agree_with_the_folded_reference() {
     );
 }
 
+#[test]
+fn products_that_wrap_around_by_every_length_of_the_lanes_of_f64() {
+    // The moduli the three cuts of the lanes of `f64` have, `2^k`, `11 2^(k-3)` and `7 2^(k-2)`
+    // limbs, with operands of ones, whose coefficients are the largest and whose product is
+    // zero modulo `B^n - 1`, operands one below them, and random ones; past the cached
+    // twiddles too. On the other lanes the same products, by the moduli those have.
+    let mut state = 0x1F83_D9AB_FB41_BD6B;
+    let mut done = 0;
+    let most = if size(1, 0) == 0 { 6 } else { 16 };
+    for k in 4..=most {
+        for w in [64usize, 88, 112] {
+            if k > 11 && (k + w / 24) % 3 != 0 {
+                continue;
+            }
+            let min = (w << k) / 64;
+            let ones = vec![u64::MAX; min];
+            let mut below_ones = ones.clone();
+            below_ones[0] -= 1 + below(&mut state, 1000) as u64;
+            let random = operand(&mut state, min, 0);
+            let len = 1 + below(&mut state, min);
+            let short = operand(&mut state, len, 0);
+            for (x, y) in [
+                (&ones, &ones),
+                (&below_ones, &ones),
+                (&below_ones, &below_ones),
+                (&random, &below_ones),
+                (&random, &random),
+                (&short, &ones),
+                (&random, &short),
+            ] {
+                let full = ref_mul(x, y);
+                let Some(r) = t::mul_wrapped(min, x, y, false) else {
+                    continue;
+                };
+                let n = r.len();
+                assert!(n >= min);
+                let mut want = full[..n.min(full.len())].to_vec();
+                want.resize(n, 0);
+                let folded = sum(&want, &full[n.min(full.len())..]);
+                want.copy_from_slice(&folded[..n]);
+                if folded[n] != 0 {
+                    add_into(&mut want, &[1]);
+                }
+                let zero =
+                    |v: &[u64]| v.iter().all(|&l| l == 0) || v.iter().all(|&l| l == u64::MAX);
+                assert!(
+                    r == want || (zero(&r) && zero(&want)),
+                    "{} by {} limbs modulo B^{n} - 1, asked for {min}",
+                    x.len(),
+                    y.len()
+                );
+                done += 1;
+            }
+        }
+    }
+    assert!(done >= size(60, 0), "{done} products");
+}
+
 // The lanes
 
 /// The primes of the transforms.

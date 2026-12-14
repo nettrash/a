@@ -1560,24 +1560,51 @@ unsafe fn theorem(
 pub(in super::super) struct Cyclic {
     cf: Config,
     k: u32,
+    /// The plan on lanes of `f64`, which takes the product where the CPU has them.
+    wide: Option<Wide>,
 }
+
+/// The plan of a product that wraps around on lanes of `f64`: none on the other targets.
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+type Wide = fma::Wrap;
+#[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+type Wide = core::convert::Infallible;
 
 impl Cyclic {
     /// The limbs `n` of the modulus `B^n - 1`.
     pub(in super::super) fn limbs(self) -> usize {
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        if let Some(w) = self.wide {
+            return w.limbs();
+        }
         (self.cf.w << self.k) / 64
     }
 
     /// The estimated cycles of a product, in the units of [`plan`]: three transforms, or two when
     /// an operand is `ready` (a [`Transform`]), and the Chinese remainder theorem.
+    ///
+    /// On lanes of `f64` a prime's point costs about three quarters of one of the other lanes,
+    /// and the theorem some 60 cycles a coefficient: estimates from the products of numbers on
+    /// the runners, where 3 primes of 50 bits took 0.4 of the time of 5 of 29.
     pub(in super::super) fn cost(self, ready: bool) -> u64 {
         let transforms = if ready { 2 } else { 3 };
-        transforms * self.transform_cost() + (self.cf.crt_cycles << self.k) as u64
+        let crt = if self.wide.is_some() {
+            60
+        } else {
+            self.cf.crt_cycles as u64
+        };
+        transforms * self.transform_cost() + (crt << self.k)
     }
 
     /// The estimated cycles of a transform of an operand, its residues and its share of the
     /// pointwise products, in the units of [`plan`].
     pub(in super::super) fn transform_cost(self) -> u64 {
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        if let Some(w) = self.wide {
+            let (np, k) = w.shape();
+            let k = u64::from(k);
+            return 3 * np as u64 * ((2 * k + 10) << k) / 4;
+        }
         let k = u64::from(self.k);
         self.cf.np as u64 * ((2 * k + 10) << k)
     }
@@ -1591,6 +1618,15 @@ impl Cyclic {
 /// coefficients as the shorter operand has, at most `L` (for each coefficient of one operand,
 /// one of the other lands on it), so [`exact`] tells for it what it tells for a product.
 pub(in super::super) fn cyclic(min: usize, shorter: usize) -> Option<Cyclic> {
+    // The lanes of `f64` take every product they have a plan for.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = fma::wrap(min, shorter) {
+        return Some(Cyclic {
+            cf: CONFIGS[0],
+            k: MIN_K,
+            wide: Some(w),
+        });
+    }
     let mut best: Option<(Cyclic, u64)> = None;
     if min > 1 << 22 {
         return None;
@@ -1606,7 +1642,7 @@ pub(in super::super) fn cyclic(min: usize, shorter: usize) -> Option<Cyclic> {
         if !exact(cf, m) {
             continue;
         }
-        let p = Cyclic { cf, k };
+        let p = Cyclic { cf, k, wide: None };
         if best.is_none_or(|(_, c)| p.cost(false) < c) {
             best = Some((p, p.cost(false)));
         }
@@ -1630,8 +1666,10 @@ impl Twiddles {
     /// The twiddles for the products by the plans `plans`: of their most primes and longest
     /// transform.
     pub(in super::super) fn of(plans: &[Cyclic]) -> Twiddles {
-        let k = plans.iter().map(|p| p.k).max().unwrap_or(MIN_K);
-        let np = plans.iter().map(|p| p.cf.np).max().unwrap_or(1);
+        // The plans on lanes of `f64` have their own.
+        let narrow = || plans.iter().filter(|p| p.wide.is_none());
+        let k = narrow().map(|p| p.k).max().unwrap_or(MIN_K);
+        let np = narrow().map(|p| p.cf.np).max().unwrap_or(1);
         let l = 1usize << k;
         let mut t = Vec::<i32>::with_capacity(2 * l * np);
         // SAFETY: each prime's `2^(k+1)` values are written by `twiddles`.
@@ -1646,7 +1684,7 @@ impl Twiddles {
 
     /// The forward and the inverse twiddles of prime `i` for the plan `p`, if they are here.
     fn get(&self, i: usize, p: Cyclic) -> Option<(*const i32, *const i32)> {
-        if p.k > self.k || i >= self.np {
+        if p.k > self.k || i >= self.np || p.wide.is_some() {
             return None;
         }
         let base = self.t.as_ptr().wrapping_add((2 * i) << self.k);
@@ -1687,6 +1725,9 @@ pub(in super::super) struct Transform {
     res: Vec<i32>,
     /// The operand's coefficients.
     nc: usize,
+    /// The transform on lanes of `f64`, for a plan on them.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    wide: Option<fma::Ready>,
 }
 
 /// The `nx` limbs at `x` transformed by the plan `p`.
@@ -1701,6 +1742,18 @@ pub(in super::super) unsafe fn transform(
     p: Cyclic,
     tw: Option<&Twiddles>,
 ) -> Transform {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = p.wide {
+        // SAFETY: a plan on the lanes of `f64` is made where the CPU has AVX2 and FMA; the
+        // limbs as the caller guarantees.
+        let ready = unsafe { fma::ready(core::slice::from_raw_parts(x, nx), w) };
+        return Transform {
+            plan: p,
+            res: Vec::new(),
+            nc: 0,
+            wide: Some(ready),
+        };
+    }
     let (cf, k) = (p.cf, p.k);
     let (l, np) = (1usize << k, cf.np);
     let cx = (64 * nx).div_ceil(cf.w);
@@ -1726,6 +1779,8 @@ pub(in super::super) unsafe fn transform(
         plan: p,
         res,
         nc: cx,
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        wide: None,
     }
 }
 
@@ -1751,6 +1806,15 @@ pub(in super::super) unsafe fn mul_cyclic(
     y: &Transform,
     tw: Option<&Twiddles>,
 ) {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = p.wide {
+        debug_assert!(y.plan == p);
+        let ready = y.wide.as_ref().expect("an operand transformed by its plan");
+        // SAFETY: a plan on the lanes of `f64` is made where the CPU has AVX2 and FMA; the
+        // limbs as the caller guarantees.
+        unsafe { fma::mul_wrapped(r, w, core::slice::from_raw_parts(x, nx), ready) };
+        return;
+    }
     let (cf, k) = (p.cf, p.k);
     let (l, np, n) = (1usize << k, cf.np, p.limbs());
     let cx = (64 * nx).div_ceil(cf.w);

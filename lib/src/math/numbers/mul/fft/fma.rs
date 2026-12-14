@@ -1491,6 +1491,251 @@ unsafe fn product_of(r: *mut u64, x: *const u64, nx: usize, y: *const u64, ny: u
     }
 }
 
+// Products that wrap around
+
+/// The plan of a product modulo `B^n - 1` for `n = w 2^k / 64` limbs: a cyclic convolution of
+/// `2^k` coefficients of the `w` bits of a cut, as the multiplication's `Cyclic` on the other
+/// lanes. The cuts give `2^k`, `11 2^(k-3)` and `7 2^(k-2)` limbs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Wrap {
+    cut: usize,
+    k: u32,
+}
+
+impl Wrap {
+    /// The limbs `n` of the modulus `B^n - 1`.
+    pub(crate) fn limbs(self) -> usize {
+        (CUTS[self.cut].w << self.k) / 64
+    }
+
+    /// The primes and the `k` of the transforms.
+    pub(crate) fn shape(self) -> (usize, u32) {
+        (CUTS[self.cut].np, self.k)
+    }
+}
+
+/// The plan of the fewest points of transforms for products modulo `B^n - 1` with `n >= min`
+/// limbs whose shorter operand has at most `shorter` limbs, if the CPU has AVX2 and FMA and a
+/// cut gives them exactly: a coefficient of the cyclic convolution is a sum of at most as many
+/// products as the shorter operand has coefficients, at most `2^k`, as [`Cut::reach`] counts.
+pub(crate) fn wrap(min: usize, shorter: usize) -> Option<Wrap> {
+    if !available() || min == 0 || min > LIMBS {
+        return None;
+    }
+    let mut best: Option<(Wrap, usize)> = None;
+    for (i, cut) in CUTS.iter().enumerate() {
+        let k = log_len((64 * min).div_ceil(cut.w));
+        let m = (64 * shorter).div_ceil(cut.w).min(1 << k);
+        if k > MAX_K || m > cut.reach() {
+            continue;
+        }
+        let cost = cut.np << k;
+        if best.is_none_or(|(_, c)| cost < c) {
+            best = Some((Wrap { cut: i, k }, cost));
+        }
+    }
+    best.map(|(p, _)| p)
+}
+
+/// The twiddles of the prime `i` for transforms of `2^k` points: the cached ones, or built in
+/// the `2^(k+1)` values at `tw` past [`TWIDDLE_K`].
+///
+/// # Safety
+///
+/// The CPU must have AVX2 and FMA; the values at `tw` must be valid for writes when
+/// `k > TWIDDLE_K`.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn twiddles_at(i: usize, k: u32, tw: *mut f64) -> Twiddles {
+    // SAFETY: as the caller guarantees.
+    unsafe {
+        if k <= TWIDDLE_K {
+            return cached(i);
+        }
+        let h = 1usize << (k - 1);
+        twiddles(tw, h, &DATA[i]);
+        Twiddles {
+            w: tw,
+            wp: tw.add(h),
+            iw: tw.add(2 * h),
+            iwp: tw.add(3 * h),
+        }
+    }
+}
+
+/// Sets the `2^k` values at `a` to the transform modulo the prime `i` of the coefficients of
+/// `x` by the cut of `p`, whose digits are at `dg` when a coefficient is not a limb.
+///
+/// # Safety
+///
+/// As for [`twiddles_at`]; `x` of at most the plan's limbs, its digits written by
+/// [`cut_digits`] with the stride `sx`, and the values at `a`, at a multiple of 64 bytes, valid
+/// for writes.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn wrap_forward(
+    a: *mut f64,
+    p: Wrap,
+    i: usize,
+    x: &[u64],
+    (dg, sx): (*const f64, usize),
+    tw: *mut f64,
+) -> (Twiddles, Lanes) {
+    let (cut, d) = (&CUTS[p.cut], &DATA[i]);
+    let l = 1usize << p.k;
+    let c = Lanes {
+        p: _mm256_set1_pd(d.p),
+        pinv: _mm256_set1_pd(d.pinv),
+    };
+    // SAFETY: as the caller guarantees.
+    unsafe {
+        let t = twiddles_at(i, p.k, tw);
+        if cut.w == 64 {
+            load::<HALVES>(a, l, x, d, c);
+        } else {
+            let two = centred(pow_mod(2, cut.db as u64, d.q), d.q);
+            cut_load(a, l, dg, (sx, cut.dn), two, d, c);
+        }
+        forward(a, p.k, t, c);
+        (t, c)
+    }
+}
+
+/// The values of the twiddles and of the digits of an operand of `cx` coefficients that a
+/// transform by the plan `p` needs besides its rows, and the stride of the digits.
+fn wrap_room(p: Wrap, cx: usize) -> (usize, usize, usize) {
+    let cut = &CUTS[p.cut];
+    let own = if p.k > TWIDDLE_K { 2usize << p.k } else { 0 };
+    let sx = cx.next_multiple_of(4);
+    (own, if cut.w == 64 { 0 } else { cut.dn * sx }, sx)
+}
+
+/// An operand transformed by a plan, for the products by it: the rows of its residues modulo
+/// each prime, in the order the forward transform leaves.
+pub(crate) struct Ready {
+    plan: Wrap,
+    res: Buffer,
+    /// The operand's coefficients.
+    nc: usize,
+}
+
+impl Clone for Ready {
+    fn clone(&self) -> Ready {
+        let len = CUTS[self.plan.cut].np << self.plan.k;
+        let mut res = Buffer::new(len);
+        // SAFETY: both buffers hold the `len` values of the rows, all written, apart.
+        unsafe { core::ptr::copy_nonoverlapping(self.res.const_ptr(), res.ptr(), len) };
+        Ready {
+            plan: self.plan,
+            res,
+            nc: self.nc,
+        }
+    }
+}
+
+/// The limbs `x` transformed by the plan `p`.
+///
+/// # Safety
+///
+/// The CPU must have AVX2 and FMA; `1 <= x.len() <= p.limbs()`, at most the `shorter` of the
+/// plan if it is the shorter operand of a product.
+#[target_feature(enable = "avx2,fma")]
+pub(crate) unsafe fn ready(x: &[u64], p: Wrap) -> Ready {
+    let cut = &CUTS[p.cut];
+    let l = 1usize << p.k;
+    let cx = (64 * x.len()).div_ceil(cut.w);
+    debug_assert!(x.len() <= p.limbs() && cx <= l);
+    let (own, digits, sx) = wrap_room(p, cx);
+    let mut res = Buffer::new(cut.np * l);
+    let mut work = Buffer::lent(own + digits);
+    // SAFETY: the rows hold the transforms of the `np` primes and the work the twiddles and
+    // the digits, each written before it is read, at multiples of 64 bytes.
+    unsafe {
+        let tw = work.ptr();
+        let dg = tw.add(own);
+        if digits > 0 {
+            cut_digits(dg, sx, x, cx, cut);
+        }
+        for i in 0..cut.np {
+            wrap_forward(res.ptr().add(i * l), p, i, x, (dg, sx), tw);
+        }
+    }
+    Ready {
+        plan: p,
+        res,
+        nc: cx,
+    }
+}
+
+/// Sets the `n = p.limbs()` limbs at `r` to the product of `x` and the operand transformed as
+/// `y` modulo `B^n - 1`: from 0 to `B^n - 1`, which stands for 0.
+///
+/// The `2^k` coefficients of the cyclic convolution, each below `2^(2w + 24)`, are added `w`
+/// bits apart into `n` limbs and three more, which are below `2^137`; those are added at the
+/// bottom, as `B^n = 1`, and so is the carry out of the top, which cannot carry again.
+///
+/// # Safety
+///
+/// The CPU must have AVX2 and FMA; `1 <= x.len() <= n`, `y` made by `p`, one of the two
+/// operands of at most the plan's `shorter` limbs; the `n` limbs at `r` must be valid for
+/// writes, apart from `x`.
+#[target_feature(enable = "avx2,fma")]
+pub(crate) unsafe fn mul_wrapped(r: *mut u64, p: Wrap, x: &[u64], y: &Ready) {
+    let cut = &CUTS[p.cut];
+    let (l, np, n) = (1usize << p.k, cut.np, p.limbs());
+    let cx = (64 * x.len()).div_ceil(cut.w);
+    debug_assert!(x.len() <= n && cx <= l && y.plan == p && cx.min(y.nc) <= cut.reach());
+    let (own, digits, sx) = wrap_room(p, cx);
+    let mut buffer = Buffer::lent(np * l + own + digits + n + 3);
+    // SAFETY: the buffer holds the rows of the `np` primes, the twiddles, the digits of `x` and
+    // the `n + 3` limbs of the sum, each written before it is read; the limbs, as `f64`s at
+    // multiples of 8 bytes, are apart from the rows.
+    unsafe {
+        let res = buffer.ptr();
+        let tw = res.add(np * l);
+        let dg = tw.add(own);
+        let sum = dg.add(digits).cast::<u64>();
+        if digits > 0 {
+            cut_digits(dg, sx, x, cx, cut);
+        }
+        for (i, d) in DATA.iter().enumerate().take(np) {
+            let a = res.add(i * l);
+            let (t, c) = wrap_forward(a, p, i, x, (dg, sx), tw);
+            pointwise(a, y.res.const_ptr().add(i * l), l, c);
+            inverse(a, p.k, t, c);
+            let mu = mulmod1(d.crt[np], d.inv2k[p.k as usize], d);
+            scale(a, l, mu, d, c);
+        }
+        let rows = core::slice::from_raw_parts(res.cast_const(), np * l);
+        let s = core::slice::from_raw_parts_mut(sum, n + 3);
+        if np == 3 {
+            recompose::<3>(s, rows, l, l, cut);
+        } else {
+            recompose::<4>(s, rows, l, l, cut);
+        }
+        let r = core::slice::from_raw_parts_mut(r, n);
+        r.copy_from_slice(&s[..n]);
+        let mut carry = false;
+        for (i, a) in r.iter_mut().enumerate() {
+            let top = if i < 3 { s[n + i] } else { 0 };
+            if i >= 3 && !carry {
+                break;
+            }
+            let (v, c1) = a.overflowing_add(top);
+            let (v, c2) = v.overflowing_add(u64::from(carry));
+            *a = v;
+            carry = c1 | c2;
+        }
+        if carry {
+            for a in r.iter_mut() {
+                let (v, o) = a.overflowing_add(1);
+                *a = v;
+                if !o {
+                    break;
+                }
+            }
+        }
+    }
+}
+
 /// `r = x y` (`x^2` when `y` is empty) by the cut `cut` of the three, or the cutting of least
 /// cost for `None`, for the tests: the primes, the bits of a coefficient and the `k` of the
 /// transforms, or `None`, and nothing done, without AVX2 and FMA or past the longest transform.
