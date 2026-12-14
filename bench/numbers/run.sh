@@ -4,11 +4,12 @@
 # pub(crate) kernels are reachable. Rows: short products (nat::mulhigh_to, nat::sqrhigh_to)
 # against GMP's mpn_mul_n/mpn_sqr and the crate's whole products, 12-512 limbs; the Jacobi symbol
 # (Number::jacobi and the nat::euclid_steps kernel) against mpz_jacobi, 8-2048 limbs;
-# quotients_into against quotients, 2-1024 limbs. The public operations of Number (add, mul,
+# quotients_into against quotients, 2-1024 limbs; whole products and squares of 1024 to 4 million
+# limbs against mpn_mul_n/mpn_sqr (long), with the cost of the transforms' working memory. The public operations of Number (add, mul,
 # div, gcd, pow, roots, radix, ...) are measured by the pages' own tables (docs/math/*.md); the
 # number-theory functions by bench/nt.
 #
-#   bench/numbers/run.sh [-o OUT.tsv] [GROUP ...]   GROUP: mul quadratic gcd (default all)
+#   bench/numbers/run.sh [-o OUT.tsv] [GROUP ...]   GROUP: mul quadratic gcd long (default all)
 #   NUMBERS_SAMPLES (21)
 # GMP is found by pkg-config or in Homebrew's prefix / the standard directories. Ubuntu: libgmp-dev.
 AREA=numbers
@@ -27,7 +28,7 @@ if grep -E ' [1-9][0-9]* bad' "$WORK/check.txt" >&2; then
   exit 1
 fi
 header > "$OUT.tmp"
-for g in ${*:-mul quadratic gcd}; do
+for g in ${*:-mul quadratic gcd long}; do
   echo "== $g" >&2
   slot env NUMBERS_FILTER="$g" "$BIN" time "${NUMBERS_SAMPLES:-21}" >> "$OUT.tmp" || echo "bench/$AREA: group $g failed" >&2
 done

@@ -102,12 +102,15 @@ pub fn main() {
             if want("gcd") {
                 cf_time(samples);
             }
+            if want("long") {
+                long_time(samples);
+            }
         }
         Some("inverse") => crate::inverse::main(samples),
         #[cfg(a_tune)]
         Some("tune") => crate::tune::main(samples),
         _ => eprintln!(
-            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd) | numbers-wb inverse [SAMPLES]"
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long) | numbers-wb inverse [SAMPLES]"
         ),
     }
 }
@@ -215,6 +218,66 @@ fn short_time(samples: usize) {
         row("mul", "nat::sqrhigh_to", &p, a, "crate whole square nat::sqr_to", b, note);
         let (a, b) = ab(samples, || nat::sqrhigh_to(&mut r, &x, &mut scratch), || unsafe { mpn_sqr(r2.as_mut_ptr(), x.as_ptr(), n as i64) });
         row("mul", "nat::sqrhigh_to", &p, a, "GMP mpn_sqr (whole)", b, note);
+    }
+}
+
+const LONG: &[usize] = &[
+    1 << 10, 1 << 12, 1 << 14, 1 << 15, 1 << 16, 1 << 17, 1 << 18, 3 << 17, 1 << 19, 3 << 18, 1 << 20, 3 << 19,
+    1 << 21, 3 << 20, 1 << 22,
+];
+
+/// The working memory of a product by the transforms on lanes of `f64`, in `f64`s: the rows of
+/// the primes, the transform of the second operand and the twiddles of a long transform. `None`
+/// where the CPU lacks the lanes.
+fn transform_buffer(x: &[u64], y: &[u64]) -> Option<usize> {
+    let mut r = vec![0u64; x.len() + y.len()];
+    let (np, _, k) = crate::math::numbers::kernels_testing::transforms::mul_f64(None, &mut r, x, y)?;
+    Some((np + usize::from(!y.is_empty()) + if k > 14 { 2 } else { 0 }) << k)
+}
+
+/// Allocates `len` `f64`s, writes one a page of 4 KiB and frees them: what a buffer the allocator
+/// takes from the system costs before anything is computed in it.
+fn fresh(len: usize) {
+    let mut v: Vec<f64> = Vec::with_capacity(len);
+    let p = v.as_mut_ptr();
+    let mut i = 0;
+    while i < len {
+        // SAFETY: inside the capacity.
+        unsafe { p.add(i).write_volatile(1.0) };
+        i += 512;
+    }
+    std::hint::black_box(&mut v);
+}
+
+/// Whole products and squares of 1024 to 4 million limbs against GMP's, and, where the
+/// transforms run on lanes of `f64`, the cost of their working memory taken fresh against the
+/// whole product.
+fn long_time(samples: usize) {
+    let mut rng = Rng(11);
+    let (mut s1, mut s2) = (Vec::new(), Vec::new());
+    for &n in LONG {
+        let samples = if n >= 1 << 18 { samples.min(5) } else { samples.min(11) };
+        let x = rng.limbs(n);
+        let y = rng.limbs(n);
+        let mut r = vec![0u64; 2 * n];
+        let mut r2 = vec![0u64; 2 * n];
+        let p = format!("{n} limbs");
+        let note = "white-box: the crate's product of limbs, as Number's takes it";
+        let (a, b) = ab(samples, || nat::mul_to(&mut r, &x, &y, &mut s1), || unsafe {
+            mpn_mul_n(r2.as_mut_ptr(), x.as_ptr(), y.as_ptr(), n as i64)
+        });
+        row("long", "nat::mul_to", &p, a, "GMP mpn_mul_n", b, note);
+        let mul = a;
+        let (a, b) = ab(samples, || nat::sqr_to(&mut r, &x, &mut s2), || unsafe {
+            mpn_sqr(r2.as_mut_ptr(), x.as_ptr(), n as i64)
+        });
+        row("long", "nat::sqr_to", &p, a, "GMP mpn_sqr", b, note);
+        if let Some(len) = transform_buffer(&x, &y) {
+            let (a, _) = ab(samples, || fresh(len), || fresh(len));
+            let p = format!("{n} limbs, {} MiB", (len * 8) >> 20);
+            let note = "not a comparison: the share of a product that its working memory costs when the allocator takes it from the system (allocated, a write a page, freed)";
+            row("long", "transform buffer, fresh", &p, a, "nat::mul_to", mul, note);
+        }
     }
 }
 
