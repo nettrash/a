@@ -42,6 +42,14 @@ impl Plan {
     fn points(&self) -> usize {
         points((self.k, self.short))
     }
+
+    /// The values from the transform of a piece to the next one: the points and a line of the
+    /// cache, so that the same point of every piece, which a pointwise sum reads together, is in
+    /// a set of the cache of its own. Rows a power of two apart share one set, and more pieces
+    /// than the cache has ways there evict each other at every point.
+    fn stride(&self) -> usize {
+        self.points() + 8
+    }
 }
 
 /// The plan of least estimated cost of a product of `la` by `lb` coefficients (`lb` 0 for a
@@ -162,8 +170,8 @@ unsafe fn transform(x: *mut f64, l: usize, p: &Plan, t: Twiddles, c: Lanes) {
 
 /// Sets the `l` values at `x` to the transform of the piece `tt` of a product, the sum for `s`
 /// from `lo` to `hi` of the pointwise products of the rows `s` at `wa` and `tt - s` at `bt`, rows
-/// of `l` reduced values: each product at most `0.6 p`, the sum reduced every four of them and
-/// at the end.
+/// of `l` reduced values `ls` apart: each product at most `0.6 p`, the sum reduced every four of
+/// them and at the end.
 ///
 /// # Safety
 ///
@@ -174,7 +182,7 @@ unsafe fn piece(
     x: *mut f64,
     wa: *const f64,
     bt: *const f64,
-    l: usize,
+    (l, ls): (usize, usize),
     tt: usize,
     (lo, hi): (usize, usize),
     c: Lanes,
@@ -186,8 +194,8 @@ unsafe fn piece(
             for (cnt, s) in (lo..=hi).enumerate() {
                 let u = tt - s;
                 let prod = mulmod(
-                    _mm256_load_pd(wa.add(s * l + j)),
-                    _mm256_load_pd(bt.add(u * l + j)),
+                    _mm256_load_pd(wa.add(s * ls + j)),
+                    _mm256_load_pd(bt.add(u * ls + j)),
                     c,
                 );
                 acc = _mm256_add_pd(acc, prod);
@@ -206,14 +214,15 @@ pub(crate) struct Transformed {
     p: Plan,
     /// The operand's coefficients.
     nb: usize,
-    /// The transforms, reduced, piece after piece for each prime: `np pieces` rows.
+    /// The transforms, reduced, piece after piece for each prime: `np pieces` rows, a
+    /// [`Plan::stride`] apart.
     t: Buffer,
 }
 
 impl Transformed {
     /// The values of the transforms.
     fn len(&self) -> usize {
-        self.p.np * self.p.pieces * self.p.points()
+        self.p.np * self.p.pieces * self.p.stride()
     }
 }
 
@@ -249,10 +258,10 @@ pub(crate) fn transformed(b: &[u64], kl: usize, p: &Plan) -> Transformed {
     let (np, pc) = (p.np, p.pieces);
     let sb = nb.next_multiple_of(4);
     let own = if p.k > TWIDDLE_K { 2usize << p.k } else { 0 };
-    let mut t = Buffer::new(np * pc * l);
+    let mut t = Buffer::new(np * pc * p.stride());
     let mut work = Buffer::lent(own + p.dn * pc * sb);
     // SAFETY: a plan exists only where the CPU has AVX2 and FMA; `t` holds the `np pc` rows of
-    // `l` values, each written by `cut_load` and transformed; `work` the twiddles of a long
+    // `l` values, each written by `cut_load` and transformed, a stride apart; `work` the twiddles of a long
     // transform and the digits of the pieces, at multiples of 32 bytes.
     unsafe {
         let tw = work.ptr();
@@ -281,7 +290,7 @@ unsafe fn forward_rows(
     tw: *mut f64,
     p: &Plan,
 ) {
-    let l = p.points();
+    let (l, ls) = (p.points(), p.stride());
     // SAFETY: as the caller guarantees.
     unsafe {
         for (i, d) in DATA.iter().enumerate().take(p.np) {
@@ -292,7 +301,7 @@ unsafe fn forward_rows(
             let tws = twiddles_at(i, p.k, tw);
             let two = centred(pow_mod(2, p.db as u64, d.q), d.q);
             for s in 0..pc {
-                let x = t.add((i * pc + s) * l);
+                let x = t.add((i * pc + s) * ls);
                 cut_load(x, l, dg.add(s * p.dn * stride), (stride, p.dn), two, d, c);
                 transform(x, l, p, tws, c);
             }
@@ -363,7 +372,8 @@ unsafe fn product_by(out: &mut [u64], ow: usize, a: &[u64], kl: usize, other: Ot
     let n4 = n_out.next_multiple_of(4);
     // The residues of the pieces of the product, nt rows for each prime; the transforms of the
     // pieces of a and b, the twiddles of a long transform, and the digits of every piece.
-    let mut buffer = Buffer::lent((np * nt + pc + fb) * l + own + p.dn * (pc * sa + fb * sb));
+    let ls = p.stride();
+    let mut buffer = Buffer::lent(np * nt * l + (pc + fb) * ls + own + p.dn * (pc * sa + fb * sb));
     // SAFETY: the buffer holds all of the above, at multiples of 32 bytes and the rows at
     // multiples of 64, each value written before it is read; the operands fit the points of the
     // transforms and their strides, multiples of 4. A ready transform has the plan's rows. The
@@ -372,8 +382,8 @@ unsafe fn product_by(out: &mut [u64], ow: usize, a: &[u64], kl: usize, other: Ot
     unsafe {
         let res = buffer.ptr();
         let wa = res.add(np * nt * l);
-        let wb = wa.add(pc * l);
-        let tw = wb.add(fb * l);
+        let wb = wa.add(pc * ls);
+        let tw = wb.add(fb * ls);
         let da = tw.add(own);
         let db = da.add(p.dn * pc * sa);
         for s in 0..pc {
@@ -392,25 +402,25 @@ unsafe fn product_by(out: &mut [u64], ow: usize, a: &[u64], kl: usize, other: Ot
             let tws = twiddles_at(i, k, tw);
             let two = centred(pow_mod(2, p.db as u64, d.q), d.q);
             for s in 0..pc {
-                let x = wa.add(s * l);
+                let x = wa.add(s * ls);
                 cut_load(x, l, da.add(s * p.dn * sa), (sa, p.dn), two, d, c);
                 transform(x, l, p, tws, c);
             }
             for s in 0..fb {
-                let x = wb.add(s * l);
+                let x = wb.add(s * ls);
                 cut_load(x, l, db.add(s * p.dn * sb), (sb, p.dn), two, d, c);
                 transform(x, l, p, tws, c);
             }
             let bt: *const f64 = match other {
                 Other::Square => wa,
                 Other::Operand(_) => wb,
-                Other::Ready(y) => y.t.const_ptr().add(i * pc * l),
+                Other::Ready(y) => y.t.const_ptr().add(i * pc * ls),
             };
             let mu = mulmod1(d.crt[np], d.inv2k[k as usize], d);
             for tt in 0..nt {
                 let x = res.add((i * nt + tt) * l);
                 let (lo, hi) = (tt.saturating_sub(pc - 1), tt.min(pc - 1));
-                piece(x, wa, bt, l, tt, (lo, hi), c);
+                piece(x, wa, bt, (l, ls), tt, (lo, hi), c);
                 if p.short {
                     inverse_short(x, k, tws, c);
                 } else {

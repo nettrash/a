@@ -741,7 +741,7 @@ pub(crate) use super::mul::fft::poly::{
     mul_cyclic_range as word_poly_mul_cyclic_range, mul_int as int_poly_mul,
     mul_split as limb_poly_mul, mul_split_ready as limb_poly_mul_ready, plan as word_poly_plan,
     plan_cyclic as word_poly_plan_cyclic, plan_int as int_poly_plan, plan_split as limb_poly_plan,
-    split_transform as limb_poly_transform,
+    split_transform as limb_poly_transform, split_wide as limb_poly_wide,
 };
 
 /// The coefficients `lo..lo + r.len()` of a product of polynomials modulo a word, by the shortest

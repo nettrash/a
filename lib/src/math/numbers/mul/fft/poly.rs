@@ -715,6 +715,15 @@ impl SplitPlan {
     }
 }
 
+/// Whether the plans of [`plan_split`] are of the transforms on lanes of `f64`: on x86-64 with
+/// AVX2 and FMA, where the products by pieces are worth more than on the other lanes.
+pub(crate) fn split_wide() -> bool {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    return super::fma::available();
+    #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+    false
+}
+
 /// The plan of least estimated cost of a product of `la` by `lb` coefficients (`lb` 0 for a
 /// square) of at most `bits` bits each, if the transforms take it: the pieces from 1 to 16 and the
 /// fewest primes for each, the cost the transforms (`pieces` of each operand forward, `2 pieces -

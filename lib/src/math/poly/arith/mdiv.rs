@@ -451,27 +451,29 @@ impl ModInverse {
             f.zero_like()
         };
         let k = f.m.k();
-        let ready =
-            if lf > ready_min() && !finv.is_zero() && super::mmul::use_split(lf - 1, lf - 1, k) {
-                let bits =
-                    f.m.l
-                        .as_ref()
-                        .map_or(0, |_| 64 * k as u32 - f.m.d[k - 1].leading_zeros());
-                crate::math::numbers::nat::limb_poly_plan(lf - 1, lf - 1, bits).map(|p| {
-                    let mut fi = finv.c.to_vec();
-                    fi.resize((lf - 1) * k, 0);
-                    Box::new(Ready {
-                        finv: crate::math::numbers::nat::limb_poly_transform(&fi, k, &p),
-                        flow: crate::math::numbers::nat::limb_poly_transform(
-                            &f.c[..(lf - 1) * k],
-                            k,
-                            &p,
-                        ),
-                    })
+        let ready = if lf > ready_min()
+            && !finv.is_zero()
+            && super::mmul::use_split(lf - 1, lf - 1, k, false)
+        {
+            let bits =
+                f.m.l
+                    .as_ref()
+                    .map_or(0, |_| 64 * k as u32 - f.m.d[k - 1].leading_zeros());
+            crate::math::numbers::nat::limb_poly_plan(lf - 1, lf - 1, bits).map(|p| {
+                let mut fi = finv.c.to_vec();
+                fi.resize((lf - 1) * k, 0);
+                Box::new(Ready {
+                    finv: crate::math::numbers::nat::limb_poly_transform(&fi, k, &p),
+                    flow: crate::math::numbers::nat::limb_poly_transform(
+                        &f.c[..(lf - 1) * k],
+                        k,
+                        &p,
+                    ),
                 })
-            } else {
-                None
-            };
+            })
+        } else {
+            None
+        };
         ModInverse {
             f: f.clone(),
             finv,

@@ -134,7 +134,7 @@ fn products_by_transforms_of_the_pieces_of_coefficients_of_several_limbs() {
     // a whole one (128) and neither, of maximal residues, of which every sum of products is the
     // largest, and of random ones, with their squares.
     let mut s = 0x6A09_E667_F3BC_C908;
-    let pairs = [(48, 48), (64, 65), (50, 150), (96, 97), (200, 185)];
+    let pairs = [(48, 48), (96, 97), (64, 65), (50, 150), (200, 185)];
     for (i, n) in limb_moduli().iter().enumerate() {
         let bytes = (n.bits() as usize).div_ceil(8) + 1;
         let top = n - &Number::from(1u8);
