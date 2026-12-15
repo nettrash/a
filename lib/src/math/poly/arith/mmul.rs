@@ -187,14 +187,20 @@ pub(crate) fn mul_low(
 /// coefficients), 0.5 to 0.9 times the time of the substitution for 2 to 12 limbs at every
 /// length from 48 coefficients for a product (0.72 to 0.93 there, but 1.13 for 2 limbs on the
 /// Xeon) and from 96 for a square (0.79 to 0.89, 1.07 for 2 limbs on the Xeon; 0.84 to 1.24 at
-/// 64), with no length where the substitution catches up; from 16 limbs the two are level on the
-/// EPYCs and the pieces at 0.75 to 0.88 on the Xeon from 192 coefficients.
+/// 64), with no length where the substitution catches up. For 16 to 24 limbs (an EPYC 7763 and a
+/// Xeon 6973P-C) a product by the pieces takes 0.77 to 0.99 of the substitution's time from 256
+/// coefficients (0.82 to 1.05 at 192, level below), and a square 0.81 to 1.11, which stays with
+/// the substitution.
 pub(crate) fn use_split(short: usize, long: usize, k: usize, square: bool) -> bool {
     if cfg!(miri) {
         return short >= 3;
     }
     if nat::limb_poly_wide() {
-        return short >= if square { 96 } else { 48 } && k <= 12;
+        return if k <= 12 {
+            short >= if square { 96 } else { 48 }
+        } else {
+            !square && short >= 256 && k <= 24
+        };
     }
     short >= 48 && k <= 9 && short + long <= 6000
 }

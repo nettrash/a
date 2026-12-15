@@ -163,6 +163,39 @@ fn products_by_transforms_of_the_pieces_of_coefficients_of_several_limbs() {
 }
 
 #[test]
+fn products_of_many_coefficients_modulo_sixteen_and_twenty_four_limbs() {
+    // From 256 coefficients a product modulo 13 to 24 limbs goes by the pieces where the lanes
+    // of `f64` are: maximal residues and random ones, against the schoolbook sums.
+    let mut s = 0x9B05_688C_2B3E_6C1F;
+    let moduli = [
+        &pow2(1024) - &Number::from(105u8),
+        &pow2(1536) - &Number::from(1u8),
+        &pow2(1500) + &Number::from(7u8),
+    ];
+    for n in moduli.iter().take(size(3, 0)) {
+        let bytes = (n.bits() as usize).div_ceil(8) + 1;
+        let top = n - &Number::from(1u8);
+        for round in 0..2 {
+            let make = |s: &mut u64, len: usize| -> Vec<Number> {
+                (0..len)
+                    .map(|_| {
+                        if round == 0 {
+                            top.clone()
+                        } else {
+                            number(s, bytes)
+                        }
+                    })
+                    .collect()
+            };
+            let a = ModPolynomial::new(&make(&mut s, 256), n);
+            let b = ModPolynomial::new(&make(&mut s, 261), n);
+            let want = oracle_mod(&oracle_mul(&a.coeffs(), &b.coeffs()), n);
+            assert_eq!((&a * &b).coeffs(), want, "n = {n}, round {round}");
+        }
+    }
+}
+
+#[test]
 fn products_of_several_limbs_take_the_lanes_of_f64_where_the_cpu_has_them() {
     // On x86-64 with AVX2 and FMA the pieces are transformed on the lanes of `f64`, in the
     // buffer that the thread keeps: after a product of 200 by 185 coefficients modulo 2^127 - 1
