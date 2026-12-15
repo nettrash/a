@@ -315,6 +315,27 @@ fn long_time(samples: usize) {
             mpn_sqr(r2.as_mut_ptr(), x.as_ptr(), n as i64)
         });
         row("long", "nat::sqr_to", &p, a, "GMP mpn_sqr", b, note);
+        if n >= 1 << 17 {
+            use crate::math::numbers::kernels_testing::transforms::mul_f64;
+            let note = "not a comparison: the product by each cutting of the operands (bits of a coefficient, primes, transforms of 2^k points or of three quarters of them) against the one the crate chooses by its count of points; above 1 the choice is right";
+            for cut in 0..3 {
+                let Some((np, w, k, short)) = mul_f64(Some(cut), &mut r, &x, &y) else {
+                    continue;
+                };
+                let (a, b) = ab(
+                    samples.min(3),
+                    || {
+                        let _ = mul_f64(Some(cut), &mut r, &x, &y);
+                    },
+                    || {
+                        let _ = mul_f64(None, &mut r2, &x, &y);
+                    },
+                );
+                let points = if short { "3/4 of 2^" } else { "2^" };
+                let p = format!("{n} limbs, {w} bits, {np} primes, {points}{k} points");
+                row("long", "product by a cutting", &p, a, "product by the cutting chosen", b, note);
+            }
+        }
         if let Some(len) = transform_buffer(&x, &y) {
             let (a, _) = ab(samples, || fresh(len), || fresh(len));
             let p = format!("{n} limbs, {} MiB", (len * 8) >> 20);
