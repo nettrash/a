@@ -231,8 +231,10 @@ const LONG: &[usize] = &[
 /// where the CPU lacks the lanes.
 fn transform_buffer(x: &[u64], y: &[u64]) -> Option<usize> {
     let mut r = vec![0u64; x.len() + y.len()];
-    let (np, _, k) = crate::math::numbers::kernels_testing::transforms::mul_f64(None, &mut r, x, y)?;
-    Some((np + usize::from(!y.is_empty()) + if k > 14 { 2 } else { 0 }) << k)
+    let (np, _, k, short) = crate::math::numbers::kernels_testing::transforms::mul_f64(None, &mut r, x, y)?;
+    // Rows of `2^k` points, or of three quarters of them; the twiddles are of `2^k` either way.
+    let row = if short { 3usize << (k - 2) } else { 1 << k };
+    Some((np + usize::from(!y.is_empty())) * row + if k > 14 { 2 << k } else { 0 })
 }
 
 /// Allocates `len` `f64`s, writes one a page of 4 KiB and frees them: what a buffer the allocator
