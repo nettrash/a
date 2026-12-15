@@ -105,12 +105,15 @@ pub fn main() {
             if want("long") {
                 long_time(samples);
             }
+            if want("pieces") {
+                pieces_time(samples);
+            }
         }
         Some("inverse") => crate::inverse::main(samples),
         #[cfg(a_tune)]
         Some("tune") => crate::tune::main(samples),
         _ => eprintln!(
-            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long) | numbers-wb inverse [SAMPLES]"
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces) | numbers-wb inverse [SAMPLES]"
         ),
     }
 }
@@ -349,6 +352,66 @@ fn long_time(samples: usize) {
                 let note = "not a comparison: the same buffer with the kernel asked for huge pages (madvise), against it without";
                 row("long", "transform buffer, fresh, huge pages", &p, h, "transform buffer, fresh", a, note);
             }
+        }
+    }
+}
+
+/// The products of polynomials modulo an `n` of several limbs by the transforms on pieces of the
+/// coefficients against Kronecker substitution, each forced, for moduli of `k` limbs and operands
+/// of the same length: where the crate takes the one or the other is a threshold of its source
+/// (`use_split`), and these rows say where the two cross on this machine.
+fn pieces_time(samples: usize) {
+    use crate::math::poly::arith::{lred::LimbRed, mmul};
+    let mut rng = Rng(23);
+    let note = "not a comparison: the transforms on pieces of the coefficients against Kronecker substitution, each forced; below 1 the pieces are the faster";
+    for k in [2usize, 3, 4, 6, 8, 9, 12, 16, 20, 24] {
+        // A modulus with its top bit set, and residues below it.
+        let mut n = rng.limbs(k);
+        n[k - 1] |= 1 << 63;
+        n[0] |= 1;
+        let red = LimbRed::new(&n);
+        let m = mmul::LimbMod::new(&n, &red);
+        for len in [
+            16usize, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288,
+            16384, 32768,
+        ] {
+            if len * k > 1 << 19 {
+                continue;
+            }
+            let mut residues = |rng: &mut Rng| {
+                let mut v = rng.limbs(len * k);
+                for c in v.chunks_exact_mut(k) {
+                    c[k - 1] &= (1 << 63) - 1;
+                }
+                v
+            };
+            let (a, b) = (residues(&mut rng), residues(&mut rng));
+            let Some(by_pieces) = mmul::split(&a, &b, &m) else {
+                continue;
+            };
+            assert!(by_pieces == mmul::ks(&a, &b, &m), "pieces and Kronecker agree: {k} limbs, {len}");
+            let samples = samples.min(if len * k >= 1 << 14 { 3 } else { 7 });
+            let p = format!("{k} limbs, {len}x{len}");
+            let (x, y) = ab(
+                samples,
+                || {
+                    let _ = mmul::split(&a, &b, &m);
+                },
+                || {
+                    let _ = mmul::ks(&a, &b, &m);
+                },
+            );
+            row("pieces", "product by pieces", &p, x, "product by Kronecker substitution", y, note);
+            let (x, y) = ab(
+                samples,
+                || {
+                    let _ = mmul::split(&a, &[], &m);
+                },
+                || {
+                    let _ = mmul::ks(&a, &[], &m);
+                },
+            );
+            row("pieces", "square by pieces", &p, x, "square by Kronecker substitution", y, note);
         }
     }
 }

@@ -9,7 +9,7 @@
 # div, gcd, pow, roots, radix, ...) are measured by the pages' own tables (docs/math/*.md); the
 # number-theory functions by bench/nt.
 #
-#   bench/numbers/run.sh [-o OUT.tsv] [GROUP ...]   GROUP: mul quadratic gcd long (default all)
+#   bench/numbers/run.sh [-o OUT.tsv] [GROUP ...]   GROUP: mul quadratic gcd long pieces (default all)
 #   NUMBERS_SAMPLES (21)
 # GMP is found by pkg-config or in Homebrew's prefix / the standard directories. Ubuntu: libgmp-dev.
 AREA=numbers
@@ -28,7 +28,7 @@ if grep -E ' [1-9][0-9]* bad' "$WORK/check.txt" >&2; then
   exit 1
 fi
 header > "$OUT.tmp"
-for g in ${*:-mul quadratic gcd long}; do
+for g in ${*:-mul quadratic gcd long pieces}; do
   echo "== $g" >&2
   slot env NUMBERS_FILTER="$g" "$BIN" time "${NUMBERS_SAMPLES:-21}" >> "$OUT.tmp" || echo "bench/$AREA: group $g failed" >&2
 done
