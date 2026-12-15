@@ -246,14 +246,15 @@ pub mod kernels_testing {
         /// `r = x y` for `x` not empty and `r` of both lengths together, `x^2` in twice its
         /// length when `y` is empty, by the transforms on lanes of `f64` of x86-64 and the cut
         /// `cut`, or the one of least cost for `None`: the primes, the bits of a coefficient and
-        /// the `k` of the transforms, or `None`, and nothing done, on another target, without
+        /// the `k` of the transforms, and whether they are of three
+        /// quarters of the `2^k` points, or `None`, and nothing done, on another target, without
         /// AVX2 and FMA, or past the longest transform.
         pub fn mul_f64(
             cut: Option<usize>,
             r: &mut [u64],
             x: &[u64],
             y: &[u64],
-        ) -> Option<(usize, usize, u32)> {
+        ) -> Option<(usize, usize, u32, bool)> {
             testing::mul_f64(cut, r, x, y)
         }
 

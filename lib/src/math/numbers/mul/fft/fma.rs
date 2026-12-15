@@ -38,11 +38,25 @@
 //! operands of its products at most `4`. The first step of a transform, whose twiddles are 1
 //! but for a fourth root of unity, skips the other products.
 //!
+//! # Three quarters of a transform
+//!
+//! Two of the five primes have no third root of unity, so a transform of `3 2^j` points is
+//! not one of a radix of three. The points of `2^k` are the roots of
+//! `x^L - 1 = (x^(L / 2) - 1) (x^(L / 4) - i) (x^(L / 4) + i)` for the fourth root of unity `i`,
+//! and the transforms split a polynomial by these factors at their first two levels: a
+//! product of up to `3 L / 4` coefficients is known by its values at the roots of the first two,
+//! a transform of half the length and one of a quarter, the third block of the second level
+//! ([`forward_short`]). The inverses give the product modulo each, and one pass joins them
+//! ([`inverse_short`]). A product whose coefficients are past a power of two by less than a half
+//! takes these, for three quarters of the cost, where it took the whole transform of the next
+//! power or the next cut.
+//!
 //! # The products of numbers
 //!
 //! A number is cut into coefficients of 64 bits for three primes, of 88 for four or of 112 for
-//! five ([`CUTS`]), whichever takes the fewest points of transforms for the operands: a limb a
-//! coefficient needs no cutting, and the two others take the lengths between two powers of two.
+//! five ([`CUTS`]), whichever takes the fewest points of transforms for the operands, of a power
+//! of two or of three quarters of one: a limb a coefficient needs no cutting, and the others
+//! take the lengths between.
 //! The last pass multiplies each residue by `mu = L^-1 (P / p_i)^-1` and moves it to
 //! `[0, p_i)`: `y_i`. A coefficient of the product is `c = sum y_i (P / p_i) - k P` for
 //! `k = floor(sum y_i / p_i)`, which a sum of `f64`s and a quarter give as `c < P / 2`, and the
@@ -964,6 +978,190 @@ pub(crate) unsafe fn inverse(a: *mut f64, k: u32, t: Twiddles, c: Lanes) {
     }
 }
 
+/// The forward level `s` on the blocks `of.0..of.1` of the `l` values at `a`, each of `l >> s`,
+/// from values of at most `2.13 p`: the lower half reduced, at most `1.3 p` left.
+///
+/// # Safety
+///
+/// `l >> s >= 8` and `of.1 <= 2^s`; the values of the blocks at `a` must be valid for reads and
+/// writes, and the twiddles below `2^s` for reads.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn fwd1(a: *mut f64, l: usize, s: u32, of: (usize, usize), t: Twiddles, c: Lanes) {
+    let h = l >> (s + 1);
+    // SAFETY: block `b` is `a[2 b h..2 (b + 1) h]`, its twiddle `Z[b]`.
+    unsafe {
+        for b in of.0..of.1 {
+            let z = t.fw(b);
+            let base = a.add(2 * b * h);
+            for j in (0..h).step_by(4) {
+                let x = reduce(_mm256_load_pd(base.add(j)), c);
+                let y = mulw(_mm256_load_pd(base.add(j + h)), z.w, z.wp, c);
+                _mm256_store_pd(base.add(j), _mm256_add_pd(x, y));
+                _mm256_store_pd(base.add(j + h), _mm256_sub_pd(x, y));
+            }
+        }
+    }
+}
+
+/// The inverse level `s`, as [`fwd1`] runs it forward: from values of at most `2 p`, the sum
+/// reduced, at most `p` left.
+///
+/// # Safety
+///
+/// As for [`fwd1`].
+#[target_feature(enable = "avx2,fma")]
+unsafe fn inv1(a: *mut f64, l: usize, s: u32, of: (usize, usize), t: Twiddles, c: Lanes) {
+    let h = l >> (s + 1);
+    // SAFETY: as in `fwd1`.
+    unsafe {
+        for b in of.0..of.1 {
+            let z = t.bw(b);
+            let base = a.add(2 * b * h);
+            for j in (0..h).step_by(4) {
+                let (x, y) = (_mm256_load_pd(base.add(j)), _mm256_load_pd(base.add(j + h)));
+                _mm256_store_pd(base.add(j), reduce(_mm256_add_pd(x, y), c));
+                let d = mulw(_mm256_sub_pd(x, y), z.w, z.wp, c);
+                _mm256_store_pd(base.add(j + h), d);
+            }
+        }
+    }
+}
+
+/// The forward transform of the third quarter of the `2^k` points at `a`, block 2 of the four of
+/// the second level: the values of a polynomial modulo `x^(L / 4) - Z[1]`, from coefficients of
+/// at most `2.13 p`, in the order of [`fwd_last`].
+///
+/// # Safety
+///
+/// `6 <= k`; the values `a[2^(k-1)..3 2^(k-2)]`, at a multiple of 32 bytes, must be valid for
+/// reads and writes, and the twiddles of `2^k` points for reads.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn forward_third(a: *mut f64, k: u32, t: Twiddles, c: Lanes) {
+    let l = 1usize << k;
+    // The blocks of the quarter at level `s`.
+    let of = |s: u32| (2usize << (s - 2), 3usize << (s - 2));
+    let mut s = 2;
+    // SAFETY: as the caller guarantees; the levels left pair up, so that `l >> s >= 64` in `fwd4`,
+    // and every block and twiddle lies below three quarters of its level.
+    unsafe {
+        if !k.is_multiple_of(2) {
+            fwd1(a, l, 2, of(2), t, c);
+            s = 3;
+        }
+        while s + 4 < k && l >> s > BLOCK {
+            fwd4(a, l, s, of(s), t, c);
+            s += 2;
+        }
+        let s0 = s;
+        let (lo, hi) = of(s0);
+        for b in lo..hi {
+            let mut s = s0;
+            while s + 4 < k {
+                fwd4(a, l, s, (b << (s - s0), (b + 1) << (s - s0)), t, c);
+                s += 2;
+            }
+            fwd_last(a, (b << (s - s0), (b + 1) << (s - s0)), t, c);
+        }
+    }
+}
+
+/// The inverse of [`forward_third`], but for the factor `2^(k-2)`: from values of at most
+/// `0.6 p`, at most `2 p` left.
+///
+/// # Safety
+///
+/// As for [`forward_third`].
+#[target_feature(enable = "avx2,fma")]
+unsafe fn inverse_third(a: *mut f64, k: u32, t: Twiddles, c: Lanes) {
+    let l = 1usize << k;
+    let of = |s: u32| (2usize << (s - 2), 3usize << (s - 2));
+    let first: u32 = if k.is_multiple_of(2) { 2 } else { 3 };
+    // SAFETY: as in `forward_third`.
+    unsafe {
+        let mut s0 = first;
+        while s0 + 4 < k && l >> s0 > BLOCK {
+            s0 += 2;
+        }
+        let last = k - 4;
+        let (lo, hi) = of(s0);
+        for b in lo..hi {
+            inv_last(a, (b << (last - s0), (b + 1) << (last - s0)), t, c);
+            let mut s = last;
+            while s > s0 {
+                s -= 2;
+                inv4(a, l, s, (b << (s - s0), (b + 1) << (s - s0)), t, c);
+            }
+        }
+        let mut s = s0;
+        while s > first {
+            s -= 2;
+            inv4(a, l, s, of(s), t, c);
+        }
+        if first == 3 {
+            inv1(a, l, 2, of(2), t, c);
+        }
+    }
+}
+
+/// The forward transform of three quarters of `2^k` points: from the `3 2^(k-2)` coefficients
+/// at `a`, each at most `0.53 p`, the values of the polynomial at the roots of `x^(L / 2) - 1`
+/// in the first half and at those of `x^(L / 4) - Z[1]` after it, which a product of that many
+/// coefficients needs and no more. With the quarters `a0`, `a1` and `a2`, the polynomial is
+/// `(a0 + a2) + a1 x^(L / 4)` modulo the first and `a0 - a2 + Z[1] a1` modulo the second.
+///
+/// # Safety
+///
+/// `6 <= k`; the `3 2^(k-2)` values at `a`, at a multiple of 32 bytes, must be valid for reads
+/// and writes, and the twiddles of `2^k` points for reads.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn forward_short(a: *mut f64, k: u32, t: Twiddles, c: Lanes) {
+    let q = 1usize << (k - 2);
+    // SAFETY: as the caller guarantees.
+    unsafe {
+        let z = t.fw(1);
+        for j in (0..q).step_by(4) {
+            let p0 = a.add(j);
+            let (a0, a2) = (_mm256_load_pd(p0), _mm256_load_pd(p0.add(2 * q)));
+            let u = mulw(_mm256_load_pd(p0.add(q)), z.w, z.wp, c);
+            _mm256_store_pd(p0, reduce(_mm256_add_pd(a0, a2), c));
+            _mm256_store_pd(p0.add(2 * q), _mm256_add_pd(_mm256_sub_pd(a0, a2), u));
+        }
+        forward(a, k - 1, t, c);
+        forward_third(a, k, t, c);
+    }
+}
+
+/// The inverse of [`forward_short`], but for the factor `2^k`: from values of at most `0.6 p`,
+/// at most `2 p` left. The two inverses give `A = 2^(k-1) (c mod x^(L / 2) - 1)` and
+/// `B = 2^(k-2) (c mod x^(L / 4) - Z[1])`, and `c = (c mod x^(L / 2) - 1) + (x^(L / 2) - 1) D`
+/// for `D` of a quarter's length: modulo the second, where `x^(L / 2)` is -1, that is
+/// `2^k D = A0 + Z[1] A1 - 2 B`, so that the quarters of `2^k c` are `A0 - Z[1] A1 + 2 B`,
+/// `2 A1` and `2^k D`.
+///
+/// # Safety
+///
+/// As for [`forward_short`].
+#[target_feature(enable = "avx2,fma")]
+unsafe fn inverse_short(a: *mut f64, k: u32, t: Twiddles, c: Lanes) {
+    let q = 1usize << (k - 2);
+    // SAFETY: as the caller guarantees.
+    unsafe {
+        inverse(a, k - 1, t, c);
+        inverse_third(a, k, t, c);
+        let z = t.fw(1);
+        for j in (0..q).step_by(4) {
+            let p0 = a.add(j);
+            let (a1, b) = (_mm256_load_pd(p0.add(q)), _mm256_load_pd(p0.add(2 * q)));
+            let u = reduce(_mm256_load_pd(p0), c);
+            let v = mulw(a1, z.w, z.wp, c);
+            let w = reduce(_mm256_add_pd(b, b), c);
+            _mm256_store_pd(p0, _mm256_add_pd(_mm256_sub_pd(u, v), w));
+            _mm256_store_pd(p0.add(q), reduce(_mm256_add_pd(a1, a1), c));
+            _mm256_store_pd(p0.add(2 * q), _mm256_sub_pd(_mm256_add_pd(u, v), w));
+        }
+    }
+}
+
 /// Multiplies the `l` values at `a` by those at `b`, or squares them when `b` is `a`, both
 /// reduced first.
 ///
@@ -1104,12 +1302,43 @@ pub(crate) unsafe fn rows_with(
     square: bool,
     part: (usize, usize),
     room: usize,
+    load: impl FnMut(*mut f64, *mut f64, bool, &Prime, Lanes),
+) -> Buffer {
+    // SAFETY: as the caller guarantees.
+    unsafe { rows_shaped((k, false), np, square, part, room, load) }
+}
+
+/// The points of the transforms of the shape `(k, short)`: `2^k`, or three quarters of them.
+#[inline]
+pub(crate) const fn points(shape: (u32, bool)) -> usize {
+    if shape.1 {
+        3 << (shape.0 - 2)
+    } else {
+        1 << shape.0
+    }
+}
+
+/// [`rows_with`] by transforms of the shape `(k, short)`: of `2^k` points, or of three quarters
+/// of them when `short` ([`forward_short`]), which give the product of polynomials, not a cyclic
+/// one, of up to that many coefficients. The rows are of [`points`] values, and `load` sets as
+/// many.
+///
+/// # Safety
+///
+/// As for [`rows`], and `6 <= k` when `short`.
+#[target_feature(enable = "avx2,fma")]
+pub(crate) unsafe fn rows_shaped(
+    (k, short): (u32, bool),
+    np: usize,
+    square: bool,
+    part: (usize, usize),
+    room: usize,
     mut load: impl FnMut(*mut f64, *mut f64, bool, &Prime, Lanes),
 ) -> Buffer {
-    let l = 1usize << k;
+    let (l, whole) = (points((k, short)), 1usize << k);
     let (other, own) = (
         if square { 0 } else { l },
-        if k > TWIDDLE_K { 2 * l } else { 0 },
+        if k > TWIDDLE_K { 2 * whole } else { 0 },
     );
     let mut buffer = Buffer::lent(np * l + other + own + room);
     // SAFETY: the buffer holds the `np` rows of `l` residues, the transform of the second
@@ -1128,7 +1357,7 @@ pub(crate) unsafe fn rows_with(
             let t = if k <= TWIDDLE_K {
                 cached(i)
             } else {
-                let h = l / 2;
+                let h = whole / 2;
                 twiddles(tw, h, d);
                 Twiddles {
                     w: tw,
@@ -1137,17 +1366,28 @@ pub(crate) unsafe fn rows_with(
                     iwp: tw.add(3 * h),
                 }
             };
+            let transform = |x: *mut f64| {
+                if short {
+                    forward_short(x, k, t, c);
+                } else {
+                    forward(x, k, t, c);
+                }
+            };
             let x = res.add(i * l);
             load(x, kept, false, d, c);
-            forward(x, k, t, c);
+            transform(x);
             if square {
                 pointwise(x, x, l, c);
             } else {
                 load(bt, kept, true, d, c);
-                forward(bt, k, t, c);
+                transform(bt);
                 pointwise(x, bt, l, c);
             }
-            inverse(x, k, t, c);
+            if short {
+                inverse_short(x, k, t, c);
+            } else {
+                inverse(x, k, t, c);
+            }
             let mu = mulmod1(d.crt[np], d.inv2k[k as usize], d);
             scale(x.add(part.0), part.1 - part.0, mu, d, c);
         }
@@ -1199,18 +1439,24 @@ impl Cut {
         1 << (50 * self.np - 2 - 2 * self.w)
     }
 
-    /// The `k` of the transforms of a product of `cx` coefficients by `cy` (a square for `cy`
-    /// 0), if the cut gives it exactly by a transform no longer than the longest.
-    fn fits(&self, cx: usize, cy: usize) -> Option<u32> {
+    /// The shape of the transforms of a product of `cx` coefficients by `cy` (a square for `cy`
+    /// 0), if the cut gives it exactly by a transform no longer than the longest: the `k` of
+    /// the shortest of `2^k` points that hold its coefficients, and whether three quarters of
+    /// them do.
+    fn fits(&self, cx: usize, cy: usize) -> Option<(u32, bool)> {
         let (n, m) = if cy == 0 {
             (2 * cx - 1, cx)
         } else {
             (cx + cy - 1, cx.min(cy))
         };
         let k = log_len(n);
-        (k <= MAX_K && m <= self.reach()).then_some(k)
+        (k <= MAX_K && m <= self.reach()).then_some((k, k >= SHORT_K && n <= 3 << (k - 2)))
     }
 }
+
+/// The shortest `2^k` of which a product takes three quarters: the quarter is a transform of
+/// its own, of [`MIN_K`] levels at least.
+const SHORT_K: u32 = MIN_K + 2;
 
 /// The cuts: a limb by three primes, 88 bits by four and 112 by five. The lengths of their
 /// transforms for the same numbers are as 1, 0.73 and 0.57, so that one of them is within a
@@ -1249,18 +1495,21 @@ pub(crate) fn available() -> bool {
 /// the widest cut, which the two operands of a product share.
 const LIMBS: usize = (112 << MAX_K) / 64;
 
-/// How a product is computed: the cut, the transforms' `k`, and the coefficients of the operands.
+/// How a product is computed: the cut, the transforms' `k` and whether they are of three
+/// quarters of the `2^k` points, and the coefficients of the operands.
 #[derive(Clone, Copy)]
 struct Cutting {
     cut: &'static Cut,
     k: u32,
+    short: bool,
     cx: usize,
     cy: usize,
 }
 
 /// The cutting of least cost for operands of `nx` and `ny` limbs (`ny` 0 for a square), if any
 /// gives the product exactly by transforms of up to `2^24` points: the cost is the points of the
-/// transforms of all the primes, and the fewer primes at the same cost. A limb a coefficient
+/// transforms of all the primes, of `2^k` or of three quarters of them when the coefficients of
+/// the product fit, and the fewer primes at the same cost. A limb a coefficient
 /// reaches a shorter operand of `2^20` limbs, 88 bits one of some 5.7 million, and 112 bits
 /// any operands of `2^24` coefficients together: 29.3 million limbs, 14.6 million each.
 fn cutting(nx: usize, ny: usize) -> Option<Cutting> {
@@ -1270,12 +1519,19 @@ fn cutting(nx: usize, ny: usize) -> Option<Cutting> {
     let mut best: Option<(Cutting, usize)> = None;
     for cut in &CUTS {
         let (cx, cy) = ((64 * nx).div_ceil(cut.w), (64 * ny).div_ceil(cut.w));
-        let Some(k) = cut.fits(cx, cy) else {
+        let Some((k, short)) = cut.fits(cx, cy) else {
             continue;
         };
-        let cost = cut.np << k;
+        let cost = cut.np * points((k, short));
         if best.is_none_or(|(_, c)| cost < c) {
-            best = Some((Cutting { cut, k, cx, cy }, cost));
+            let c = Cutting {
+                cut,
+                k,
+                short,
+                cx,
+                cy,
+            };
+            best = Some((c, cost));
         }
     }
     best.map(|(c, _)| c)
@@ -1476,8 +1732,8 @@ pub(crate) unsafe fn mul(r: *mut u64, x: *const u64, nx: usize, y: *const u64, n
 /// As for [`mul`], on a CPU with AVX2 and FMA.
 #[target_feature(enable = "avx2,fma")]
 unsafe fn product_of(r: *mut u64, x: *const u64, nx: usize, y: *const u64, ny: usize, p: Cutting) {
-    let (cut, k, square) = (p.cut, p.k, ny == 0);
-    let l = 1usize << k;
+    let (cut, shape, square) = (p.cut, (p.k, p.short), ny == 0);
+    let l = points(shape);
     let n = if square {
         2 * p.cx - 1
     } else {
@@ -1497,7 +1753,7 @@ unsafe fn product_of(r: *mut u64, x: *const u64, nx: usize, y: *const u64, ny: u
         };
         let part = (0, n.next_multiple_of(4));
         let buffer = if cut.w == 64 {
-            rows(k, cut.np, square, part, |a, second, d, c| {
+            rows_shaped(shape, cut.np, square, part, 0, |a, _, second, d, c| {
                 load::<HALVES>(a, l, if second { ys } else { xs }, d, c);
             })
         } else {
@@ -1505,7 +1761,7 @@ unsafe fn product_of(r: *mut u64, x: *const u64, nx: usize, y: *const u64, ny: u
             let (sx, sy) = (p.cx.next_multiple_of(4), p.cy.next_multiple_of(4));
             let room = cut.dn * (sx + sy);
             let mut written = false;
-            rows_with(k, cut.np, square, part, room, |a, dx, second, d, c| {
+            rows_shaped(shape, cut.np, square, part, room, |a, dx, second, d, c| {
                 let dy = dx.add(cut.dn * sx);
                 if !written {
                     cut_digits(dx, sx, xs, p.cx, cut);
@@ -1776,13 +2032,14 @@ pub(crate) unsafe fn mul_wrapped(r: *mut u64, p: Wrap, x: &[u64], y: &Ready) {
 
 /// `r = x y` (`x^2` when `y` is empty) by the cut `cut` of the three, or the cutting of least
 /// cost for `None`, for the tests: the primes, the bits of a coefficient and the `k` of the
-/// transforms, or `None`, and nothing done, without AVX2 and FMA or past the longest transform.
+/// transforms, and whether they are of three quarters of the `2^k` points, or `None`, and
+/// nothing done, without AVX2 and FMA or past the longest transform.
 pub(crate) fn testing(
     cut: Option<usize>,
     r: &mut [u64],
     x: &[u64],
     y: &[u64],
-) -> Option<(usize, usize, u32)> {
+) -> Option<(usize, usize, u32, bool)> {
     let (nx, ny) = (x.len(), y.len());
     assert!(nx >= 1 && r.len() == if ny == 0 { 2 * nx } else { nx + ny });
     if !available() {
@@ -1796,12 +2053,18 @@ pub(crate) fn testing(
             if nx > LIMBS || ny > LIMBS {
                 return None;
             }
-            let k = cut.fits(cx, cy)?;
-            Cutting { cut, k, cx, cy }
+            let (k, short) = cut.fits(cx, cy)?;
+            Cutting {
+                cut,
+                k,
+                short,
+                cx,
+                cy,
+            }
         }
     };
     // SAFETY: AVX2 and FMA were detected; the limbs of the slices, `r` a unique borrow apart
     // from both.
     unsafe { product_of(r.as_mut_ptr(), x.as_ptr(), nx, y.as_ptr(), ny, c) };
-    Some((c.cut.np, c.cut.w, c.k))
+    Some((c.cut.np, c.cut.w, c.k, c.short))
 }

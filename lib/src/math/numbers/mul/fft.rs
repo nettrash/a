@@ -1923,14 +1923,14 @@ pub(super) mod testing {
 
     /// `r = x y` (`x^2` when `y` is empty) by the transforms on lanes of `f64` of x86-64, by the
     /// cut `cut` of the three or the one of least cost: the primes, the bits of a coefficient
-    /// and the `k`, or `None`, and nothing done, elsewhere, without AVX2 and FMA, or past the
-    /// longest transform.
+    /// and the `k`, and whether the transforms are of three quarters of the `2^k` points, or
+    /// `None`, and nothing done, elsewhere, without AVX2 and FMA, or past the longest transform.
     pub(in super::super) fn mul_f64(
         cut: Option<usize>,
         r: &mut [u64],
         x: &[u64],
         y: &[u64],
-    ) -> Option<(usize, usize, u32)> {
+    ) -> Option<(usize, usize, u32, bool)> {
         #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
         return super::fma::testing(cut, r, x, y);
         #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]

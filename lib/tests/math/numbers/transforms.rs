@@ -375,6 +375,56 @@ fn products_on_lanes_of_f64_by_every_cut_at_every_length() {
 }
 
 #[test]
+fn products_on_lanes_of_f64_by_three_quarters_of_a_transform() {
+    // The products whose coefficients are past half of the `2^k` points and within three
+    // quarters of them take transforms of the three quarters: every cut, both parities of `k`,
+    // the operands that fill them and shorter ones.
+    let mut state = 0x94D0_49BB_1331_11EB;
+    let widths = [64usize, 88, 112];
+    for (cut, &w) in widths.iter().enumerate() {
+        for k in 6..=size(15, 10) {
+            let (half, short) = ((1usize << (k - 1)) * w / 64, (3usize << (k - 2)) * w / 64);
+            let totals = [
+                short,
+                short - 1,
+                half + 2,
+                half + 2 + below(&mut state, short - half - 2),
+            ];
+            for (i, &total) in totals.iter().enumerate() {
+                let ny = match i % 3 {
+                    0 => total / 2,
+                    1 => 1 + below(&mut state, total / 2),
+                    _ => 1,
+                };
+                let nx = total - ny;
+                for kinds in [(0, 0), (1, 1), (0, 1), (2, 0), (3, 0)] {
+                    let (x, y) = (
+                        operand(&mut state, nx, kinds.0),
+                        operand(&mut state, ny, kinds.1),
+                    );
+                    let mut r = vec![u64::MAX; nx + ny];
+                    let Some(plan) = t::mul_f64(Some(cut), &mut r, &x, &y) else {
+                        return;
+                    };
+                    let what = || format!("{nx} by {ny} limbs by {plan:?}, {kinds:?}");
+                    assert_eq!((plan.2, plan.3), (k as u32, true), "{}", what());
+                    assert_product(&r, &x, &y, k <= 11, &what);
+                }
+                let n = total / 2;
+                for kind in 0..3 {
+                    let x = operand(&mut state, n, kind);
+                    let mut r = vec![u64::MAX; 2 * n];
+                    let plan = t::mul_f64(Some(cut), &mut r, &x, &[]).expect("a square");
+                    let what = || format!("the square of {n} limbs by {plan:?}, kind {kind}");
+                    assert_eq!((plan.2, plan.3), (k as u32, true), "{}", what());
+                    assert_product(&r, &x, &x, k <= 11, &what);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn products_on_lanes_of_f64_by_the_cut_of_least_cost() {
     let mut state = 0x5851_F42D_4C95_7F2D;
     for round in 0..size(60, 2) {
@@ -434,6 +484,22 @@ fn products_on_lanes_of_f64_past_the_transforms_of_the_other_lanes() {
     let mut state = 0x9E37_79B9_7F4A_7C15;
     long_products_on_lanes_of_f64(&mut state, 1, 88, 22);
     long_products_on_lanes_of_f64(&mut state, 2, 112, 22);
+    // Three quarters of transforms long enough for whole levels before the blocks, of both
+    // parities.
+    for (cut, w) in [(0, 64usize), (1, 88), (2, 112)] {
+        for k in [16u32, 17, 20] {
+            let most = (3usize << (k - 2)) * w / 64;
+            let (nx, ny) = (most - most / 3, most / 3);
+            let (x, y) = (operand(&mut state, nx, 0), operand(&mut state, ny, 1));
+            let mut r = vec![u64::MAX; nx + ny];
+            let Some(plan) = t::mul_f64(Some(cut), &mut r, &x, &y) else {
+                return;
+            };
+            let what = || format!("{nx} by {ny} limbs by {plan:?}");
+            assert_eq!((plan.2, plan.3), (k, true), "{}", what());
+            assert_product(&r, &x, &y, false, &what);
+        }
+    }
 }
 
 #[test]
@@ -453,6 +519,15 @@ fn products_on_lanes_of_f64_by_the_longest_transforms() {
     }
 }
 
+/// The points of the transforms of a plan: `2^k`, or three quarters of them.
+fn points(plan: (usize, usize, u32, bool)) -> usize {
+    if plan.3 {
+        3 << (plan.2 - 2)
+    } else {
+        1 << plan.2
+    }
+}
+
 #[test]
 fn products_on_lanes_of_f64_keep_the_buffer_of_the_thread() {
     // A thread keeps the buffer of its last product: a longer product takes a longer one, a
@@ -469,7 +544,7 @@ fn products_on_lanes_of_f64_keep_the_buffer_of_the_thread() {
     let plan = t::mul_f64(None, &mut first, &x, &y).expect("a product");
     let small = t::kept_f64().expect("the lanes of f64");
     assert!(
-        small >= (plan.0 + 1) << plan.2,
+        small >= (plan.0 + 1) * points(plan),
         "{small} values by {plan:?}"
     );
     let (u, v) = (operand(&mut state, long, 2), operand(&mut state, long, 3));
@@ -477,7 +552,7 @@ fn products_on_lanes_of_f64_keep_the_buffer_of_the_thread() {
     let plan = t::mul_f64(None, &mut wide, &u, &v).expect("a product");
     let large = t::kept_f64().expect("the lanes of f64");
     assert!(
-        large > small && large >= (plan.0 + 1) << plan.2,
+        large > small && large >= (plan.0 + 1) * points(plan),
         "{large} values by {plan:?}"
     );
     // Each cut has its own length of buffer for the same operand, and none takes a shorter one.
