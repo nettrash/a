@@ -81,6 +81,10 @@ use core::arch::x86_64::*;
 use core::cell::Cell;
 use std::sync::OnceLock;
 
+// Products of polynomials of coefficients of several limbs, cut into pieces.
+#[path = "fma/pieces.rs"]
+pub(crate) mod pieces;
+
 /// The longest transform, `2^24` points: of a product of numbers of 29.3 million limbs together,
 /// 14.6 million each. The products of polynomials stop at `2^21` points, as the transforms on
 /// the other lanes.

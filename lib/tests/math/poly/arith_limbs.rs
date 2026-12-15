@@ -128,6 +128,68 @@ fn products_of_residues_modulo_several_limbs() {
 }
 
 #[test]
+fn products_by_transforms_of_the_pieces_of_coefficients_of_several_limbs() {
+    // From 48 coefficients in the shorter operand the pieces of the coefficients are
+    // transformed: products whose lengths fill three quarters of a transform (95, 192, 384),
+    // a whole one (128) and neither, of maximal residues, of which every sum of products is the
+    // largest, and of random ones, with their squares.
+    let mut s = 0x6A09_E667_F3BC_C908;
+    let pairs = [(48, 48), (64, 65), (50, 150), (96, 97), (200, 185)];
+    for (i, n) in limb_moduli().iter().enumerate() {
+        let bytes = (n.bits() as usize).div_ceil(8) + 1;
+        let top = n - &Number::from(1u8);
+        for &(la, lb) in pairs.iter().take(size(if i % 4 == 0 { 5 } else { 3 }, 0)) {
+            for round in 0..2 {
+                let make = |s: &mut u64, len: usize| -> Vec<Number> {
+                    (0..len)
+                        .map(|_| {
+                            if round == 0 {
+                                top.clone()
+                            } else {
+                                number(s, bytes)
+                            }
+                        })
+                        .collect()
+                };
+                let a = ModPolynomial::new(&make(&mut s, la), n);
+                let b = ModPolynomial::new(&make(&mut s, lb), n);
+                let want = oracle_mod(&oracle_mul(&a.coeffs(), &b.coeffs()), n);
+                assert_eq!((&a * &b).coeffs(), want, "n = {n}, {la} by {lb}");
+                let sq = oracle_mod(&oracle_mul(&a.coeffs(), &a.coeffs()), n);
+                assert_eq!((&a * &a.clone()).coeffs(), sq, "n = {n}, square of {la}");
+            }
+        }
+    }
+}
+
+#[test]
+fn products_of_several_limbs_take_the_lanes_of_f64_where_the_cpu_has_them() {
+    // On x86-64 with AVX2 and FMA the pieces are transformed on the lanes of `f64`, in the
+    // buffer that the thread keeps: after a product of 200 by 185 coefficients modulo 2^127 - 1
+    // (two pieces of 64 bits, three primes, three quarters of 2^9 points) it holds the three
+    // rows of each prime at least. Elsewhere there is no such buffer.
+    use a::math::numbers::kernels_testing::transforms as t;
+    std::thread::spawn(|| {
+        let Some(before) = t::kept_f64() else {
+            return;
+        };
+        assert_eq!(before, 0, "before any product");
+        let mut s = 0x1F83_D9AB_FB41_BD6B;
+        let n = &pow2(127) - &Number::from(1u8);
+        let make =
+            |s: &mut u64, len: usize| -> Vec<Number> { (0..len).map(|_| number(s, 17)).collect() };
+        let a = ModPolynomial::new(&make(&mut s, 200), &n);
+        let b = ModPolynomial::new(&make(&mut s, 185), &n);
+        let want = oracle_mod(&oracle_mul(&a.coeffs(), &b.coeffs()), &n);
+        assert_eq!((&a * &b).coeffs(), want);
+        let kept = t::kept_f64().expect("the lanes of f64");
+        assert!(kept >= 3 * 3 * 384, "{kept} values");
+    })
+    .join()
+    .expect("the thread of the product");
+}
+
+#[test]
 fn residues_in_both_byte_orders() {
     let mut s = 0x1234_5678_9ABC_DEF1;
     for n in limb_moduli() {

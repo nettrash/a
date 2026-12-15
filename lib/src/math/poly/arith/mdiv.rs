@@ -406,7 +406,7 @@ pub(crate) struct ModInverse {
     word: Option<Box<super::wrem::WordRem>>,
     /// The transforms of the inverse and of `f` for the products of the remainders modulo a
     /// modulus of several limbs, by the transforms on pieces of the coefficients.
-    ready: Option<Ready>,
+    ready: Option<Box<Ready>>,
 }
 
 /// The inverse of the reversed `f` and the low coefficients of `f` transformed once, for the
@@ -460,14 +460,14 @@ impl ModInverse {
                 crate::math::numbers::nat::limb_poly_plan(lf - 1, lf - 1, bits).map(|p| {
                     let mut fi = finv.c.to_vec();
                     fi.resize((lf - 1) * k, 0);
-                    Ready {
+                    Box::new(Ready {
                         finv: crate::math::numbers::nat::limb_poly_transform(&fi, k, &p),
                         flow: crate::math::numbers::nat::limb_poly_transform(
                             &f.c[..(lf - 1) * k],
                             k,
                             &p,
                         ),
-                    }
+                    })
                 })
             } else {
                 None
