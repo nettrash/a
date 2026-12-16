@@ -85,19 +85,20 @@ tunable!(
     // folded (see `CYCLIC_MIN`) it took 1.21 to 1.26 times as long for a quotient of 691 limbs,
     // 1.00 to 1.04 for 5597, 0.94 to 0.98 for 9912 and 0.90 to 0.94 for 25,704.
     //
-    // With AVX2 on x86-64, from 1400 limbs. Measured on the runners by a divisor of 1024 limbs,
-    // Newton's method took 0.78 to 0.86 of the time of divide and conquer for a quotient of 1478
-    // limbs on the EPYCs, 0.97 on the Xeon 8370C and 1.12 to 1.16 on the Xeon 8573C, 6975P-C and
-    // 6973P-C; for 2614 limbs 0.69 to 0.76, 0.87 and 0.99 to 1.01. They crossed at 691 to 919
-    // limbs on the EPYCs, at 1478 on the 8370C and at 2875 on the others: the threshold gives up
-    // as much on the ones as it costs on the others.
+    // With AVX2 on x86-64, from 900 limbs. Measured on the runners by a divisor of 1024 limbs,
+    // with the products modulo `B^m - 1` on the lanes of `f64`, Newton's method took 0.77 to 0.81
+    // of the time of divide and conquer for a quotient of 919 limbs on the EPYC 9V74 and 7763
+    // and 0.99 to 1.02 on the Xeon 8573C and 6975P-C; for 760 limbs 0.92 and 1.15 to 1.18, for
+    // 1478 limbs 0.74 to 0.77 and 0.90 to 0.93. They crossed at 760 limbs on the EPYCs and
+    // at 919 to 1478 on the Xeons, between which the Xeons are within 0.98 to 1.13. With those
+    // products on the lanes of `i32` the Xeons crossed at 2875, and the threshold was 1400.
     pub(in super::super) MU_QUOTIENT = if cfg!(miri) {
         40
     } else if FAST {
         768
     } else {
         10_000
-    }, avx2 = 1400
+    }, avx2 = 900
 );
 
 tunable!(
@@ -141,11 +142,14 @@ tunable!(
     // by the portable lanes took 1.4 times as long and more (see `MU_QUOTIENT`), up to the longest
     // measured, a modulus of some 1000 limbs.
     //
-    // With AVX2 on x86-64, from 800 limbs. Measured on the runners, making a divisor of `n` limbs
-    // ready and dividing once by it, with the last step of the inverse by the transforms, took
-    // 0.90 to 0.93 of the time with it folded for 804 limbs on the EPYCs and 0.98 to 1.03 on the
-    // Xeons; for 377 limbs 0.99 to 1.03 and 1.07 to 1.11, for 1421 limbs 0.84 to 0.87 and 0.92 to
-    // 0.98. They crossed at 455 to 500 limbs on the EPYCs and at 1292 to 1421 on the Xeons.
+    // With AVX2 on x86-64, from 450 limbs. Measured on the runners, making a divisor of `n` limbs
+    // ready and dividing once by it, with the last step of the inverse by the transforms on the
+    // lanes of `f64`, took 0.89 to 0.91 of the time with it folded for 455 limbs on the EPYC 9V74
+    // and 7763 and 1.00 to 1.02 on the Xeon 8573C and 6975P-C; for 377 limbs 1.01 to 1.03 and
+    // 1.09 to 1.11, for 804 limbs 0.89 and 0.97 to 0.99. They crossed at 414 limbs on the EPYCs
+    // and at 804 to 884 on the Xeons, which are within 1.08 of the folded product between.
+    // With those transforms on the lanes of `i32` the Xeons crossed past 1292, and the
+    // threshold was 800.
     CYCLIC_MIN = if cfg!(miri) {
         40
     } else if FAST {
@@ -153,7 +157,7 @@ tunable!(
     } else {
         usize::MAX / 4
     },
-    avx2 = 800
+    avx2 = 450
 );
 
 tunable!(
@@ -164,12 +168,13 @@ tunable!(
     /// 128 limbs 26% slower.
     // Without the fast transforms, as [`CYCLIC_MIN`].
     //
-    // With AVX2 on x86-64, from 350 limbs. Measured on the runners, divisions with quotients of
-    // eight times a divisor of 354 limbs took 0.74 to 0.82 of the time with those products folded
-    // on the EPYCs, 0.96 on the Xeon 8370C and 1.12 to 1.13 on the Xeon 8573C, 6975P-C and
-    // 6973P-C; of 515 limbs 0.65 to 0.70, 0.84 and 0.97 to 0.98; of 243 limbs 0.83 to 0.90, 1.11
-    // and 1.26 to 1.27. They crossed at 183 to 243 limbs on the EPYCs, at 354 on the 8370C and at
-    // 515 on the others.
+    // With AVX2 on x86-64, from 320 limbs. Measured on the runners, with those products on the
+    // lanes of `f64`, divisions with quotients of eight times a divisor of 322 limbs took 0.79
+    // to 0.81 of the time with them folded on the EPYC 9V74 and 7763 and 1.02 to 1.08 on the
+    // Xeon 8573C and 6975P-C; of 389 limbs 0.70 to 0.72 and 0.93 to 0.97; of 267 limbs 0.87 to
+    // 0.90 and 1.15 to 1.21. They crossed at 201 limbs on the EPYCs and at 389 on the Xeons.
+    // With those products on the lanes of `i32` the Xeons crossed at 515, and the threshold
+    // was 350.
     CYCLIC_MIN_SHARED = if cfg!(miri) {
         30
     } else if FAST {
@@ -177,7 +182,7 @@ tunable!(
     } else {
         usize::MAX / 4
     },
-    avx2 = 350
+    avx2 = 320
 );
 
 /// Whether a division of `nn` limbs by a prepared divisor of `dn` takes Newton's method.

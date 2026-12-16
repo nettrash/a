@@ -25,6 +25,8 @@
 //! the estimate of its `k` holds, and `c` is that less `H`, computed in four limbs.
 
 use super::super::super::div::limbs::{div_2by1, invert_limb};
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+use super::fma::pieces as wide;
 use super::{
     Lanes, MAX_K, MIN_K, PRIME_DATA, PRIMES, Prime, barrett, centred, finish, forward, inverse,
     pointwise, pow_mod, split, twiddles,
@@ -695,21 +697,53 @@ pub(crate) struct SplitPlan {
     /// The digits of a piece, and their bits.
     dn: usize,
     b: usize,
+    /// The plan on the lanes of `f64`, where the CPU has them: the product goes by it, and the
+    /// rest is of it.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    wide: Option<wide::Plan>,
 }
 
 impl SplitPlan {
     /// The limbs of a coefficient of the product before its reduction: `Σ c_t 2^(t wp)`.
     pub(crate) fn out_limbs(&self) -> usize {
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        if let Some(w) = &self.wide {
+            return w.out_limbs();
+        }
         // Each c_t has at most 2 wp + bits(m pieces) bits, below the primes' product.
         (self.wp * (2 * self.pieces - 2) + primes_bits(self.np) as usize + 2).div_ceil(64)
     }
+}
+
+/// Whether the plans of [`plan_split`] are of the transforms on lanes of `f64`: on x86-64 with
+/// AVX2 and FMA, where the products by pieces are worth more than on the other lanes.
+pub(crate) fn split_wide() -> bool {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    return super::fma::available();
+    #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+    false
 }
 
 /// The plan of least estimated cost of a product of `la` by `lb` coefficients (`lb` 0 for a
 /// square) of at most `bits` bits each, if the transforms take it: the pieces from 1 to 16 and the
 /// fewest primes for each, the cost the transforms (`pieces` of each operand forward, `2 pieces -
 /// 1` back, each `k` levels) and the theorem's (about 6 a value and a prime).
+///
+/// Where the CPU has AVX2 and FMA the plan is of the transforms on lanes of `f64`, which take
+/// fewer primes for the same pieces.
 pub(crate) fn plan_split(la: usize, lb: usize, bits: u32) -> Option<SplitPlan> {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = wide::plan(la, lb, bits) {
+        return Some(SplitPlan {
+            np: w.np,
+            k: w.k,
+            pieces: w.pieces,
+            wp: 0,
+            dn: 0,
+            b: 0,
+            wide: Some(w),
+        });
+    }
     let (len, m) = if lb == 0 {
         (2 * la - 1, la)
     } else {
@@ -741,6 +775,8 @@ pub(crate) fn plan_split(la: usize, lb: usize, bits: u32) -> Option<SplitPlan> {
                 wp,
                 dn,
                 b: wp.div_ceil(dn),
+                #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+                wide: None,
             };
             best = Some((p, cost));
         }
@@ -816,6 +852,10 @@ pub(crate) fn mul_split(
     kl: usize,
     p: &SplitPlan,
 ) {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = &p.wide {
+        return wide::mul(out, ow, a, b, kl, w);
+    }
     let src = if b.is_empty() {
         Other::Square
     } else {
@@ -833,6 +873,9 @@ pub(crate) struct SplitTransform {
     nb: usize,
     /// The transforms, piece after piece for each prime: `np pieces 2^k` values.
     t: Vec<i32>,
+    /// The transforms on the lanes of `f64`, for a plan of them.
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    wide: Option<wide::Transformed>,
 }
 
 impl SplitTransform {
@@ -846,6 +889,15 @@ impl SplitTransform {
 /// for products by operands that the plan takes with it.
 pub(crate) fn split_transform(b: &[u64], kl: usize, p: &SplitPlan) -> SplitTransform {
     let nb = b.len() / kl;
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = &p.wide {
+        return SplitTransform {
+            p: *p,
+            nb,
+            t: Vec::new(),
+            wide: Some(wide::transformed(b, kl, w)),
+        };
+    }
     let (np, k, pc) = (p.np, p.k, p.pieces);
     let l = 1usize << k;
     assert!(nb >= 1 && nb <= l);
@@ -886,7 +938,13 @@ pub(crate) fn split_transform(b: &[u64], kl: usize, p: &SplitPlan) -> SplitTrans
         }
         t.set_len(np * pc * l);
     }
-    SplitTransform { p: *p, nb, t }
+    SplitTransform {
+        p: *p,
+        nb,
+        t,
+        #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+        wide: None,
+    }
 }
 
 /// [`mul_split`] of `a` by the operand transformed as `y`: the first `out.len() / ow`
@@ -899,6 +957,10 @@ pub(crate) fn mul_split_ready(
     kl: usize,
     y: &SplitTransform,
 ) {
+    #[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+    if let Some(w) = &y.wide {
+        return wide::mul_ready(out, ow, a, kl, w);
+    }
     split_core(out, ow, a, kl, Other::Ready(y), &y.p);
 }
 
@@ -1161,7 +1223,7 @@ impl PieceCrt {
 
 /// `r += x 2^shift`, the bits past `r` dropped (there are none for a coefficient's bound).
 #[inline(always)]
-fn add_shifted(r: &mut [u64], x: &[u64], shift: usize) {
+pub(super) fn add_shifted(r: &mut [u64], x: &[u64], shift: usize) {
     let (w, sh) = (shift / 64, (shift % 64) as u32);
     let mut carry = 0u64;
     let mut prev = 0u64;

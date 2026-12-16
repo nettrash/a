@@ -1353,7 +1353,8 @@ fn long_products_allocate_one_temporary_buffer_at_most() {
 #[test]
 fn products_by_transforms_allocate_one_buffer_more() {
     // The transforms allocate their own buffer besides the working memory of the operands and
-    // the product, both freed before the product is returned. The operands are long enough for
+    // the product, both freed before the product is returned; where the transforms run on lanes
+    // of `f64` the thread keeps theirs, so only its first product allocates it. The operands are long enough for
     // the transforms on every target, and for the working memory of a square, the operand and
     // the product, to be past the stack's 1024 limbs: 17,500 limbs on aarch64, and 67,500 where the
     // portable transforms take squares from 44,000.
@@ -1373,19 +1374,29 @@ fn products_by_transforms_allocate_one_buffer_more() {
         false,
         ByteOrder::LittleEndian,
     );
+    let kept = usize::from(a::math::numbers::kernels_testing::transforms::kept_f64().is_some());
+    assert_eq!(
+        a::math::numbers::kernels_testing::transforms::kept_f64().unwrap_or(0),
+        0,
+        "before any product"
+    );
     let (result, allocations) = count(|| &a * &b);
     assert_product_residues(&result, &a, &b, &|| "&a * &b".into());
     assert_eq!(allocations, 3, "&a * &b");
+    assert_eq!(
+        a::math::numbers::kernels_testing::transforms::kept_f64().is_some_and(|n| n > 0),
+        kept == 1
+    );
     let roomy = copy(&a, len);
     let pointer = roomy.value.as_ptr();
     let (result, allocations) = count(|| roomy * &b);
     assert_product_residues(&result, &a, &b, &|| "a * &b".into());
     assert_eq!(result.value.as_ptr(), pointer, "a * &b");
-    assert_eq!(allocations, 2, "a * &b");
+    assert_eq!(allocations, 2 - kept, "a * &b");
     #[allow(clippy::eq_op)]
     let (result, allocations) = count(|| &a * &a);
     assert_product_residues(&result, &a, &a, &|| "&a * &a".into());
-    assert_eq!(allocations, 3, "&a * &a");
+    assert_eq!(allocations, 3 - kept, "&a * &a");
 }
 
 /// The product of two polynomials modulo the word `n` by the schoolbook method in `u128`s.

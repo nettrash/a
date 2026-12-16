@@ -162,7 +162,7 @@ pub(crate) fn mul_low(
 ) -> Option<Vec<u64>> {
     let k = n.len();
     let (la, lb) = (a.len() / k, b.len() / k);
-    if !use_split(la.min(lb), la.max(lb), k) {
+    if !use_split(la.min(lb), la.max(lb), k, false) {
         return None;
     }
     let m = LimbMod::new(n, red);
@@ -177,13 +177,30 @@ pub(crate) fn mul_low(
     Some(out)
 }
 
-/// Whether a product of `short` by `long` coefficients of `k` limbs goes by the transforms on
+/// Whether a product of `short` by `long` coefficients of `k` limbs (a square when `square`) goes by the transforms on
 /// pieces of the coefficients rather than Kronecker substitution: measured on an Apple M4 (under
 /// load), 0.7 to 0.9 times its time from 48 coefficients up to products of about 6,000 for 2 to
 /// 9 limbs, where the integers' transforms, of lengths that fit the product closer, catch up.
-pub(crate) fn use_split(short: usize, long: usize, k: usize) -> bool {
+///
+/// On x86-64 with AVX2 and FMA the pieces go on the lanes of `f64`: measured on an EPYC 7763, an
+/// EPYC 9V74 and a Xeon 8573C (each method forced, operands of the same length up to 32,768
+/// coefficients), 0.5 to 0.9 times the time of the substitution for 2 to 12 limbs at every
+/// length from 48 coefficients for a product (0.72 to 0.93 there, but 1.13 for 2 limbs on the
+/// Xeon) and from 96 for a square (0.79 to 0.89, 1.07 for 2 limbs on the Xeon; 0.84 to 1.24 at
+/// 64), with no length where the substitution catches up. For 16 to 24 limbs (an EPYC 7763 and a
+/// Xeon 6973P-C) a product by the pieces takes 0.77 to 0.99 of the substitution's time from 256
+/// coefficients (0.82 to 1.05 at 192, level below), and a square 0.81 to 1.11, which stays with
+/// the substitution.
+pub(crate) fn use_split(short: usize, long: usize, k: usize, square: bool) -> bool {
     if cfg!(miri) {
         return short >= 3;
+    }
+    if nat::limb_poly_wide() {
+        return if k <= 12 {
+            short >= if square { 96 } else { 48 }
+        } else {
+            !square && short >= 256 && k <= 24
+        };
     }
     short >= 48 && k <= 9 && short + long <= 6000
 }
@@ -217,7 +234,7 @@ pub(crate) fn mul(a: &[u64], b: &[u64], n: &[u64], red: &LimbRed) -> Vec<u64> {
     } else {
         a.len().max(b.len())
     } / k;
-    if use_split(short, long, k)
+    if use_split(short, long, k, b.is_empty())
         && let Some(c) = split(a, b, &m)
     {
         return c;

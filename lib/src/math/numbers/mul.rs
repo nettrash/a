@@ -246,15 +246,24 @@ pub mod kernels_testing {
         /// `r = x y` for `x` not empty and `r` of both lengths together, `x^2` in twice its
         /// length when `y` is empty, by the transforms on lanes of `f64` of x86-64 and the cut
         /// `cut`, or the one of least cost for `None`: the primes, the bits of a coefficient and
-        /// the `k` of the transforms, or `None`, and nothing done, on another target, without
+        /// the `k` of the transforms, and whether they are of three
+        /// quarters of the `2^k` points, or `None`, and nothing done, on another target, without
         /// AVX2 and FMA, or past the longest transform.
         pub fn mul_f64(
             cut: Option<usize>,
             r: &mut [u64],
             x: &[u64],
             y: &[u64],
-        ) -> Option<(usize, usize, u32)> {
+        ) -> Option<(usize, usize, u32, bool)> {
             testing::mul_f64(cut, r, x, y)
+        }
+
+        /// The `f64`s of the buffer that this thread keeps from its last product by the
+        /// transforms on lanes of `f64` of x86-64, 0 before the first and after one whose buffer
+        /// is past the 512 MiB a thread keeps: `None` on another target and without AVX2 and
+        /// FMA, where the buffer of the transforms is freed with each product.
+        pub fn kept_f64() -> Option<usize> {
+            testing::kept_f64()
         }
 
         /// `x y` modulo `B^n - 1` for the least `n >= min` limbs the transforms have, the
