@@ -415,6 +415,95 @@ fn pieces_time(samples: usize) {
             row("pieces", "square by pieces", &p, x, "square by Kronecker substitution", y, note);
         }
     }
+    pieces_pages(samples);
+}
+
+/// The kilobytes of this process that huge pages back (`AnonHugePages` of
+/// `/proc/self/smaps_rollup`), 0 where the file is not there.
+fn huge_kb() -> u64 {
+    let Ok(s) = std::fs::read_to_string("/proc/self/smaps_rollup") else {
+        return 0;
+    };
+    s.lines()
+        .find_map(|l| l.strip_prefix("AnonHugePages:"))
+        .and_then(|l| l.trim().trim_end_matches("kB").trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// The long products by pieces whose buffer is past 32 MiB, each on a thread of its own (a new
+/// buffer, as the thread keeps none yet), once with the pages the kernel gives and once with
+/// transparent huge pages off for the process (`prctl`'s `PR_SET_THP_DISABLE`), with the
+/// kilobytes that huge pages backed in each: whether a product is slower on small pages, and
+/// whether the kernel gave the huge ones it was asked for. Linux only.
+fn pieces_pages(samples: usize) {
+    #[cfg(target_os = "linux")]
+    {
+        use crate::math::poly::arith::{lred::LimbRed, mmul};
+        unsafe extern "C" {
+            fn prctl(option: i32, a: usize, b: usize, c: usize, d: usize) -> i32;
+        }
+        const PR_SET_THP_DISABLE: i32 = 41;
+        let setting = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled").unwrap_or_default();
+        let setting = setting.trim();
+        let mut rng = Rng(29);
+        for (k, len) in [(4usize, 32768usize), (12, 32768), (16, 16384), (16, 32768), (20, 16384), (24, 16384)] {
+            let mut n = rng.limbs(k);
+            n[k - 1] |= 1 << 63;
+            n[0] |= 1;
+            let red = LimbRed::new(&n);
+            let m = mmul::LimbMod::new(&n, &red);
+            let mut residues = |rng: &mut Rng| {
+                let mut v = rng.limbs(len * k);
+                for c in v.chunks_exact_mut(k) {
+                    c[k - 1] &= (1 << 63) - 1;
+                }
+                v
+            };
+            let (a, b) = (residues(&mut rng), residues(&mut rng));
+            if mmul::split(&a, &b, &m).is_none() {
+                continue;
+            }
+            // The times of the pieces and of the substitution, and the kilobytes on huge pages
+            // that the thread added, on a new thread.
+            let timed = || {
+                let before = huge_kb();
+                std::thread::scope(|sc| {
+                    sc.spawn(|| {
+                        let (x, y) = ab(
+                            samples.min(3),
+                            || {
+                                let _ = mmul::split(&a, &b, &m);
+                            },
+                            || {
+                                let _ = mmul::ks(&a, &b, &m);
+                            },
+                        );
+                        (x, y, huge_kb().saturating_sub(before))
+                    })
+                    .join()
+                    .expect("the thread of the product")
+                })
+            };
+            let (x, y, kb) = timed();
+            // SAFETY: a setting of this process, set back below.
+            let off = unsafe { prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0) } == 0;
+            if !off {
+                continue;
+            }
+            let (x0, y0, kb0) = timed();
+            // SAFETY: as above.
+            unsafe { prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0) };
+            let p = format!("{k} limbs, {len}x{len}");
+            let note = format!(
+                "not a comparison: the same product on a new thread, with transparent huge pages off for the process against the pages the kernel gives ({setting}); on huge pages {kb} kB as given, {kb0} kB when off; by Kronecker substitution {y:.0} as given, {y0:.0} when off"
+            );
+            row("pieces", "product by pieces, huge pages off", &p, x0, "product by pieces, pages as given", x, &note);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = samples;
+    }
 }
 
 fn number_of(l: &[u64]) -> crate::math::numbers::Number {
