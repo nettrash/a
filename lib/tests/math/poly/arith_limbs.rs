@@ -164,8 +164,8 @@ fn products_by_transforms_of_the_pieces_of_coefficients_of_several_limbs() {
 
 #[test]
 fn products_of_many_coefficients_modulo_sixteen_and_twenty_four_limbs() {
-    // From 256 coefficients a product modulo 13 to 24 limbs goes by the pieces where the lanes
-    // of `f64` are: maximal residues and random ones, against the schoolbook sums.
+    // From 256 coefficients a product or a square modulo 13 to 24 limbs goes by the pieces where
+    // the lanes of `f64` are: maximal residues and random ones, against the schoolbook sums.
     let mut s = 0x9B05_688C_2B3E_6C1F;
     let moduli = [
         &pow2(1024) - &Number::from(105u8),
@@ -191,6 +191,14 @@ fn products_of_many_coefficients_modulo_sixteen_and_twenty_four_limbs() {
             let b = ModPolynomial::new(&make(&mut s, 261), n);
             let want = oracle_mod(&oracle_mul(&a.coeffs(), &b.coeffs()), n);
             assert_eq!((&a * &b).coeffs(), want, "n = {n}, round {round}");
+            for sq in [&a, &b] {
+                let want = oracle_mod(&oracle_mul(&sq.coeffs(), &sq.coeffs()), n);
+                assert_eq!(
+                    (sq * &sq.clone()).coeffs(),
+                    want,
+                    "n = {n}, square, round {round}"
+                );
+            }
         }
     }
 }

@@ -189,8 +189,10 @@ pub(crate) fn mul_low(
 /// Xeon) and from 96 for a square (0.79 to 0.89, 1.07 for 2 limbs on the Xeon; 0.84 to 1.24 at
 /// 64), with no length where the substitution catches up. For 16 to 24 limbs (an EPYC 7763 and a
 /// Xeon 6973P-C) a product by the pieces takes 0.77 to 0.99 of the substitution's time from 256
-/// coefficients (0.82 to 1.05 at 192, level below), and a square 0.81 to 1.11, which stays with
-/// the substitution.
+/// coefficients (0.82 to 1.05 at 192, level below). A square there, the products of two
+/// different pieces computed once (three Xeons, an EPYC 9V74 and an EPYC 7763), takes 0.72 to
+/// 0.96 on the Xeons from 256 coefficients and 0.84 to 0.96 on the EPYCs for 16 and 24 limbs,
+/// 0.88 to 1.06 for 20 (level at the lengths of three quarters of a transform).
 pub(crate) fn use_split(short: usize, long: usize, k: usize, square: bool) -> bool {
     if cfg!(miri) {
         return short >= 3;
@@ -199,7 +201,7 @@ pub(crate) fn use_split(short: usize, long: usize, k: usize, square: bool) -> bo
         return if k <= 12 {
             short >= if square { 96 } else { 48 }
         } else {
-            !square && short >= 256 && k <= 24
+            short >= 256 && k <= 24
         };
     }
     short >= 48 && k <= 9 && short + long <= 6000
