@@ -301,7 +301,7 @@ fn powers_and_compositions_modulo_f_of_several_limbs() {
 
 #[test]
 fn newton_division_and_series_modulo_several_limbs() {
-    // Past the schoolbook division (128 coefficients for 2 to 4 limbs, 32 beyond) and the
+    // Past the schoolbook division (128 coefficients for 2 to 4 limbs, 64 beyond) and the
     // transforms on pieces: q d + r = a with deg r < deg d, and f g = 1 mod x^n.
     let mut s = 0xBB67_AE85_84CA_A73B;
     for n in limb_moduli().iter().take(size(12, 2)) {
@@ -330,6 +330,136 @@ fn newton_division_and_series_modulo_several_limbs() {
                 one[1..la].iter().all(Number::is_zero),
                 "n = {n}, series {la}"
             );
+        }
+    }
+}
+
+#[test]
+fn series_and_divisions_around_the_schoolbook_lengths_of_several_limbs() {
+    // The recurrence of the inverse series keeps each sum of products whole and divides it once,
+    // up to 64 coefficients (48 past 12 limbs), and the schoolbook division runs to 64
+    // coefficients past 4 limbs: on both sides of each length, with a constant and a leading
+    // coefficient 3 (a unit of every modulus here), f g = 1 mod x^n and q d + r = a.
+    let mut s = 0x3C6E_F372_FE94_F82B;
+    let moduli = [
+        &pow2(127) - &Number::from(1u8),
+        &pow2(255) - &Number::from(19u8),
+        &pow2(521) - &Number::from(1u8),
+        &pow2(1024) - &Number::from(105u8),
+        &pow2(1500) + &Number::from(7u8),
+    ];
+    for n in moduli.iter().take(size(5, 1)) {
+        let bytes = (n.bits() as usize).div_ceil(8) + 1;
+        let top = n - &Number::from(1u8);
+        for (round, len) in [1usize, 2, 17, 47, 48, 49, 64, 65, 70]
+            .into_iter()
+            .take(size(9, 3))
+            .enumerate()
+        {
+            let mut fc: Vec<Number> = (0..len)
+                .map(|_| {
+                    if round % 3 == 0 {
+                        top.clone()
+                    } else {
+                        number(&mut s, bytes)
+                    }
+                })
+                .collect();
+            fc[0] = Number::from(3u8);
+            let f = ModPolynomial::new(&fc, n);
+            let g = f.inv_series(len);
+            // Zeros at the top are not kept: the coefficients below x^len are 1 and nothing more.
+            let one = oracle_mod(&oracle_mul(&f.coeffs(), &g.coeffs()), n);
+            assert_eq!(one[0], Number::from(1u8), "n = {n}, series {len}");
+            assert!(
+                one.iter().take(len).skip(1).all(Number::is_zero),
+                "n = {n}, series {len}"
+            );
+        }
+        for (la, ld) in [(96usize, 48usize), (128, 64), (130, 65), (192, 96)]
+            .into_iter()
+            .take(size(4, 0))
+        {
+            let mut dc: Vec<Number> = (0..ld).map(|_| number(&mut s, bytes)).collect();
+            dc[ld - 1] = Number::from(3u8);
+            let d = ModPolynomial::new(&dc, n);
+            let a = ModPolynomial::new(
+                &(0..la).map(|_| number(&mut s, bytes)).collect::<Vec<_>>(),
+                n,
+            );
+            let (q, r) = a.div_rem(&d);
+            assert_eq!(&(&q * &d) + &r, a, "n = {n}, {la} by {ld}");
+            assert!(r.length() < d.length());
+        }
+    }
+}
+
+#[test]
+fn residues_modulo_sixteen_limbs_and_more() {
+    // From 16 limbs a product of residues is divided by the reciprocal of the whole modulus:
+    // moduli of all ones, a power of two, a top limb of one bit and of nine, limbs of zeros
+    // below the top, and of 17, 32 and 34 limbs; residues at their largest, small and random,
+    // one product, sums of three and the fields of Kronecker substitution, against the
+    // integers' remainder.
+    let mut s = 0xA54F_F53A_5F1D_36F1;
+    let one = Number::from(1u8);
+    let moduli = [
+        &pow2(1024) - &one,
+        pow2(1023),
+        &pow2(1023) + &one,
+        &pow2(1024) - &Number::from(105u8),
+        &pow2(961) + &Number::from(9u8),
+        &pow2(1033) - &one,
+        &(&pow2(1088) - &pow2(1024)) + &Number::from(3u8),
+        &pow2(2048) - &one,
+        &pow2(2112) + &Number::from(5u8),
+    ];
+    for n in moduli.iter().take(size(9, 1)) {
+        let bytes = (n.bits() as usize).div_ceil(8) + 1;
+        let top = n - &one;
+        let fixed = [
+            top.clone(),
+            &top - &one,
+            one.clone(),
+            n >> 1usize,
+            &pow2(64) - &one,
+        ];
+        for x in &fixed {
+            for y in &fixed {
+                let a = ModPolynomial::new(core::slice::from_ref(x), n);
+                let b = ModPolynomial::new(core::slice::from_ref(y), n);
+                let want = ModPolynomial::new(&[&(x * y) % n], n);
+                assert_eq!(&a * &b, want, "n = {n}");
+            }
+        }
+        // Any integer, and those just below and above multiples of the modulus.
+        let mut xs: Vec<Number> = (0..size(100, 4))
+            .map(|_| number(&mut s, 3 * bytes + 4))
+            .collect();
+        xs.extend(hard_dividends(&mut s, n));
+        for x in xs {
+            let want = x.rem_euclid(n);
+            let p = ModPolynomial::new(&[x.clone(), Number::from(1u8)], n);
+            assert_eq!(p.coeff(0), want, "{x} mod {n}");
+        }
+        for len in [1usize, 3, 6].into_iter().take(size(3, 2)) {
+            for round in 0..size(6, 1) {
+                let make = |s: &mut u64| -> Vec<Number> {
+                    (0..len)
+                        .map(|_| {
+                            if round == 0 {
+                                top.clone()
+                            } else {
+                                number(s, bytes)
+                            }
+                        })
+                        .collect()
+                };
+                let a = ModPolynomial::new(&make(&mut s), n);
+                let b = ModPolynomial::new(&make(&mut s), n);
+                let want = oracle_mod(&oracle_mul(&a.coeffs(), &b.coeffs()), n);
+                assert_eq!((&a * &b).coeffs(), want, "n = {n}, {len} by {len}");
+            }
         }
     }
 }

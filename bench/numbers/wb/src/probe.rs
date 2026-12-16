@@ -108,12 +108,15 @@ pub fn main() {
             if want("pieces") {
                 pieces_time(samples);
             }
+            if want("reduce") {
+                reduce_time(samples);
+            }
         }
         Some("inverse") => crate::inverse::main(samples),
         #[cfg(a_tune)]
         Some("tune") => crate::tune::main(samples),
         _ => eprintln!(
-            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces) | numbers-wb inverse [SAMPLES]"
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces|reduce) | numbers-wb inverse [SAMPLES]"
         ),
     }
 }
@@ -503,6 +506,74 @@ fn pieces_pages(samples: usize) {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = samples;
+    }
+}
+
+/// The remainder of a sum of products of residues (`2k + 1` limbs) and of one product (`2k`)
+/// modulo `k` limbs, by the reciprocal of the whole modulus against the quotient limbs of the
+/// division, the same [`LimbRed`] with and without that reciprocal: where the first is taken is
+/// a threshold of the source (`WHOLE_MIN`). Moduli with the top bit set and with 9 bits in the
+/// top limb, as the dividend is shifted for the second.
+fn reduce_time(samples: usize) {
+    use crate::math::poly::arith::lred::LimbRed;
+    let mut rng = Rng(31);
+    let note = "not a comparison: the remainder modulo k limbs by the reciprocal of the whole modulus against the division by quotient limbs; below 1 the reciprocal is the faster";
+    for k in [3usize, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 24, 32, 48, 64] {
+        for (top, name) in [(u64::MAX, "64-bit top limb"), (0x1ff, "9-bit top limb")] {
+            let mut n = rng.limbs(k);
+            n[k - 1] = (n[k - 1] & top) | (top ^ (top >> 1));
+            let mut whole = LimbRed::new(&n);
+            let mut steps = whole.clone();
+            steps.mu.clear();
+            if whole.mu.is_empty() {
+                // Below the threshold of the source: the reciprocal as the source computes it.
+                let s = n[k - 1].leading_zeros();
+                let d: Vec<u64> = (0..k)
+                    .map(|i| if s == 0 { n[i] } else { (n[i] << s) | if i > 0 { n[i - 1] >> (64 - s) } else { 0 } })
+                    .collect();
+                let (mut q, mut r) = (Vec::new(), Vec::new());
+                nat::div_rem_into(&mut q, &mut r, &vec![u64::MAX; 2 * k + 1], &d, &mut Vec::new());
+                q.truncate(k + 1);
+                whole.mu = q;
+            }
+            for extra in [0usize, 1] {
+                // 64 dividends below n²·2^(64·extra) / 2, so that the branches are not learnt.
+                let xs: Vec<Vec<u64>> = (0..64)
+                    .map(|_| {
+                        let (mut a, mut b) = (rng.limbs(k), rng.limbs(k));
+                        a[k - 1] &= top >> 1;
+                        b[k - 1] &= top >> 1;
+                        let mut x = vec![0u64; 2 * k + extra];
+                        nat::mul_to(&mut x[..2 * k], &a, &b, &mut Vec::new());
+                        if extra == 1 {
+                            x[2 * k] = rng.next() & (top >> 1) & 0xff;
+                        }
+                        x
+                    })
+                    .collect();
+                let (mut o1, mut o2) = (vec![0u64; k], vec![0u64; k]);
+                for x in &xs {
+                    whole.reduce(x, &mut o1);
+                    steps.reduce(x, &mut o2);
+                    assert!(o1 == o2, "the two remainders agree: {k} limbs");
+                }
+                let (x, y) = ab(
+                    samples,
+                    || {
+                        for x in &xs {
+                            whole.reduce(x, &mut o1);
+                        }
+                    },
+                    || {
+                        for x in &xs {
+                            steps.reduce(x, &mut o2);
+                        }
+                    },
+                );
+                let p = format!("{k} limbs, {name}, {} limbs to reduce", 2 * k + extra);
+                row("reduce", "remainder by the whole reciprocal", &p, x / 64.0, "remainder by quotient limbs", y / 64.0, note);
+            }
+        }
     }
 }
 
