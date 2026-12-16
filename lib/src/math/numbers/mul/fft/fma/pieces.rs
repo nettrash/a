@@ -171,7 +171,9 @@ unsafe fn transform(x: *mut f64, l: usize, p: &Plan, t: Twiddles, c: Lanes) {
 /// Sets the `l` values at `x` to the transform of the piece `tt` of a product, the sum for `s`
 /// from `lo` to `hi` of the pointwise products of the rows `s` at `wa` and `tt - s` at `bt`, rows
 /// of `l` reduced values `ls` apart: each product at most `0.6 p`, the sum reduced every four of
-/// them and at the end.
+/// them and at the end. Of a square (`bt` is `wa`) the products of two different pieces are
+/// computed once and their sum doubled, and the square of the middle piece added for an even
+/// `tt`: about half the products.
 ///
 /// # Safety
 ///
@@ -189,9 +191,12 @@ unsafe fn piece(
 ) {
     // SAFETY: as the caller guarantees.
     unsafe {
+        // Of a square, the products of two different pieces come in equal pairs.
+        let square = core::ptr::eq(wa, bt);
+        let end = if square { tt.div_ceil(2) } else { hi + 1 };
         for j in (0..l).step_by(4) {
             let mut acc = _mm256_setzero_pd();
-            for (cnt, s) in (lo..=hi).enumerate() {
+            for (cnt, s) in (lo..end).enumerate() {
                 let u = tt - s;
                 let prod = mulmod(
                     _mm256_load_pd(wa.add(s * ls + j)),
@@ -201,6 +206,14 @@ unsafe fn piece(
                 acc = _mm256_add_pd(acc, prod);
                 if cnt % 4 == 3 {
                     acc = reduce(acc, c);
+                }
+            }
+            if square {
+                // At most `2.3 p` before, `5.2 p` with the square of the middle piece.
+                acc = _mm256_add_pd(acc, acc);
+                if tt & 1 == 0 {
+                    let m = _mm256_load_pd(wa.add(tt / 2 * ls + j));
+                    acc = _mm256_add_pd(acc, mulmod(m, m, c));
                 }
             }
             _mm256_store_pd(x.add(j), reduce(acc, c));

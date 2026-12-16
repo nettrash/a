@@ -390,6 +390,7 @@ fn pieces_time(samples: usize) {
                 continue;
             };
             assert!(by_pieces == mmul::ks(&a, &b, &m), "pieces and Kronecker agree: {k} limbs, {len}");
+            assert!(mmul::split(&a, &[], &m) == Some(mmul::ks(&a, &[], &m)), "and for a square: {k} limbs, {len}");
             let samples = samples.min(if len * k >= 1 << 14 { 3 } else { 7 });
             let p = format!("{k} limbs, {len}x{len}");
             let (x, y) = ab(
