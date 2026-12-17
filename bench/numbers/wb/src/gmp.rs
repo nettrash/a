@@ -16,6 +16,8 @@ unsafe extern "C" {
     pub fn mpn_mod_1(x: *const Limb, nx: i64, y: Limb) -> Limb;
     #[link_name = "__gmpn_addmul_1"]
     pub fn mpn_addmul_1(r: *mut Limb, x: *const Limb, n: i64, y: Limb) -> Limb;
+    #[link_name = "__gmpn_submul_1"]
+    pub fn mpn_submul_1(r: *mut Limb, x: *const Limb, n: i64, y: Limb) -> Limb;
     #[link_name = "__gmpn_mul_1"]
     pub fn mpn_mul_1(r: *mut Limb, x: *const Limb, n: i64, y: Limb) -> Limb;
 }

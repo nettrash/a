@@ -110,6 +110,8 @@ pub fn main() {
             }
             if want("reduce") {
                 reduce_time(samples);
+                #[cfg(target_arch = "x86_64")]
+                crate::rows::time(samples);
             }
         }
         Some("inverse") => crate::inverse::main(samples),
@@ -121,7 +123,7 @@ pub fn main() {
     }
 }
 
-fn row(group: &str, op: &str, params: &str, ours: f64, reference: &str, theirs: f64, notes: &str) {
+pub fn row(group: &str, op: &str, params: &str, ours: f64, reference: &str, theirs: f64, notes: &str) {
     println!("numbers\t{group}\t{op}\t{params}\t{ours:.0}\t{reference}\t{theirs:.0}\t{:.3}\t{notes}", ours / theirs);
 }
 

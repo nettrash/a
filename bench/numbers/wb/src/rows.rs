@@ -1,0 +1,208 @@
+//! The row kernel of the division (`r -= x * y` over `n` limbs, the borrow limb returned) on
+//! x86-64, timed in its two forms side by side: the one pass of the source and the two passes it
+//! had before, both copied here (the source's kernel is private to the division), and GMP's
+//! `mpn_submul_1` beside the one pass.
+//!
+//! Two shapes of work: 64 rows over the same limbs, and the rows of a division (`n` rows of `n`
+//! limbs, each one limb below the last, as the schoolbook division subtracts them).
+use crate::gmp::{Limb, mpn_submul_1};
+use crate::probe::{Rng, ab, row};
+use core::arch::asm;
+
+/// The one pass: the kernel of the source as it stands.
+#[inline(never)]
+#[target_feature(enable = "bmi2")]
+unsafe fn one_pass(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
+    let borrow: u64;
+    // SAFETY: the loops read limbs `0..n` of `x` and `r` and write limbs `0..n` of `r`; the asm uses
+    // no stack and names every register it writes. `lea`, `mov` and `mulx` leave the flags as
+    // they were, and no flag is read across a `dec`.
+    unsafe {
+        asm!(
+            // The count of single steps, `n mod 4`, and of steps of four, `n / 4`, each one more,
+            // as each loop is entered at its closing `dec`; then the high limb `hp` and the
+            // borrow `b` (0 or all ones) cleared.
+            "mov {h2}, {n}",
+            "and {h2}, 3",
+            "inc {h2}",
+            "shr {n}, 2",
+            "inc {n}",
+            "xor {hp:e}, {hp:e}",
+            "xor {b:e}, {b:e}",
+            "jmp 3f",
+            "2:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "add {l0}, {hp}",
+            "adc {h0}, 0",
+            "mov {hp}, {h0}",
+            "add {b}, {b}",
+            "sbb qword ptr [{rp}], {l0}",
+            "sbb {b}, {b}",
+            "lea {xp}, [{xp} + 8]",
+            "lea {rp}, [{rp} + 8]",
+            "3:",
+            "dec {h2}",
+            "jnz 2b",
+            "jmp 5f",
+            "4:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "add {l0}, {hp}",
+            "mulx {h1}, {l1}, qword ptr [{xp} + 8]",
+            "adc {l1}, {h0}",
+            "mulx {h2}, {l2}, qword ptr [{xp} + 16]",
+            "adc {l2}, {h1}",
+            "mulx {hp}, {l3}, qword ptr [{xp} + 24]",
+            "adc {l3}, {h2}",
+            "adc {hp}, 0",
+            "add {b}, {b}",
+            "sbb qword ptr [{rp}], {l0}",
+            "sbb qword ptr [{rp} + 8], {l1}",
+            "sbb qword ptr [{rp} + 16], {l2}",
+            "sbb qword ptr [{rp} + 24], {l3}",
+            "sbb {b}, {b}",
+            "lea {xp}, [{xp} + 32]",
+            "lea {rp}, [{rp} + 32]",
+            "5:",
+            "dec {n}",
+            "jnz 4b",
+            // The last borrow joins the high limb, which stays below B.
+            "sub {hp}, {b}",
+            rp = inout(reg) r => _, xp = inout(reg) x => _, n = inout(reg) n => _,
+            in("rdx") y,
+            hp = out(reg) borrow,
+            b = out(reg) _,
+            l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
+            h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _,
+            options(nostack),
+        );
+    }
+    borrow
+}
+
+/// The two passes: the kernel of the source before the one pass.
+#[inline(never)]
+#[target_feature(enable = "bmi2")]
+unsafe fn two_passes(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
+    let borrow: u64;
+    // SAFETY: the loops read limbs `0..n` of `x` and `r` and write limbs `0..n` of `r`; the asm uses
+    // no stack and names every register it writes. `dec`, `lea`, `mov` and `mulx` leave the carry
+    // flag as it was.
+    unsafe {
+        asm!(
+            // The count of single steps, `n mod 4`, and of steps of four, `n / 4`, each one more,
+            // as each loop is entered at its closing `dec`; then the borrow and `hp` cleared.
+            "mov {h3}, {n}",
+            "and {h3}, 3",
+            "inc {h3}",
+            "shr {n}, 2",
+            "inc {n}",
+            "xor {hp:e}, {hp:e}",
+            "jmp 3f",
+            "2:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "sbb qword ptr [{rp}], {l0}",
+            "adc {h0}, 0",
+            "sub qword ptr [{rp}], {hp}",
+            "mov {hp}, {h0}",
+            "lea {xp}, [{xp} + 8]",
+            "lea {rp}, [{rp} + 8]",
+            "3:",
+            "dec {h3}",
+            "jnz 2b",
+            "jmp 5f",
+            "4:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "mulx {h1}, {l1}, qword ptr [{xp} + 8]",
+            "mulx {h2}, {l2}, qword ptr [{xp} + 16]",
+            "mulx {h3}, {l3}, qword ptr [{xp} + 24]",
+            "sbb qword ptr [{rp}], {l0}",
+            "sbb qword ptr [{rp} + 8], {l1}",
+            "sbb qword ptr [{rp} + 16], {l2}",
+            "sbb qword ptr [{rp} + 24], {l3}",
+            "adc {h3}, 0",
+            "sub qword ptr [{rp}], {hp}",
+            "sbb qword ptr [{rp} + 8], {h0}",
+            "sbb qword ptr [{rp} + 16], {h1}",
+            "sbb qword ptr [{rp} + 24], {h2}",
+            "mov {hp}, {h3}",
+            "lea {xp}, [{xp} + 32]",
+            "lea {rp}, [{rp} + 32]",
+            "5:",
+            "dec {n}",
+            "jnz 4b",
+            "adc {hp}, 0",
+            rp = inout(reg) r => _, xp = inout(reg) x => _, n = inout(reg) n => _,
+            in("rdx") y,
+            hp = out(reg) borrow,
+            l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
+            h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _, h3 = out(reg) _,
+            options(nostack),
+        );
+    }
+    borrow
+}
+
+unsafe fn gmp_row(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
+    // SAFETY: forwarded.
+    unsafe { mpn_submul_1(r, x, n as i64, y) }
+}
+
+type Kernel = unsafe fn(*mut u64, *const u64, usize, u64) -> u64;
+
+/// 64 rows over the same `n` limbs; the borrows are summed so that none is dropped.
+fn same(f: Kernel, r: &mut [u64], x: &[u64], ys: &[u64]) -> u64 {
+    let mut s = 0u64;
+    for &y in ys {
+        // SAFETY: `r` and `x` hold the `n` limbs, apart; BMI2 was checked by the caller.
+        s = s.wrapping_add(unsafe { f(r.as_mut_ptr(), x.as_ptr(), x.len(), y) });
+    }
+    s
+}
+
+/// The rows of a division: `n` rows of `n` limbs over `2n` limbs, from the top down.
+fn sliding(f: Kernel, r: &mut [u64], x: &[u64], ys: &[u64]) -> u64 {
+    let n = x.len();
+    let mut s = 0u64;
+    for j in (0..n).rev() {
+        // SAFETY: limbs `j..j + n` lie within the `2n` of `r`; BMI2 was checked by the caller.
+        s = s.wrapping_add(unsafe { f(r.as_mut_ptr().add(j), x.as_ptr(), n, ys[j % ys.len()]) });
+    }
+    s
+}
+
+pub fn time(samples: usize) {
+    if !std::is_x86_feature_detected!("bmi2") {
+        return;
+    }
+    let mut rng = Rng(47);
+    let kernels: [Kernel; 3] = [one_pass, two_passes, gmp_row];
+    let note1 = "not a comparison: the row kernel of the division in one pass over the row (the source) against the two passes it had before; below 1 the one pass is the faster";
+    let note2 = "same work: r -= x * y over n limbs, the borrow limb returned; ns a row";
+    for n in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 24, 32, 48, 64] {
+        let x = rng.limbs(n);
+        let ys = rng.limbs(64);
+        let start = rng.limbs(2 * n);
+        // The three agree on both shapes of work.
+        let mut got = Vec::new();
+        for f in kernels {
+            let (mut a, mut b) = (start[..n].to_vec(), start.clone());
+            let (sa, sb) = (same(f, &mut a, &x, &ys), sliding(f, &mut b, &x, &ys));
+            got.push((a, b, sa, sb));
+        }
+        assert!(got[0] == got[1] && got[0] == got[2], "the row kernels agree: {n} limbs");
+        let p = format!("{n} limbs");
+        for (shape, rows) in [("64 rows over the same limbs", 64usize), ("the rows of a division", n)] {
+            let run = |f: Kernel, r: &mut Vec<u64>| {
+                std::hint::black_box(if rows == 64 { same(f, r, &x, &ys) } else { sliding(f, r, &x, &ys) });
+            };
+            let len = if rows == 64 { n } else { 2 * n };
+            let (mut a, mut b) = (start[..len].to_vec(), start[..len].to_vec());
+            let (t1, t2) = ab(samples, || run(one_pass, &mut a), || run(two_passes, &mut b));
+            let (mut a, mut b) = (start[..len].to_vec(), start[..len].to_vec());
+            let (t3, t4) = ab(samples, || run(one_pass, &mut a), || run(gmp_row, &mut b));
+            let (rows, q) = (rows as f64, format!("{p}, {shape}"));
+            row("reduce", "row kernel in one pass", &q, t1 / rows, "row kernel in two passes", t2 / rows, note1);
+            row("reduce", "row kernel in one pass", &q, t3 / rows, "GMP mpn_submul_1", t4 / rows, note2);
+        }
+    }
+}
