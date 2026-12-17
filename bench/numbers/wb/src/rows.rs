@@ -5,7 +5,14 @@
 //!
 //! Two shapes of work: 64 rows over the same limbs, and the rows of a division (`n` rows of `n`
 //! limbs, each one limb below the last, as the schoolbook division subtracts them).
+//!
+//! [`steps_time`] times what a division waits for: each of its rows takes its multiplier, the
+//! quotient limb, from the borrow of the row before, so the rows cannot overlap. The rows of a
+//! division with each multiplier made from the last borrow against the same rows with the
+//! multipliers known beforehand, for the three kernels, and the quotient limb's own step
+//! (`div_3by2`) each waiting for the remainder of the last against steps apart.
 use crate::gmp::{Limb, mpn_submul_1};
+use crate::math::numbers::nat;
 use crate::probe::{Rng, ab, row};
 use core::arch::asm;
 
@@ -205,4 +212,69 @@ pub fn time(samples: usize) {
             row("reduce", "row kernel in one pass", &q, t3 / rows, "GMP mpn_submul_1", t4 / rows, note2);
         }
     }
+}
+
+/// [`sliding`] with each row's multiplier made from the borrow of the row before, as a division's
+/// quotient limb is.
+fn waiting(f: Kernel, r: &mut [u64], x: &[u64], ys: &[u64]) -> u64 {
+    let n = x.len();
+    let mut b = 0u64;
+    for j in (0..n).rev() {
+        // SAFETY: as for `sliding`.
+        b = unsafe { f(r.as_mut_ptr().add(j), x.as_ptr(), n, ys[j % ys.len()] ^ b) };
+    }
+    b
+}
+
+pub fn steps_time(samples: usize) {
+    if !std::is_x86_feature_detected!("bmi2") {
+        return;
+    }
+    let mut rng = Rng(53);
+    let note = "not a comparison: the rows of a division (n rows of n limbs), each taking its multiplier from the borrow of the row before, against the same rows with the multipliers known beforehand; ns a row, and the ratio is what the waiting costs";
+    for n in [4usize, 6, 8, 12, 16, 24, 32, 48] {
+        let x = rng.limbs(n);
+        let ys = rng.limbs(64);
+        let start = rng.limbs(2 * n);
+        for (name, f) in [("one pass", one_pass as Kernel), ("two passes", two_passes as Kernel), ("GMP mpn_submul_1", gmp_row as Kernel)] {
+            let (mut a, mut b) = (start.clone(), start.clone());
+            let (t1, t2) = ab(
+                samples,
+                || {
+                    std::hint::black_box(waiting(f, &mut a, &x, &ys));
+                },
+                || {
+                    std::hint::black_box(sliding(f, &mut b, &x, &ys));
+                },
+            );
+            let rows = n as f64;
+            row("division", &format!("rows in {name}, each waiting for the last"), &format!("{n} limbs"), t1 / rows, "the same rows, not waiting", t2 / rows, note);
+        }
+    }
+    // The quotient limb's step: 64 steps of a division by two limbs, each on the remainder of the
+    // last, against 64 steps apart.
+    let (d1, d0) = (rng.next() | 1 << 63, rng.next());
+    let v = nat::invert_3by2(d1, d0);
+    let us = rng.limbs(64);
+    let tops: Vec<(u64, u64)> = (0..64).map(|_| (rng.next() % d1, rng.next())).collect();
+    let (t1, t2) = ab(
+        samples,
+        || {
+            let (mut r1, mut r0, mut s) = (tops[0].0, tops[0].1, 0u64);
+            for &u in &us {
+                let (q, a, b) = nat::div_3by2(r1, r0, u, d1, d0, v);
+                (r1, r0, s) = (a, b, s.wrapping_add(q));
+            }
+            std::hint::black_box((r1, r0, s));
+        },
+        || {
+            let mut s = 0u64;
+            for (&u, &(r1, r0)) in us.iter().zip(&tops) {
+                let (q, a, b) = nat::div_3by2(r1, r0, u, d1, d0, v);
+                s = s.wrapping_add(q ^ a ^ b);
+            }
+            std::hint::black_box(s);
+        },
+    );
+    row("division", "quotient limb (div_3by2), each waiting for the last", "64 steps", t1 / 64.0, "the same steps, not waiting", t2 / 64.0, "not a comparison: the step that makes a quotient limb from three limbs by two, on the remainder of the step before against steps apart; ns a step");
 }

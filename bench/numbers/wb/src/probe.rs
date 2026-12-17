@@ -108,6 +108,11 @@ pub fn main() {
             if want("pieces") {
                 pieces_time(samples);
             }
+            if want("division") {
+                division_time(samples);
+                #[cfg(target_arch = "x86_64")]
+                crate::rows::steps_time(samples);
+            }
             if want("reduce") {
                 reduce_time(samples);
                 #[cfg(target_arch = "x86_64")]
@@ -118,7 +123,7 @@ pub fn main() {
         #[cfg(a_tune)]
         Some("tune") => crate::tune::main(samples),
         _ => eprintln!(
-            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces|reduce) | numbers-wb inverse [SAMPLES]"
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces|reduce|division) | numbers-wb inverse [SAMPLES]"
         ),
     }
 }
@@ -576,6 +581,45 @@ fn reduce_time(samples: usize) {
                 row("reduce", "remainder by the whole reciprocal", &p, x / 64.0, "remainder by quotient limbs", y / 64.0, note);
             }
         }
+    }
+}
+
+/// The division of `2k` limbs by `k` normalized ones, quotient and remainder, `nat::div_qr`
+/// against GMP's `mpn_tdiv_qr`: 64 dividends a size, each copied first by both, as ours divides
+/// in place.
+fn division_time(samples: usize) {
+    let mut rng = Rng(59);
+    let note = "same work: quotient and remainder of 2k limbs by k normalized limbs, the dividend copied first by both; ns a division";
+    for k in [3usize, 4, 6, 8, 12, 16, 24, 32, 48, 64] {
+        let mut d = rng.limbs(k);
+        d[k - 1] |= 1 << 63;
+        let xs: Vec<Vec<u64>> = (0..64).map(|_| rng.limbs(2 * k)).collect();
+        let (mut n1, mut q1, mut sc) = (vec![0u64; 2 * k], vec![0u64; k], Vec::new());
+        let (mut n2, mut q2, mut r2) = (vec![0u64; 2 * k], vec![0u64; k + 1], vec![0u64; k]);
+        for x in &xs {
+            n1.copy_from_slice(x);
+            let top = nat::div_qr(&mut q1, &mut n1, &d, &mut sc);
+            // SAFETY: the lengths are those `mpn_tdiv_qr` asks for.
+            unsafe { mpn_tdiv_qr(q2.as_mut_ptr(), r2.as_mut_ptr(), 0, x.as_ptr(), 2 * k as i64, d.as_ptr(), k as i64) };
+            assert!(q1[..] == q2[..k] && u64::from(top) == q2[k] && n1[..k] == r2[..], "the two divisions agree: {k} limbs");
+        }
+        let (x, y) = ab(
+            samples,
+            || {
+                for x in &xs {
+                    n1.copy_from_slice(x);
+                    std::hint::black_box(nat::div_qr(&mut q1, &mut n1, &d, &mut sc));
+                }
+            },
+            || {
+                for x in &xs {
+                    n2.copy_from_slice(x);
+                    // SAFETY: as above.
+                    unsafe { mpn_tdiv_qr(q2.as_mut_ptr(), r2.as_mut_ptr(), 0, n2.as_ptr(), 2 * k as i64, d.as_ptr(), k as i64) };
+                }
+            },
+        );
+        row("division", "nat::div_qr", &format!("{} limbs by {k}", 2 * k), x / 64.0, "GMP mpn_tdiv_qr", y / 64.0, note);
     }
 }
 

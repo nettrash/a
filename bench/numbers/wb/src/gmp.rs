@@ -18,6 +18,8 @@ unsafe extern "C" {
     pub fn mpn_addmul_1(r: *mut Limb, x: *const Limb, n: i64, y: Limb) -> Limb;
     #[link_name = "__gmpn_submul_1"]
     pub fn mpn_submul_1(r: *mut Limb, x: *const Limb, n: i64, y: Limb) -> Limb;
+    #[link_name = "__gmpn_tdiv_qr"]
+    pub fn mpn_tdiv_qr(q: *mut Limb, r: *mut Limb, qxn: i64, n: *const Limb, nn: i64, d: *const Limb, dn: i64);
     #[link_name = "__gmpn_mul_1"]
     pub fn mpn_mul_1(r: *mut Limb, x: *const Limb, n: i64, y: Limb) -> Limb;
 }
