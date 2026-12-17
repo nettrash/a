@@ -9,22 +9,56 @@
 //! reg` to bring it back to the carry flag). The longest chain through a step is six operations
 //! on the flags for four limbs.
 //!
-//! Its first version subtracted the low and the high limbs from the row in two passes over the
-//! same four limbs of memory, the second reading what the first had just written: measured on
-//! the runners through the remainders of the polynomials modulo several limbs, a division of 32
-//! limbs by 16 took 217 ns on an EPYC 9V45 and 465 ns on a Xeon 8573C, where a product of 16
-//! limbs takes about 100 ns on both.
+//! The other kernel is the first version, which subtracts the low and the high limbs of the
+//! products from the row in two passes over the same four limbs of memory, the second reading
+//! what the first has just written. Which is the faster depends on the CPU: timed side by side
+//! on the runners (the rows of a division of 16 to 64 limbs), the one pass took 0.66 to 0.87 of
+//! the two passes on a Xeon 6975P-C, the same within 5% on an EPYC 9V45, and 1.04 to 1.25 on an
+//! EPYC 9V74. So the two passes run on the CPUs of AMD (and of Hygon, whose cores are AMD's) and
+//! the one pass on all others, by the vendor the CPU names, looked up once.
 //!
-//! Without BMI2, which is looked up once and kept by the standard library, the portable kernel
-//! runs.
+//! Without BMI2 the portable kernel runs.
 
 use core::arch::asm;
 
 #[path = "portable.rs"]
 mod portable;
 
+use core::sync::atomic::{AtomicU8, Ordering};
+
+// The kernel of this CPU: 0 until it is looked up.
+static KERNEL: AtomicU8 = AtomicU8::new(0);
+const PORTABLE: u8 = 1;
+const ONE_PASS: u8 = 2;
+const TWO_PASSES: u8 = 3;
+
+/// Looks the kernel of this CPU up and keeps it: the portable one without BMI2 (and at the
+/// baseline), the two passes on a CPU of AMD or Hygon, the one pass on any other.
+#[cold]
+#[inline(never)]
+fn choose() -> u8 {
+    let kernel = if cfg!(a_baseline) || !std::is_x86_feature_detected!("bmi2") {
+        PORTABLE
+    } else {
+        // Leaf 0 of `cpuid` names the vendor in `ebx`, `edx`, `ecx`, twelve bytes in this order.
+        let id = core::arch::x86_64::__cpuid(0);
+        let name = [
+            id.ebx.to_le_bytes(),
+            id.edx.to_le_bytes(),
+            id.ecx.to_le_bytes(),
+        ];
+        if name.as_flattened() == b"AuthenticAMD" || name.as_flattened() == b"HygonGenuine" {
+            TWO_PASSES
+        } else {
+            ONE_PASS
+        }
+    };
+    KERNEL.store(kernel, Ordering::Relaxed);
+    kernel
+}
+
 /// Subtracts the `n` limbs at `x` times `y` from the `n` limbs at `r`, and returns the limb that
-/// borrows out of them: the assembly with BMI2, the portable code without.
+/// borrows out of them: one of the two kernels in assembly with BMI2, the portable code without.
 ///
 /// # Safety
 ///
@@ -32,17 +66,21 @@ mod portable;
 /// and apart from them.
 #[inline]
 pub(super) unsafe fn submul_1(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
-    // SAFETY: forwarded; BMI2 is checked before its kernel runs.
+    let mut kernel = KERNEL.load(Ordering::Relaxed);
+    if kernel == 0 {
+        kernel = choose();
+    }
+    // SAFETY: forwarded; the kernels in assembly are chosen only with BMI2.
     unsafe {
-        if !cfg!(a_baseline) && std::is_x86_feature_detected!("bmi2") {
-            submul_1_bmi2(r, x, n, y)
-        } else {
-            portable::submul_1(r, x, n, y)
+        match kernel {
+            ONE_PASS => submul_1_bmi2(r, x, n, y),
+            TWO_PASSES => submul_1_bmi2_two(r, x, n, y),
+            _ => portable::submul_1(r, x, n, y),
         }
     }
 }
 
-/// [`submul_1`] with `mulx`: two chains a step, as the module documentation describes.
+/// [`submul_1`] with `mulx` in one pass over the row, as the module documentation describes.
 ///
 /// # Safety
 ///
@@ -113,6 +151,77 @@ unsafe fn submul_1_bmi2(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
             b = out(reg) _,
             l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
             h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _,
+            options(nostack),
+        );
+    }
+    borrow
+}
+
+/// [`submul_1`] with `mulx` in two passes over each four limbs of the row: chain 1 subtracts the
+/// low limbs of the products (`sbb mem, reg`), its borrow out of the step folded into the step's
+/// top high limb, and chain 2 subtracts the high limbs one position up, its borrow kept in the
+/// carry flag for chain 1 of the next step.
+///
+/// # Safety
+///
+/// As for [`submul_1`], and the CPU must have BMI2.
+// Never inlined, as the one pass.
+#[inline(never)]
+#[target_feature(enable = "bmi2")]
+unsafe fn submul_1_bmi2_two(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
+    let borrow: u64;
+    // SAFETY: the loops read limbs `0..n` of `x` and `r` and write limbs `0..n` of `r`; the asm uses
+    // no stack and names every register it writes. `dec`, `lea`, `mov` and `mulx` leave the carry
+    // flag as it was.
+    unsafe {
+        asm!(
+            // The count of single steps, `n mod 4`, and of steps of four, `n / 4`, each one more,
+            // as each loop is entered at its closing `dec`; then the borrow and `hp` cleared.
+            "mov {h3}, {n}",
+            "and {h3}, 3",
+            "inc {h3}",
+            "shr {n}, 2",
+            "inc {n}",
+            "xor {hp:e}, {hp:e}",
+            "jmp 3f",
+            "2:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "sbb qword ptr [{rp}], {l0}",
+            "adc {h0}, 0",
+            "sub qword ptr [{rp}], {hp}",
+            "mov {hp}, {h0}",
+            "lea {xp}, [{xp} + 8]",
+            "lea {rp}, [{rp} + 8]",
+            "3:",
+            "dec {h3}",
+            "jnz 2b",
+            "jmp 5f",
+            "4:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "mulx {h1}, {l1}, qword ptr [{xp} + 8]",
+            "mulx {h2}, {l2}, qword ptr [{xp} + 16]",
+            "mulx {h3}, {l3}, qword ptr [{xp} + 24]",
+            "sbb qword ptr [{rp}], {l0}",
+            "sbb qword ptr [{rp} + 8], {l1}",
+            "sbb qword ptr [{rp} + 16], {l2}",
+            "sbb qword ptr [{rp} + 24], {l3}",
+            "adc {h3}, 0",
+            "sub qword ptr [{rp}], {hp}",
+            "sbb qword ptr [{rp} + 8], {h0}",
+            "sbb qword ptr [{rp} + 16], {h1}",
+            "sbb qword ptr [{rp} + 24], {h2}",
+            "mov {hp}, {h3}",
+            "lea {xp}, [{xp} + 32]",
+            "lea {rp}, [{rp} + 32]",
+            "5:",
+            "dec {n}",
+            "jnz 4b",
+            "adc {hp}, 0",
+            rp = inout(reg) r => _, xp = inout(reg) x => _, n = inout(reg) n => _,
+            in("rdx") y,
+            hp = out(reg) borrow,
+            l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
+            h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _, h3 = out(reg) _,
             options(nostack),
         );
     }
