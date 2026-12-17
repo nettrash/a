@@ -395,10 +395,10 @@ fn series_and_divisions_around_the_schoolbook_lengths_of_several_limbs() {
 }
 
 #[test]
-fn residues_modulo_sixteen_limbs_and_more() {
-    // From 16 limbs a product of residues is divided by the reciprocal of the whole modulus:
+fn residues_modulo_eight_limbs_and_more() {
+    // From 8 or 16 limbs by the CPU, or never, a product of residues is divided by the reciprocal of the whole modulus:
     // moduli of all ones, a power of two, a top limb of one bit and of nine, limbs of zeros
-    // below the top, and of 17, 32 and 34 limbs; residues at their largest, small and random,
+    // below the top, of 8 to 15 limbs and of 17, 32 and 34; residues at their largest, small and random,
     // one product, sums of three and the fields of Kronecker substitution, against the
     // integers' remainder.
     let mut s = 0xA54F_F53A_5F1D_36F1;
@@ -413,8 +413,19 @@ fn residues_modulo_sixteen_limbs_and_more() {
         &(&pow2(1088) - &pow2(1024)) + &Number::from(3u8),
         &pow2(2048) - &one,
         &pow2(2112) + &Number::from(5u8),
+        &pow2(512) - &one,
+        pow2(511),
+        &pow2(449) + &Number::from(9u8),
+        &pow2(521) - &one,
+        &pow2(640) - &Number::from(3u8),
+        &(&pow2(704) - &pow2(640)) + &Number::from(3u8),
+        &pow2(768) - &Number::from(187u8),
+        &pow2(832) - &one,
+        &pow2(841) + &Number::from(7u8),
+        &pow2(960) - &one,
+        &pow2(897) + &Number::from(9u8),
     ];
-    for n in moduli.iter().take(size(9, 1)) {
+    for n in moduli.iter().take(size(20, 1)) {
         let bytes = (n.bits() as usize).div_ceil(8) + 1;
         let top = n - &one;
         let fixed = [

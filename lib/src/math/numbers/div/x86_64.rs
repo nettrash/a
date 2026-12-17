@@ -57,6 +57,24 @@ fn choose() -> u8 {
     kernel
 }
 
+/// From how many limbs of a divisor a remainder by the reciprocal of the whole divisor (two
+/// short products) is faster than one by quotient limbs (rows of this kernel), measured on the
+/// runners: from 8 limbs where the one pass runs (0.93 to 0.98 of the time at 8 limbs, 0.66 to
+/// 0.72 at 16 to 32, on a Xeon 8573C and a Xeon 6975P-C), never where the two passes run (1.01
+/// to 1.42 on an EPYC 7763, an EPYC 9V74 and an EPYC 9V45), and from 16 limbs with the portable
+/// kernel, unmeasured.
+pub(super) fn whole_reciprocal_min() -> usize {
+    let mut kernel = KERNEL.load(Ordering::Relaxed);
+    if kernel == 0 {
+        kernel = choose();
+    }
+    match kernel {
+        ONE_PASS => 8,
+        TWO_PASSES => usize::MAX,
+        _ => 16,
+    }
+}
+
 /// Subtracts the `n` limbs at `x` times `y` from the `n` limbs at `r`, and returns the limb that
 /// borrows out of them: one of the two kernels in assembly with BMI2, the portable code without.
 ///

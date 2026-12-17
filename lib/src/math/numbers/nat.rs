@@ -224,6 +224,10 @@ pub(crate) fn addmul_1(r: &mut [u64], x: &[u64], y: u64) -> u64 {
     unsafe { basecase::addmul_1(r.as_mut_ptr(), x.as_ptr(), x.len(), y) }
 }
 
+/// A magnitude read in place from the bytes of a number: `Operand::of(&n)`, or its fields set from
+/// a pointer, a length, the byte order and the significant length (the bytes up to the most
+/// significant non-zero one).
+pub(crate) use super::div::whole_reciprocal_min;
 /// The remainder of a long magnitude by one limb, eight limbs a step with the powers of `B`
 /// modulo the divisor ([`Powers`]`::of(d)` for `d >= 2`, then [`rem_1`]`(x, &powers)`), read from
 /// the bytes of an [`Operand`] in its own byte order; it pays from [`REM_1_BYTES`] bytes of
@@ -232,9 +236,6 @@ pub(crate) fn addmul_1(r: &mut [u64], x: &[u64], y: u64) -> u64 {
 pub(crate) use super::div::{
     Powers, REM_1_BYTES, REM_1_BYTES_WIDE, REM_1_MAX, REM_1_PREPARED, rem_1,
 };
-/// A magnitude read in place from the bytes of a number: `Operand::of(&n)`, or its fields set from
-/// a pointer, a length, the byte order and the significant length (the bytes up to the most
-/// significant non-zero one).
 pub(crate) use super::mul::Operand;
 
 /// Sets the `n` little-endian limbs at `r` to those at `x` times `y`, at any addresses (the bytes

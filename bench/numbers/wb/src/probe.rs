@@ -514,7 +514,7 @@ fn pieces_pages(samples: usize) {
 /// The remainder of a sum of products of residues (`2k + 1` limbs) and of one product (`2k`)
 /// modulo `k` limbs, by the reciprocal of the whole modulus against the quotient limbs of the
 /// division, the same [`LimbRed`] with and without that reciprocal: where the first is taken is
-/// a threshold of the source (`WHOLE_MIN`). Moduli with the top bit set and with 9 bits in the
+/// a threshold of the source (`nat::whole_reciprocal_min`). Moduli with the top bit set and with 9 bits in the
 /// top limb, as the dividend is shifted for the second.
 fn reduce_time(samples: usize) {
     use crate::math::poly::arith::lred::LimbRed;

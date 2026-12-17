@@ -19,10 +19,6 @@ const OWN_MAX: usize = 4;
 /// The limbs of the dividends shifted on the stack.
 const STACK: usize = 48;
 
-/// From this many limbs, the remainder by the reciprocal of the whole of `n`
-/// ([`LimbRed::by_reciprocal`]).
-const WHOLE_MIN: usize = 16;
-
 /// Up to this many limbs, the products of that method on the stack.
 const WHOLE_STACK: usize = 32;
 
@@ -44,7 +40,7 @@ pub(crate) struct LimbRed {
     d: Limbs,
     /// The reciprocal of the top two limbs of `d`.
     v: u64,
-    /// From [`WHOLE_MIN`] limbs, the low `k + 1` limbs of `⌊(B^(2k+1) - 1) / d⌋`, whose limb
+    /// From `nat::whole_reciprocal_min()` limbs, the low `k + 1` limbs of `⌊(B^(2k+1) - 1) / d⌋`, whose limb
     /// above them is 1: the reciprocal of the whole of `d`. Empty below.
     pub(crate) mu: Vec<u64>,
 }
@@ -115,7 +111,8 @@ impl LimbRed {
         };
         let v = invert_3by2(dl[k - 1], dl[k - 2]);
         let mut mu = Vec::new();
-        if k >= WHOLE_MIN {
+        // From the limbs where it is the faster on this CPU (`nat::whole_reciprocal_min`).
+        if k >= nat::whole_reciprocal_min() {
             // B^(k+1) < (B^(2k+1) - 1) / d < 2 B^(k+1), as B^k / 2 <= d < B^k.
             let ones = vec![u64::MAX; 2 * k + 1];
             let mut r = Vec::new();
