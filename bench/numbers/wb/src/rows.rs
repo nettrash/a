@@ -86,6 +86,169 @@ unsafe fn one_pass(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
     borrow
 }
 
+/// The one pass with each subtraction from the row as a load, a subtraction in a register and a
+/// store, where the kernel of the source subtracts into memory: a candidate.
+#[inline(never)]
+#[target_feature(enable = "bmi2")]
+unsafe fn one_pass_split(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
+    let borrow: u64;
+    // SAFETY: the loops read limbs `0..n` of `x` and `r` and write limbs `0..n` of `r`; the asm uses
+    // no stack and names every register it writes. `lea`, `mov` and `mulx` leave the flags as
+    // they were, and no flag is read across a `dec`.
+    unsafe {
+        asm!(
+            // The count of single steps, `n mod 4`, and of steps of four, `n / 4`, each one more,
+            // as each loop is entered at its closing `dec`; then the high limb `hp` and the
+            // borrow `b` (0 or all ones) cleared.
+            "mov {h2}, {n}",
+            "and {h2}, 3",
+            "inc {h2}",
+            "shr {n}, 2",
+            "inc {n}",
+            "xor {hp:e}, {hp:e}",
+            "xor {b:e}, {b:e}",
+            "jmp 3f",
+            "2:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "add {l0}, {hp}",
+            "adc {h0}, 0",
+            "mov {hp}, {h0}",
+            "add {b}, {b}",
+            "mov {h0}, qword ptr [{rp}]",
+            "sbb {h0}, {l0}",
+            "mov qword ptr [{rp}], {h0}",
+            "sbb {b}, {b}",
+            "lea {xp}, [{xp} + 8]",
+            "lea {rp}, [{rp} + 8]",
+            "3:",
+            "dec {h2}",
+            "jnz 2b",
+            "jmp 5f",
+            "4:",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "add {l0}, {hp}",
+            "mulx {h1}, {l1}, qword ptr [{xp} + 8]",
+            "adc {l1}, {h0}",
+            "mulx {h2}, {l2}, qword ptr [{xp} + 16]",
+            "adc {l2}, {h1}",
+            "mulx {hp}, {l3}, qword ptr [{xp} + 24]",
+            "adc {l3}, {h2}",
+            "adc {hp}, 0",
+            "add {b}, {b}",
+            "mov {h0}, qword ptr [{rp}]",
+            "sbb {h0}, {l0}",
+            "mov qword ptr [{rp}], {h0}",
+            "mov {h1}, qword ptr [{rp} + 8]",
+            "sbb {h1}, {l1}",
+            "mov qword ptr [{rp} + 8], {h1}",
+            "mov {h2}, qword ptr [{rp} + 16]",
+            "sbb {h2}, {l2}",
+            "mov qword ptr [{rp} + 16], {h2}",
+            "mov {h0}, qword ptr [{rp} + 24]",
+            "sbb {h0}, {l3}",
+            "mov qword ptr [{rp} + 24], {h0}",
+            "sbb {b}, {b}",
+            "lea {xp}, [{xp} + 32]",
+            "lea {rp}, [{rp} + 32]",
+            "5:",
+            "dec {n}",
+            "jnz 4b",
+            // The last borrow joins the high limb, which stays below B.
+            "sub {hp}, {b}",
+            rp = inout(reg) r => _, xp = inout(reg) x => _, n = inout(reg) n => _,
+            in("rdx") y,
+            hp = out(reg) borrow,
+            b = out(reg) _,
+            l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
+            h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _,
+            options(nostack),
+        );
+    }
+    borrow
+}
+
+/// A candidate with ADX: the products summed along the carry flag (`adcx`) and `r + !p + 1`
+/// along the overflow flag (`adox`), both chains running through the whole row, with no flag
+/// saved between the steps.
+#[inline(never)]
+#[target_feature(enable = "bmi2,adx")]
+unsafe fn two_flags(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
+    let borrow: u64;
+    // SAFETY: the loops read limbs `0..n` of `x` and `r` and write limbs `0..n` of `r`; the asm uses
+    // no stack and names every register it writes. `lea`, `mov`, `not`, `mulx`, `jrcxz` and
+    // `setcc` leave the flags as they were; `adcx` reads and writes the carry flag alone, `adox`
+    // the overflow flag alone.
+    unsafe {
+        asm!(
+            // The counts of single steps, `n mod 4` in `rcx`, and of steps of four, `n / 4`; the
+            // high limb cleared; then the carry flag cleared and the overflow flag set (127 + 1
+            // in a byte), the one that `r + !p + 1` starts from.
+            "mov rcx, {n}",
+            "and ecx, 3",
+            "shr {n}, 2",
+            "xor {hp:e}, {hp:e}",
+            "mov {l0:e}, 127",
+            "add {l0:l}, 1",
+            "2:",
+            "jrcxz 3f",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "adcx {l0}, {hp}",
+            "mov {hp}, {h0}",
+            "not {l0}",
+            "adox {l0}, qword ptr [{rp}]",
+            "mov qword ptr [{rp}], {l0}",
+            "lea {xp}, [{xp} + 8]",
+            "lea {rp}, [{rp} + 8]",
+            "lea rcx, [rcx - 1]",
+            "jmp 2b",
+            "3:",
+            "mov rcx, {n}",
+            "4:",
+            "jrcxz 5f",
+            "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "adcx {l0}, {hp}",
+            "mulx {hp}, {l1}, qword ptr [{xp} + 8]",
+            "adcx {l1}, {h0}",
+            "mulx {h0}, {l2}, qword ptr [{xp} + 16]",
+            "adcx {l2}, {hp}",
+            "mulx {hp}, {l3}, qword ptr [{xp} + 24]",
+            "adcx {l3}, {h0}",
+            "not {l0}",
+            "adox {l0}, qword ptr [{rp}]",
+            "mov qword ptr [{rp}], {l0}",
+            "not {l1}",
+            "adox {l1}, qword ptr [{rp} + 8]",
+            "mov qword ptr [{rp} + 8], {l1}",
+            "not {l2}",
+            "adox {l2}, qword ptr [{rp} + 16]",
+            "mov qword ptr [{rp} + 16], {l2}",
+            "not {l3}",
+            "adox {l3}, qword ptr [{rp} + 24]",
+            "mov qword ptr [{rp} + 24], {l3}",
+            "lea {xp}, [{xp} + 32]",
+            "lea {rp}, [{rp} + 32]",
+            "lea rcx, [rcx - 1]",
+            "jmp 4b",
+            "5:",
+            // The borrow limb: the last high limb, the carry of the products, and one unless
+            // the sums carried out (the overflow flag), which stays below B.
+            "mov {l0:e}, 0",
+            "mov {l1:e}, 0",
+            "setc {l0:l}",
+            "seto {l1:l}",
+            "lea {hp}, [{hp} + {l0} + 1]",
+            "sub {hp}, {l1}",
+            rp = inout(reg) r => _, xp = inout(reg) x => _, n = inout(reg) n => _,
+            in("rdx") y, out("rcx") _,
+            hp = out(reg) borrow,
+            l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
+            h0 = out(reg) _,
+            options(nostack),
+        );
+    }
+    borrow
+}
+
 /// The two passes: the kernel of the source before the one pass.
 #[inline(never)]
 #[target_feature(enable = "bmi2")]
@@ -277,4 +440,68 @@ pub fn steps_time(samples: usize) {
         },
     );
     row("division", "quotient limb (div_3by2), each waiting for the last", "64 steps", t1 / 64.0, "the same steps, not waiting", t2 / 64.0, "not a comparison: the step that makes a quotient limb from three limbs by two, on the remainder of the step before against steps apart; ns a step");
+}
+
+/// The candidates beside the one pass of the source: the rows of a division waiting for each
+/// other and not, as in [`steps_time`], after a check that they agree.
+pub fn candidates_time(samples: usize) {
+    if !std::is_x86_feature_detected!("bmi2") {
+        return;
+    }
+    let mut rng = Rng(61);
+    let mut list: Vec<(&str, Kernel)> = vec![("one pass, loads and stores apart", one_pass_split as Kernel)];
+    if std::is_x86_feature_detected!("adx") {
+        list.push(("two flags (ADX)", two_flags as Kernel));
+    }
+    let note = "not a comparison: a candidate row kernel against the one pass of the source on the rows of a division (n rows of n limbs); ns a row, below 1 the candidate is the faster";
+    // They agree with the one pass at every length, the borrows too.
+    for n in 1usize..=70 {
+        let x = rng.limbs(n);
+        let ys = rng.limbs(64);
+        let start = rng.limbs(2 * n);
+        for edge in 0..3 {
+            let (x, start) = match edge {
+                0 => (x.clone(), start.clone()),
+                1 => (vec![u64::MAX; n], vec![0u64; 2 * n]),
+                _ => (vec![u64::MAX; n], vec![u64::MAX; 2 * n]),
+            };
+            let (mut a, mut b) = (start[..n].to_vec(), start.clone());
+            let want = (same(one_pass, &mut a, &x, &ys), waiting(one_pass, &mut b, &x, &ys), a, b);
+            for &(name, f) in &list {
+                let (mut a, mut b) = (start[..n].to_vec(), start.clone());
+                let got = (same(f, &mut a, &x, &ys), waiting(f, &mut b, &x, &ys), a, b);
+                assert!(got == want, "{name} agrees with the one pass: {n} limbs, case {edge}");
+            }
+        }
+    }
+    for n in [2usize, 4, 6, 8, 12, 16, 24, 32, 48, 64] {
+        let x = rng.limbs(n);
+        let ys = rng.limbs(64);
+        let start = rng.limbs(2 * n);
+        for &(name, f) in &list {
+            let rows = n as f64;
+            let (mut a, mut b) = (start.clone(), start.clone());
+            let (t1, t2) = ab(
+                samples,
+                || {
+                    std::hint::black_box(waiting(f, &mut a, &x, &ys));
+                },
+                || {
+                    std::hint::black_box(waiting(one_pass, &mut b, &x, &ys));
+                },
+            );
+            row("division", &format!("rows in {name}, each waiting for the last"), &format!("{n} limbs"), t1 / rows, "rows in one pass, each waiting for the last", t2 / rows, note);
+            let (mut a, mut b) = (start.clone(), start.clone());
+            let (t1, t2) = ab(
+                samples,
+                || {
+                    std::hint::black_box(sliding(f, &mut a, &x, &ys));
+                },
+                || {
+                    std::hint::black_box(sliding(one_pass, &mut b, &x, &ys));
+                },
+            );
+            row("division", &format!("rows in {name}, not waiting"), &format!("{n} limbs"), t1 / rows, "rows in one pass, not waiting", t2 / rows, note);
+        }
+    }
 }

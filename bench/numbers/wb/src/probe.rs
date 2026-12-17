@@ -112,6 +112,8 @@ pub fn main() {
                 division_time(samples);
                 #[cfg(target_arch = "x86_64")]
                 crate::rows::steps_time(samples);
+                #[cfg(target_arch = "x86_64")]
+                crate::rows::candidates_time(samples);
             }
             if want("reduce") {
                 reduce_time(samples);
