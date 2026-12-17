@@ -1,15 +1,22 @@
 //! The `x86_64` kernel of the division: a row of limb products subtracted from a partial
 //! remainder, in inline assembly with `mulx`.
 //!
-//! The kernel is that of the multiplication's `addmul_1` with each addition turned into a
-//! subtraction: two chains a step of four positions, chain 1 subtracting the low limbs of the
-//! products from the row (`sbb mem, reg`), its borrow out of the step folded into the step's top
-//! high limb (`adc reg, 0`, as the carry flag is set for a borrow), and chain 2 subtracting the high
-//! limbs one position up, its borrow kept in the carry flag for chain 1 of the next step.
+//! One pass over the row, in steps of four limbs with two chains each, both in registers apart
+//! from the one subtraction a limb from the row: the low limbs of the four products take the
+//! high limbs of the products below them (`add`, `adc`), the carry out of the step folded into its
+//! top high limb, which the next step takes; then the four sums are subtracted from the row (`sbb
+//! mem, reg`), the borrow between the steps kept in a register (`sbb reg, reg`, and `add reg,
+//! reg` to bring it back to the carry flag). The longest chain through a step is six operations
+//! on the flags for four limbs.
+//!
+//! Its first version subtracted the low and the high limbs from the row in two passes over the
+//! same four limbs of memory, the second reading what the first had just written: measured on
+//! the runners through the remainders of the polynomials modulo several limbs, a division of 32
+//! limbs by 16 took 217 ns on an EPYC 9V45 and 465 ns on a Xeon 8573C, where a product of 16
+//! limbs takes about 100 ns on both.
 //!
 //! Without BMI2, which is looked up once and kept by the standard library, the portable kernel
-//! runs. This kernel has been tested for correctness under emulation only; its speed has not been
-//! measured.
+//! runs.
 
 use core::arch::asm;
 
@@ -48,57 +55,64 @@ pub(super) unsafe fn submul_1(r: *mut u64, x: *const u64, n: usize, y: u64) -> u
 unsafe fn submul_1_bmi2(r: *mut u64, x: *const u64, n: usize, y: u64) -> u64 {
     let borrow: u64;
     // SAFETY: the loops read limbs `0..n` of `x` and `r` and write limbs `0..n` of `r`; the asm uses
-    // no stack and names every register it writes. `dec`, `lea`, `mov` and `mulx` leave the carry
-    // flag as it was.
+    // no stack and names every register it writes. `lea`, `mov` and `mulx` leave the flags as
+    // they were, and no flag is read across a `dec`.
     unsafe {
         asm!(
             // The count of single steps, `n mod 4`, and of steps of four, `n / 4`, each one more,
-            // as each loop is entered at its closing `dec`; then the borrow and `hp` cleared.
-            "mov {h3}, {n}",
-            "and {h3}, 3",
-            "inc {h3}",
+            // as each loop is entered at its closing `dec`; then the high limb `hp` and the
+            // borrow `b` (0 or all ones) cleared.
+            "mov {h2}, {n}",
+            "and {h2}, 3",
+            "inc {h2}",
             "shr {n}, 2",
             "inc {n}",
             "xor {hp:e}, {hp:e}",
+            "xor {b:e}, {b:e}",
             "jmp 3f",
             "2:",
             "mulx {h0}, {l0}, qword ptr [{xp}]",
-            "sbb qword ptr [{rp}], {l0}",
+            "add {l0}, {hp}",
             "adc {h0}, 0",
-            "sub qword ptr [{rp}], {hp}",
             "mov {hp}, {h0}",
+            "add {b}, {b}",
+            "sbb qword ptr [{rp}], {l0}",
+            "sbb {b}, {b}",
             "lea {xp}, [{xp} + 8]",
             "lea {rp}, [{rp} + 8]",
             "3:",
-            "dec {h3}",
+            "dec {h2}",
             "jnz 2b",
             "jmp 5f",
             "4:",
             "mulx {h0}, {l0}, qword ptr [{xp}]",
+            "add {l0}, {hp}",
             "mulx {h1}, {l1}, qword ptr [{xp} + 8]",
+            "adc {l1}, {h0}",
             "mulx {h2}, {l2}, qword ptr [{xp} + 16]",
-            "mulx {h3}, {l3}, qword ptr [{xp} + 24]",
+            "adc {l2}, {h1}",
+            "mulx {hp}, {l3}, qword ptr [{xp} + 24]",
+            "adc {l3}, {h2}",
+            "adc {hp}, 0",
+            "add {b}, {b}",
             "sbb qword ptr [{rp}], {l0}",
             "sbb qword ptr [{rp} + 8], {l1}",
             "sbb qword ptr [{rp} + 16], {l2}",
             "sbb qword ptr [{rp} + 24], {l3}",
-            "adc {h3}, 0",
-            "sub qword ptr [{rp}], {hp}",
-            "sbb qword ptr [{rp} + 8], {h0}",
-            "sbb qword ptr [{rp} + 16], {h1}",
-            "sbb qword ptr [{rp} + 24], {h2}",
-            "mov {hp}, {h3}",
+            "sbb {b}, {b}",
             "lea {xp}, [{xp} + 32]",
             "lea {rp}, [{rp} + 32]",
             "5:",
             "dec {n}",
             "jnz 4b",
-            "adc {hp}, 0",
+            // The last borrow joins the high limb, which stays below B.
+            "sub {hp}, {b}",
             rp = inout(reg) r => _, xp = inout(reg) x => _, n = inout(reg) n => _,
             in("rdx") y,
             hp = out(reg) borrow,
+            b = out(reg) _,
             l0 = out(reg) _, l1 = out(reg) _, l2 = out(reg) _, l3 = out(reg) _,
-            h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _, h3 = out(reg) _,
+            h0 = out(reg) _, h1 = out(reg) _, h2 = out(reg) _,
             options(nostack),
         );
     }
