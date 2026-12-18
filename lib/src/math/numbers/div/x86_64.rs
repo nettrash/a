@@ -75,9 +75,9 @@ fn choose() -> u8 {
 /// short products) is faster than one by quotient limbs (rows of this kernel), measured on the
 /// runners: from 8 limbs where the one pass runs (0.93 to 0.98 of the time at 8 limbs, 0.66 to
 /// 0.72 at 16 to 32, on a Xeon 8573C and a Xeon 6975P-C), never where the two passes run (1.01
-/// to 1.42 on an EPYC 7763, an EPYC 9V74 and an EPYC 9V45), never where the two flags run (an
-/// estimate from the times of the rows, to be measured), and from 16 limbs with the portable
-/// kernel, unmeasured.
+/// to 1.42 on an EPYC 7763, an EPYC 9V74 and an EPYC 9V45), from 16 limbs where the two flags run
+/// (1.02 to 1.34 below, 0.90 to 0.99 from 16 to 64 limbs, on a Xeon 8573C, a Xeon 6975P-C and a
+/// Xeon 6973P-C), and from 16 limbs with the portable kernel, unmeasured.
 pub(super) fn whole_reciprocal_min() -> usize {
     let mut kernel = KERNEL.load(Ordering::Relaxed);
     if kernel == 0 {
@@ -85,7 +85,7 @@ pub(super) fn whole_reciprocal_min() -> usize {
     }
     match kernel {
         ONE_PASS => 8,
-        TWO_PASSES | TWO_FLAGS => usize::MAX,
+        TWO_PASSES => usize::MAX,
         _ => 16,
     }
 }
