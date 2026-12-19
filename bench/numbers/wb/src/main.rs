@@ -13,6 +13,7 @@ pub mod sort;
 
 mod gmp;
 mod inverse;
+mod polygcd;
 mod probe;
 #[cfg(target_arch = "x86_64")]
 mod rows;

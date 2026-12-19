@@ -33,4 +33,12 @@ for g in ${*:-mul quadratic gcd long pieces reduce division}; do
   slot env NUMBERS_FILTER="$g" "$BIN" time "${NUMBERS_SAMPLES:-21}" >> "$OUT.tmp" || echo "bench/$AREA: group $g failed" >&2
 done
 mv "$OUT.tmp" "$OUT"
+# Not rows of the board: where the half gcd passes Euclid's steps on polynomials modulo a word on
+# this machine (wb/src/polygcd.rs), for the crossovers of poly::gcd::nmod. Half a minute.
+if [ $# -eq 0 ]; then
+  {
+    header
+    "$BIN" polygcd 9
+  } > "$WORK/polygcd.tsv" || echo "bench/$AREA: polygcd failed" >&2
+fi
 echo "bench/numbers: $(($(wc -l < "$OUT") - 1)) rows in $OUT" >&2

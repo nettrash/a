@@ -194,6 +194,13 @@ inputs not seen before and on the same hundred inputs repeated. A processor that
 branches of repeated inputs hides what they cost on new ones: the subtracting form is the faster
 on repeated inputs and the slower on new ones, on every processor measured.
 
+The crossovers of the gcd of polynomials modulo a word (`poly::gcd::nmod`) are measured by the
+same probe in the area `numbers`: with no group named, `bench/numbers/run.sh` leaves
+`polygcd.tsv` in `$BENCH_WORK/numbers` (`numbers-wb polygcd`). A row is the gcd, the extended gcd
+or the resultant at one length, with one round of the half gcd before Euclid's steps (`ours_ns`)
+against Euclid's steps alone (`ref_ns`), on coprime operands and on operands that share a factor
+of half their degree, for moduli of 17 to 64 bits.
+
 ## Versions on the M4 Max
 
 The published figures were measured with: macOS 27.2, Apple clang 21.0, Rust 1.100.0; Homebrew's

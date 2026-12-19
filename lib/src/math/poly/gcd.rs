@@ -9,10 +9,10 @@
 
 mod field;
 mod gf2;
-mod hgcd;
+pub(crate) mod hgcd;
 mod limbs;
 mod modpoly;
-mod nmod;
+pub(crate) mod nmod;
 mod subres;
 pub(crate) mod zz;
 
