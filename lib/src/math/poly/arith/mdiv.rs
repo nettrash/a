@@ -7,15 +7,25 @@ use super::super::modular::ModPolynomial;
 use super::wmul;
 use crate::math::numbers::Number;
 
-/// Up to this many coefficients, a power series modulo several limbs is inverted by the
-/// schoolbook recurrence (modulo a word, see [`super::wrem::inv_series`]).
-fn inv_school_max() -> usize {
-    if cfg!(miri) { 8 } else { 16 }
+/// Up to this many coefficients, a power series modulo `k ≥ 2` limbs is inverted by the
+/// schoolbook recurrence (modulo a word, see [`super::wrem::inv_series`]): with its sums of
+/// products divided by `n` once, measured on an Apple M4 it takes 0.4 to 0.9 of the time of
+/// Newton's iteration up to 64 coefficients for 2 to 9 limbs and up to 48 for 16.
+fn inv_school_max(k: usize) -> usize {
+    if cfg!(miri) {
+        8
+    } else if k <= 12 {
+        64
+    } else {
+        48
+    }
 }
 
 /// Up to this many coefficients in the quotient or the divisor, the schoolbook division of one
 /// division (which Newton's method would make invert the divisor first): 256 modulo a word, 128
-/// modulo up to 4 limbs, 32 beyond, as the schoolbook's products of residues grow as `k²`.
+/// modulo up to 4 limbs, 64 beyond, as the schoolbook's products of residues grow as `k²`
+/// (measured on an Apple M4 for 9 and 16 limbs: 96 by 48 coefficients in 0.55 to 0.65 of the time
+/// of Newton's method, 128 by 64 in 0.70 to 0.85, and 192 by 96 slower).
 fn div_school_max(k: usize) -> usize {
     if cfg!(miri) {
         8
@@ -23,7 +33,7 @@ fn div_school_max(k: usize) -> usize {
         match k {
             1 => 256,
             2..=4 => 128,
-            _ => 32,
+            _ => 64,
         }
     }
 }
@@ -159,7 +169,7 @@ impl ModPolynomial {
             let g = super::wrem::inv_series(f, n, inv[0], w);
             return ModPolynomial::of(self.m.clone(), g);
         }
-        if n <= inv_school_max() {
+        if n <= inv_school_max(self.m.k()) {
             return self.inv_school(n, inv);
         }
         let h = n.div_ceil(2);
@@ -172,9 +182,14 @@ impl ModPolynomial {
     }
 
     /// The inverse modulo `x^n` by the recurrence `g_j = -c0^-1 Σ f_i g_(j-i)`, for a modulus of
-    /// several limbs (a word's goes to [`super::wrem::inv_series`]).
+    /// several limbs (a word's goes to [`super::wrem::inv_series`]): each sum of products of
+    /// residues kept whole in `2k + 2` limbs and divided by `n` once, then its product by the
+    /// inverse once more, two divisions a coefficient in place of one a product.
     fn inv_school(&self, n: usize, inv: &[u64]) -> ModPolynomial {
+        use crate::math::numbers::nat;
         let k = self.m.k();
+        let red = self.m.l.as_ref().expect("several limbs");
+        let m = super::mmul::LimbMod::new(&self.m.d, red);
         let mut g = vec![0u64; n * k];
         g[..k].copy_from_slice(inv);
         let ninv = {
@@ -182,22 +197,28 @@ impl ModPolynomial {
             self.m.neg(&mut v);
             v
         };
-        let mut w = super::super::modular::Work::default();
+        // Fewer than n products below B^(2k) each.
+        let w = 2 * k + 1 + (usize::BITS - n.leading_zeros()).div_ceil(64) as usize;
+        let mut acc = vec![0u64; w];
+        let mut t = vec![0u64; 2 * k];
         let mut s = vec![0u64; k];
-        let mut t = vec![0u64; k];
+        let mut scratch = Vec::new();
+        let top = self.length().saturating_sub(1);
         for j in 1..n {
-            s.fill(0);
-            for i in 1..=j.min(self.length().saturating_sub(1)) {
-                self.m.mul(
+            acc.fill(0);
+            for i in 1..=j.min(top) {
+                nat::mul_to(
                     &mut t,
                     self.limbs(i),
                     &g[(j - i) * k..(j - i + 1) * k],
-                    &mut w,
+                    &mut scratch,
                 );
-                self.m.add(&mut s, &t);
+                let carry = nat::add_assign(&mut acc, &t);
+                debug_assert!(!carry);
             }
-            self.m.mul(&mut t, &s, &ninv, &mut w);
-            g[j * k..(j + 1) * k].copy_from_slice(&t);
+            m.reduce(&acc, &mut s);
+            nat::mul_to(&mut t, &s, &ninv, &mut scratch);
+            m.reduce(&t, &mut g[j * k..(j + 1) * k]);
         }
         ModPolynomial::of(self.m.clone(), g)
     }

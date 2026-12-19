@@ -28,7 +28,7 @@ if grep -E ' [1-9][0-9]* bad' "$WORK/check.txt" >&2; then
   exit 1
 fi
 header > "$OUT.tmp"
-for g in ${*:-mul quadratic gcd long pieces}; do
+for g in ${*:-mul quadratic gcd long pieces reduce division}; do
   echo "== $g" >&2
   slot env NUMBERS_FILTER="$g" "$BIN" time "${NUMBERS_SAMPLES:-21}" >> "$OUT.tmp" || echo "bench/$AREA: group $g failed" >&2
 done

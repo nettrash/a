@@ -639,6 +639,44 @@ fn quotients_that_need_correcting_come_out_right() {
 }
 
 #[test]
+fn rows_of_every_length_are_subtracted_with_their_borrows() {
+    // The schoolbook division subtracts a quotient limb times the divisor from the partial
+    // remainder a row at a time, four limbs a step with the limbs left over one by one: divisors
+    // of every length from 3 to 44 limbs, of all ones, of a top bit alone and random, quotients
+    // of all ones and random of 1 to 5 limbs, and remainders of 0, 1, `b - 1` and about half
+    // `b`, which carry a borrow through every step and out of the row.
+    let mut state = 0x6A09_E667_F3BC_C908;
+    for lb in (3..=size(44, 6)).map(|limbs| 8 * limbs) {
+        for lq in [8, 16, 24, 40] {
+            for kind in 0..3 {
+                let y = match kind {
+                    0 => vec![0xFF; lb],
+                    1 => {
+                        let mut v = vec![0; lb];
+                        v[lb - 1] = 0x80;
+                        v
+                    }
+                    _ => random_magnitude(&mut state, lb),
+                };
+                let q = if below(&mut state, 2) == 0 {
+                    vec![0xFF; lq]
+                } else {
+                    random_magnitude(&mut state, lq)
+                };
+                let half: Vec<u8> = y[1..].to_vec();
+                for r in [vec![], vec![1], sub_magnitudes(&y, &[1]), half] {
+                    let x = add_magnitudes(&mul_magnitudes(&q, &y), &r);
+                    let (oa, ob) = ORDER_PAIRS[below(&mut state, 4)];
+                    let (na, nb) = SIGN_PAIRS[below(&mut state, 4)];
+                    let (a, b) = (number(&x, na, oa), number(&y, nb, ob));
+                    assert_divides_quickly(&a, &b);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn quotients_from_a_shrinking_divisor_come_out_right() {
     // The last limbs of a quotient alone come from a divisor that drops a low limb at each step:
     // exact multiples and the dividends just below or above them make the dropped products

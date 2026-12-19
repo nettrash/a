@@ -85,6 +85,22 @@ mod newton;
 mod rem1;
 
 pub(crate) use limbs::{div_2by1 as divide_2by1, invert_limb as reciprocal};
+
+/// From how many limbs of a divisor a remainder by the reciprocal of the whole divisor is
+/// faster than one by quotient limbs: by the kernel of the rows on `x86_64`, 16 elsewhere (a tie
+/// on an Apple M4 from there).
+#[cfg(all(target_arch = "x86_64", target_pointer_width = "64", not(miri)))]
+pub(crate) fn whole_reciprocal_min() -> usize {
+    kernels::whole_reciprocal_min()
+}
+
+/// From how many limbs of a divisor a remainder by the reciprocal of the whole divisor is
+/// faster than one by quotient limbs: by the kernel of the rows on `x86_64`, 16 elsewhere (a tie
+/// on an Apple M4 from there).
+#[cfg(not(all(target_arch = "x86_64", target_pointer_width = "64", not(miri))))]
+pub(crate) fn whole_reciprocal_min() -> usize {
+    16
+}
 pub(super) use rem1::limb_of;
 pub(crate) use rem1::{Powers, REM_1_BYTES, REM_1_BYTES_WIDE, REM_1_MAX, REM_1_PREPARED, rem_1};
 

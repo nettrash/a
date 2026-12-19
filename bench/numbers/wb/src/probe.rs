@@ -108,17 +108,29 @@ pub fn main() {
             if want("pieces") {
                 pieces_time(samples);
             }
+            if want("division") {
+                division_time(samples);
+                #[cfg(target_arch = "x86_64")]
+                crate::rows::steps_time(samples);
+                #[cfg(target_arch = "x86_64")]
+                crate::rows::candidates_time(samples);
+            }
+            if want("reduce") {
+                reduce_time(samples);
+                #[cfg(target_arch = "x86_64")]
+                crate::rows::time(samples);
+            }
         }
         Some("inverse") => crate::inverse::main(samples),
         #[cfg(a_tune)]
         Some("tune") => crate::tune::main(samples),
         _ => eprintln!(
-            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces) | numbers-wb inverse [SAMPLES]"
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces|reduce|division) | numbers-wb inverse [SAMPLES]"
         ),
     }
 }
 
-fn row(group: &str, op: &str, params: &str, ours: f64, reference: &str, theirs: f64, notes: &str) {
+pub fn row(group: &str, op: &str, params: &str, ours: f64, reference: &str, theirs: f64, notes: &str) {
     println!("numbers\t{group}\t{op}\t{params}\t{ours:.0}\t{reference}\t{theirs:.0}\t{:.3}\t{notes}", ours / theirs);
 }
 
@@ -414,6 +426,202 @@ fn pieces_time(samples: usize) {
             );
             row("pieces", "square by pieces", &p, x, "square by Kronecker substitution", y, note);
         }
+    }
+    pieces_pages(samples);
+}
+
+/// The kilobytes of this process that huge pages back (`AnonHugePages` of
+/// `/proc/self/smaps_rollup`), 0 where the file is not there.
+fn huge_kb() -> u64 {
+    let Ok(s) = std::fs::read_to_string("/proc/self/smaps_rollup") else {
+        return 0;
+    };
+    s.lines()
+        .find_map(|l| l.strip_prefix("AnonHugePages:"))
+        .and_then(|l| l.trim().trim_end_matches("kB").trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// The long products by pieces whose buffer is past 32 MiB, each on a thread of its own (a new
+/// buffer, as the thread keeps none yet), once with the pages the kernel gives and once with
+/// transparent huge pages off for the process (`prctl`'s `PR_SET_THP_DISABLE`), with the
+/// kilobytes that huge pages backed in each: whether a product is slower on small pages, and
+/// whether the kernel gave the huge ones it was asked for. Linux only.
+fn pieces_pages(samples: usize) {
+    #[cfg(target_os = "linux")]
+    {
+        use crate::math::poly::arith::{lred::LimbRed, mmul};
+        unsafe extern "C" {
+            fn prctl(option: i32, a: usize, b: usize, c: usize, d: usize) -> i32;
+        }
+        const PR_SET_THP_DISABLE: i32 = 41;
+        let setting = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled").unwrap_or_default();
+        let setting = setting.trim();
+        let mut rng = Rng(29);
+        for (k, len) in [(4usize, 32768usize), (12, 32768), (16, 16384), (16, 32768), (20, 16384), (24, 16384)] {
+            let mut n = rng.limbs(k);
+            n[k - 1] |= 1 << 63;
+            n[0] |= 1;
+            let red = LimbRed::new(&n);
+            let m = mmul::LimbMod::new(&n, &red);
+            let mut residues = |rng: &mut Rng| {
+                let mut v = rng.limbs(len * k);
+                for c in v.chunks_exact_mut(k) {
+                    c[k - 1] &= (1 << 63) - 1;
+                }
+                v
+            };
+            let (a, b) = (residues(&mut rng), residues(&mut rng));
+            if mmul::split(&a, &b, &m).is_none() {
+                continue;
+            }
+            // The times of the pieces and of the substitution, and the kilobytes on huge pages
+            // that the thread added, on a new thread.
+            let timed = || {
+                let before = huge_kb();
+                std::thread::scope(|sc| {
+                    sc.spawn(|| {
+                        let (x, y) = ab(
+                            samples.min(3),
+                            || {
+                                let _ = mmul::split(&a, &b, &m);
+                            },
+                            || {
+                                let _ = mmul::ks(&a, &b, &m);
+                            },
+                        );
+                        (x, y, huge_kb().saturating_sub(before))
+                    })
+                    .join()
+                    .expect("the thread of the product")
+                })
+            };
+            let (x, y, kb) = timed();
+            // SAFETY: a setting of this process, set back below.
+            let off = unsafe { prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0) } == 0;
+            if !off {
+                continue;
+            }
+            let (x0, y0, kb0) = timed();
+            // SAFETY: as above.
+            unsafe { prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0) };
+            let p = format!("{k} limbs, {len}x{len}");
+            let note = format!(
+                "not a comparison: the same product on a new thread, with transparent huge pages off for the process against the pages the kernel gives ({setting}); on huge pages {kb} kB as given, {kb0} kB when off; by Kronecker substitution {y:.0} as given, {y0:.0} when off"
+            );
+            row("pieces", "product by pieces, huge pages off", &p, x0, "product by pieces, pages as given", x, &note);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = samples;
+    }
+}
+
+/// The remainder of a sum of products of residues (`2k + 1` limbs) and of one product (`2k`)
+/// modulo `k` limbs, by the reciprocal of the whole modulus against the quotient limbs of the
+/// division, the same [`LimbRed`] with and without that reciprocal: where the first is taken is
+/// a threshold of the source (`nat::whole_reciprocal_min`). Moduli with the top bit set and with 9 bits in the
+/// top limb, as the dividend is shifted for the second.
+fn reduce_time(samples: usize) {
+    use crate::math::poly::arith::lred::LimbRed;
+    let mut rng = Rng(31);
+    let note = "not a comparison: the remainder modulo k limbs by the reciprocal of the whole modulus against the division by quotient limbs; below 1 the reciprocal is the faster";
+    for k in [3usize, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 24, 32, 48, 64] {
+        for (top, name) in [(u64::MAX, "64-bit top limb"), (0x1ff, "9-bit top limb")] {
+            let mut n = rng.limbs(k);
+            n[k - 1] = (n[k - 1] & top) | (top ^ (top >> 1));
+            let mut whole = LimbRed::new(&n);
+            let mut steps = whole.clone();
+            steps.mu.clear();
+            if whole.mu.is_empty() {
+                // Below the threshold of the source: the reciprocal as the source computes it.
+                let s = n[k - 1].leading_zeros();
+                let d: Vec<u64> = (0..k)
+                    .map(|i| if s == 0 { n[i] } else { (n[i] << s) | if i > 0 { n[i - 1] >> (64 - s) } else { 0 } })
+                    .collect();
+                let (mut q, mut r) = (Vec::new(), Vec::new());
+                nat::div_rem_into(&mut q, &mut r, &vec![u64::MAX; 2 * k + 1], &d, &mut Vec::new());
+                q.truncate(k + 1);
+                whole.mu = q;
+            }
+            for extra in [0usize, 1] {
+                // 64 dividends below n²·2^(64·extra) / 2, so that the branches are not learnt.
+                let xs: Vec<Vec<u64>> = (0..64)
+                    .map(|_| {
+                        let (mut a, mut b) = (rng.limbs(k), rng.limbs(k));
+                        a[k - 1] &= top >> 1;
+                        b[k - 1] &= top >> 1;
+                        let mut x = vec![0u64; 2 * k + extra];
+                        nat::mul_to(&mut x[..2 * k], &a, &b, &mut Vec::new());
+                        if extra == 1 {
+                            x[2 * k] = rng.next() & (top >> 1) & 0xff;
+                        }
+                        x
+                    })
+                    .collect();
+                let (mut o1, mut o2) = (vec![0u64; k], vec![0u64; k]);
+                for x in &xs {
+                    whole.reduce(x, &mut o1);
+                    steps.reduce(x, &mut o2);
+                    assert!(o1 == o2, "the two remainders agree: {k} limbs");
+                }
+                let (x, y) = ab(
+                    samples,
+                    || {
+                        for x in &xs {
+                            whole.reduce(x, &mut o1);
+                        }
+                    },
+                    || {
+                        for x in &xs {
+                            steps.reduce(x, &mut o2);
+                        }
+                    },
+                );
+                let p = format!("{k} limbs, {name}, {} limbs to reduce", 2 * k + extra);
+                row("reduce", "remainder by the whole reciprocal", &p, x / 64.0, "remainder by quotient limbs", y / 64.0, note);
+            }
+        }
+    }
+}
+
+/// The division of `2k` limbs by `k` normalized ones, quotient and remainder, `nat::div_qr`
+/// against GMP's `mpn_tdiv_qr`: 64 dividends a size, each copied first by both, as ours divides
+/// in place.
+fn division_time(samples: usize) {
+    let mut rng = Rng(59);
+    let note = "same work: quotient and remainder of 2k limbs by k normalized limbs, the dividend copied first by both; ns a division";
+    for k in [3usize, 4, 6, 8, 12, 16, 24, 32, 48, 64] {
+        let mut d = rng.limbs(k);
+        d[k - 1] |= 1 << 63;
+        let xs: Vec<Vec<u64>> = (0..64).map(|_| rng.limbs(2 * k)).collect();
+        let (mut n1, mut q1, mut sc) = (vec![0u64; 2 * k], vec![0u64; k], Vec::new());
+        let (mut n2, mut q2, mut r2) = (vec![0u64; 2 * k], vec![0u64; k + 1], vec![0u64; k]);
+        for x in &xs {
+            n1.copy_from_slice(x);
+            let top = nat::div_qr(&mut q1, &mut n1, &d, &mut sc);
+            // SAFETY: the lengths are those `mpn_tdiv_qr` asks for.
+            unsafe { mpn_tdiv_qr(q2.as_mut_ptr(), r2.as_mut_ptr(), 0, x.as_ptr(), 2 * k as i64, d.as_ptr(), k as i64) };
+            assert!(q1[..] == q2[..k] && u64::from(top) == q2[k] && n1[..k] == r2[..], "the two divisions agree: {k} limbs");
+        }
+        let (x, y) = ab(
+            samples,
+            || {
+                for x in &xs {
+                    n1.copy_from_slice(x);
+                    std::hint::black_box(nat::div_qr(&mut q1, &mut n1, &d, &mut sc));
+                }
+            },
+            || {
+                for x in &xs {
+                    n2.copy_from_slice(x);
+                    // SAFETY: as above.
+                    unsafe { mpn_tdiv_qr(q2.as_mut_ptr(), r2.as_mut_ptr(), 0, n2.as_ptr(), 2 * k as i64, d.as_ptr(), k as i64) };
+                }
+            },
+        );
+        row("division", "nat::div_qr", &format!("{} limbs by {k}", 2 * k), x / 64.0, "GMP mpn_tdiv_qr", y / 64.0, note);
     }
 }
 

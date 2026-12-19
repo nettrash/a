@@ -14,6 +14,8 @@ pub mod sort;
 mod gmp;
 mod inverse;
 mod probe;
+#[cfg(target_arch = "x86_64")]
+mod rows;
 #[cfg(a_tune)]
 mod tune;
 

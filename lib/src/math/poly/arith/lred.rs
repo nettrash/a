@@ -19,6 +19,9 @@ const OWN_MAX: usize = 4;
 /// The limbs of the dividends shifted on the stack.
 const STACK: usize = 48;
 
+/// Up to this many limbs, the products of that method on the stack.
+const WHOLE_STACK: usize = 32;
+
 /// The normalized limbs of `n`, inline up to [`INLINE`].
 #[derive(Clone, Debug)]
 enum Limbs {
@@ -37,6 +40,20 @@ pub(crate) struct LimbRed {
     d: Limbs,
     /// The reciprocal of the top two limbs of `d`.
     v: u64,
+    /// From `nat::whole_reciprocal_min()` limbs, the low `k + 1` limbs of `⌊(B^(2k+1) - 1) / d⌋`, whose limb
+    /// above them is 1: the reciprocal of the whole of `d`. Empty below.
+    pub(crate) mu: Vec<u64>,
+}
+
+/// Whether `a` is at least `b`, of the same length.
+#[inline(always)]
+fn at_least(a: &[u64], b: &[u64]) -> bool {
+    for (x, y) in a.iter().zip(b).rev() {
+        if x != y {
+            return x > y;
+        }
+    }
+    true
 }
 
 /// `r -= x·y` for `x` as long as `r`: the limb that borrows out.
@@ -93,7 +110,17 @@ impl LimbRed {
             Limbs::Heap(v) => &v[..],
         };
         let v = invert_3by2(dl[k - 1], dl[k - 2]);
-        LimbRed { k, s, d, v }
+        let mut mu = Vec::new();
+        // From the limbs where it is the faster on this CPU (`nat::whole_reciprocal_min`).
+        if k >= nat::whole_reciprocal_min() {
+            // B^(k+1) < (B^(2k+1) - 1) / d < 2 B^(k+1), as B^k / 2 <= d < B^k.
+            let ones = vec![u64::MAX; 2 * k + 1];
+            let mut r = Vec::new();
+            nat::div_rem_into(&mut mu, &mut r, &ones, dl, &mut Vec::new());
+            debug_assert!(mu.len() == k + 2 && mu[k + 1] == 1);
+            mu.truncate(k + 1);
+        }
+        LimbRed { k, s, d, v, mu }
     }
 
     /// The normalized limbs of `n`.
@@ -177,7 +204,9 @@ impl LimbRed {
             }
             u[len] = x[len - 1] >> (64 - s);
         }
-        if k > OWN_MAX {
+        if !self.mu.is_empty() {
+            self.by_reciprocal(u);
+        } else if k > OWN_MAX {
             // The crate's division, whose products of limbs by a limb run in assembly.
             let mut qb = [0u64; STACK];
             let mut qv = Vec::new();
@@ -199,6 +228,63 @@ impl LimbRed {
                 out[i] = (u[i] >> s) | (u[i + 1] << (64 - s));
             }
             out[k - 1] = u[k - 1] >> s;
+        }
+    }
+
+    /// The remainder of the shifted limbs `u` (more than `k`, the top one below `2^s`) by `d`,
+    /// left in `u[..k]`, by the reciprocal of the whole of `d`: the limbs above the low `2k` are
+    /// divided first (the crate's division, a limb or two for a product of residues), and then,
+    /// with `U` the top `k + 1` limbs of the `2k` left, below `d·B`, the quotient is the limbs of
+    /// `U + ⌊U·mu / B^(k+1)⌋` above the lowest: `⌊U·M / B^(k+2)⌋` for `M = ⌊(B^(2k+1) - 1) / d⌋`,
+    /// which is at most the quotient and less than 1 below it, and the high half of the product
+    /// is short by at most `k` of its units, one more of the quotient's at most. So the
+    /// remainder, from the low `k + 1` limbs of the quotient times `d`, is below `3d`: a high
+    /// half of a product and a product, in place of `k + 1` products by a limb with their
+    /// quotient limbs.
+    fn by_reciprocal(&self, u: &mut [u64]) {
+        let (k, d, mu) = (self.k, self.d(), &self.mu[..]);
+        let l = u.len();
+        debug_assert!(l > k && mu.len() == k + 1);
+        if l > 2 * k {
+            let mut qb = [0u64; STACK];
+            let mut qv = Vec::new();
+            let q: &mut [u64] = if l - 2 * k <= STACK {
+                &mut qb[..l - 2 * k]
+            } else {
+                qv.resize(l - 2 * k, 0);
+                &mut qv
+            };
+            nat::div_qr(q, &mut u[k..], d, &mut Vec::new());
+        }
+        let l = l.min(2 * k);
+        let (mut ub, mut pb, mut tb) = (
+            [0u64; WHOLE_STACK + 1],
+            [0u64; 2 * WHOLE_STACK + 2],
+            [0u64; 2 * WHOLE_STACK],
+        );
+        let (mut uv, mut pv, mut tv) = (Vec::new(), Vec::new(), Vec::new());
+        let (top, p, t): (&mut [u64], &mut [u64], &mut [u64]) = if k <= WHOLE_STACK {
+            (&mut ub[..k + 1], &mut pb[..2 * k + 2], &mut tb[..2 * k])
+        } else {
+            uv.resize(k + 1, 0);
+            pv.resize(2 * k + 2, 0);
+            tv.resize(2 * k, 0);
+            (&mut uv, &mut pv, &mut tv)
+        };
+        // U: the limbs from k - 1 up, with zeros above the l there are.
+        top[..l - (k - 1)].copy_from_slice(&u[k - 1..l]);
+        let mut scratch = Vec::new();
+        nat::mulhigh_to(p, top, mu, &mut scratch);
+        let carry = nat::add_assign(&mut p[k + 1..], top);
+        debug_assert!(!carry);
+        nat::mul_to(t, &p[k + 2..], d, &mut scratch);
+        // The remainder's k + 1 limbs: u[..k] and the limb above them.
+        let above = if l > k { u[k] } else { 0 };
+        let b = nat::sub_assign(&mut u[..k], &t[..k]);
+        let mut hi = above.wrapping_sub(t[k]).wrapping_sub(u64::from(b));
+        while hi != 0 || at_least(&u[..k], d) {
+            let b = nat::sub_assign(&mut u[..k], d);
+            hi = hi.wrapping_sub(u64::from(b));
         }
     }
 
