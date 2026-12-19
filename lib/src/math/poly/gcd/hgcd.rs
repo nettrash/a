@@ -34,6 +34,10 @@ pub(crate) trait Engine {
     fn neg(&self, a: &Self::P) -> Self::P {
         self.sub(&self.zero(), a)
     }
+    /// `-a`, of a polynomial given up: in its place where the engine can.
+    fn neg_of(&self, a: Self::P) -> Self::P {
+        self.neg(&a)
+    }
     /// `a·b`.
     fn mul(&self, a: &Self::P, b: &Self::P) -> Self::P;
     /// The quotient and the remainder by `b`, not zero.
@@ -63,8 +67,10 @@ pub(crate) trait Engine {
         rec: Option<&mut Vec<(usize, Self::C)>>,
         shift: usize,
     ) -> Self::P;
-    /// A kernel of Euclid's algorithm with the product of the quotient matrices, `(M, g)` with
-    /// `(a, b) = M (g, 0)`, for `len a > len b > 0`, when the engine has one.
+    /// A kernel of Euclid's algorithm with the product of the quotient matrices, for `len a > len
+    /// b > 0`, when the engine has one: `(M, g)` with `g = det·(M.d·a - M.b·b)` the last remainder
+    /// but zero, up to a unit, `det` the sign of the matrix. `M` may be a multiple of the true
+    /// product by a unit, and so serves only the cofactors.
     fn euclid_mat(&self, _a: &Self::P, _b: &Self::P) -> Option<(Mat<Self::P>, Self::P)> {
         None
     }
@@ -270,6 +276,22 @@ pub(crate) fn xgcd<E: Engine>(e: &E, a: &E::P, b: &E::P) -> (E::P, E::P, E::P) {
         }
         return (a.clone(), e.one(), e.zero());
     }
+    // (x, 0) = M⁻¹ (a, b): x = det·(d a - b b').
+    let done = |mat: Mat<E::P>, x: E::P| {
+        let (s, t) = if mat.neg {
+            (e.neg_of(mat.d), mat.b)
+        } else {
+            (mat.d, e.neg_of(mat.b))
+        };
+        (x, s, t)
+    };
+    if e.len(a) > e.len(b)
+        && e.len(b) <= e.xgcd_cutoff()
+        && let Some((mat, x)) = e.euclid_mat(a, b)
+    {
+        // Short enough for the kernel from the start: without copies of the operands.
+        return done(mat, x);
+    }
     // (a, b) = M (x, y) throughout; `None` for the identity.
     let mut mat: Option<Mat<E::P>> = None;
     let (mut x, mut y) = (a.clone(), b.clone());
@@ -311,21 +333,16 @@ pub(crate) fn xgcd<E: Engine>(e: &E, a: &E::P, b: &E::P) -> (E::P, E::P, E::P) {
         x = d;
         y = z;
     }
-    let mat = mat.unwrap_or_else(|| Mat::identity(e));
-    // (x, 0) = M⁻¹ (a, b): x = det·(d a - b b').
-    let (s, t) = if mat.neg {
-        (e.neg(&mat.d), mat.b)
-    } else {
-        (mat.d, e.neg(&mat.b))
-    };
-    (x, s, t)
+    done(mat.unwrap_or_else(|| Mat::identity(e)), x)
 }
 
 /// The resultant of `a` and `b`, both not constant, from the degrees and leading coefficients
 /// of the remainders of their sequence: `res(r₀, r₁) = (-1)^(d₀d₁) l₁^(d₀ - d₂) res(r₁, r₂)`, and
 /// `res(r, c) = c^deg r` for a constant `c`; 0 when the sequence ends before a constant.
 pub(crate) fn resultant<E: Engine>(e: &E, a: &E::P, b: &E::P) -> E::C {
-    let mut rec: Rec<E::C> = vec![(e.len(a) - 1, e.lead(a))];
+    // Room for a divisor of every degree at once.
+    let mut rec: Rec<E::C> = Vec::with_capacity(e.len(b) + 2);
+    rec.push((e.len(a) - 1, e.lead(a)));
     let (mut x, mut y) = (a.clone(), b.clone());
     loop {
         if e.len(&y) == 0 {

@@ -447,16 +447,20 @@ fn euclid_mont(
     let one = mo.to(m.red1(1));
     let ff = m.n < (1 << 62);
     // The factors of a and b over the true remainders, and the record in the form: (degree, the
-    // leading coefficient held, its factor).
+    // leading coefficient held, its factor, the product of the factors before it). Room for
+    // every divisor at once: on short polynomials the allocations cost more than the steps.
     let (mut ca, mut cb) = (one, one);
-    let mut held: Vec<(usize, u64, u64)> = Vec::new();
+    let mut held: Vec<(usize, u64, u64, u64)> =
+        Vec::with_capacity(if rec.is_some() { b.len() } else { 0 });
+    let mut acc = one;
     // The product of the leading coefficients the steps did not invert, to check they are units.
     let mut units = one;
     while !b.is_empty() {
         let lb = b.len();
         let l = b[lb - 1];
         if rec.is_some() {
-            held.push((lb - 1 + shift, l, cb));
+            held.push((lb - 1 + shift, l, cb, acc));
+            acc = mo.mul(acc, cb);
             if lb == 1 {
                 a = b;
                 break;
@@ -464,7 +468,7 @@ fn euclid_mont(
         }
         let delta = a.len().wrapping_sub(lb);
         if ff && (2..FRACTION_FREE).contains(&lb) && (delta == 0 || delta == 1) && a.len() >= lb {
-            let lam = pseudo_step(&mo, &mut a, &b);
+            let (lam, _) = pseudo_step(&mo, &mut a, &b);
             units = mo.mul(units, l);
             // a becomes λ·(a mod b): its factor λ·c_a.
             ca = mo.mul(lam, ca);
@@ -475,29 +479,24 @@ fn euclid_mont(
         core::mem::swap(&mut a, &mut b);
         core::mem::swap(&mut ca, &mut cb);
     }
-    if units != one {
+    if rec.is_none() && units != one {
         // Panics unless every leading coefficient was a unit.
         m.inv_lead(mo.from(units));
     }
     if let Some(rec) = rec {
-        // The true leading coefficients lc / c, the factors inverted together.
-        let n = held.len();
-        let mut pre = Vec::with_capacity(n);
-        let mut acc = one;
-        for &(_, _, c) in &held {
-            pre.push(acc);
-            acc = mo.mul(acc, c);
-        }
-        let mut inv = mo.to(m.inv_lead(mo.from(acc)));
-        // inv = 1 / Π c; walk back: 1/cᵢ = inv·pre[i], then inv *= cᵢ.
-        let mut out = vec![0u64; n];
-        for i in (0..n).rev() {
-            let (_, l, c) = held[i];
-            let ci = mo.mul(inv, pre[i]);
+        // The true leading coefficients lc / c, the factors inverted together. One inverse for
+        // the factors and for the check that every leading coefficient the steps did not invert
+        // was a unit: of the product of both.
+        let all = mo.mul(acc, units);
+        let mut inv = mo.mul(mo.to(m.inv_lead(mo.from(all))), units);
+        // inv = 1 / Π c; walk back: 1/cᵢ = inv·(the product before i), then inv *= cᵢ.
+        let base = rec.len();
+        rec.extend(held.iter().map(|&(d, ..)| (d, 0)));
+        for (&(_, l, c, pre), out) in held.iter().zip(&mut rec[base..]).rev() {
+            let ci = mo.mul(inv, pre);
             inv = mo.mul(inv, c);
-            out[i] = mo.from(mo.mul(l, ci));
+            out.1 = mo.from(mo.mul(l, ci));
         }
-        rec.extend(held.iter().zip(out).map(|(&(d, _, _), l)| (d, l)));
     }
     for x in &mut a {
         *x = mo.from(*x);
@@ -507,12 +506,13 @@ fn euclid_mont(
 
 /// One pseudo-remainder step of Montgomery's form, `len a ∈ {len b, len b + 1}`, `len b ≥ 2`, `n <
 /// 2^62`: `a ← lc(b)^(δ+1)·a - q·b` with the quotient's `δ + 1` coefficients chosen to clear the
-/// top of `a`, trimmed below the length of `b`; returns the factor `lc(b)^(δ+1)`.
-fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> u64 {
+/// top of `a`, trimmed below the length of `b`; returns the factor `lc(b)^(δ+1)` and the quotient
+/// `q`, the constant first (its second coefficient 0 for `δ = 0`).
+fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> (u64, [u64; 2]) {
     let lb = b.len();
     let n = mo.n;
     let lc = b[lb - 1];
-    let lam = if a.len() == lb + 1 {
+    let (lam, q) = if a.len() == lb + 1 {
         let i = lb;
         let q1 = mo.mul(lc, a[i]);
         let q0 = mo.sub(mo.mul(lc, a[i - 1]), mo.mul(a[i], b[lb - 2]));
@@ -526,7 +526,7 @@ fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> u64 {
             let s = lw * u128::from(*x) + nq1 * u128::from(b1) + nq0 * u128::from(b0);
             *x = mo.redc((s >> 64) as u64, s as u64);
         }
-        l2
+        (l2, [q0, q1])
     } else {
         let i = lb - 1;
         let q = a[i];
@@ -536,11 +536,34 @@ fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> u64 {
             let s = lw * u128::from(*x) + nq * u128::from(y);
             *x = mo.redc((s >> 64) as u64, s as u64);
         }
-        lc
+        (lc, [q, 0])
     };
     a.truncate(lb - 1);
     trim(a);
-    lam
+    (lam, q)
+}
+
+/// `d ← λ·d + (q0 + q1·X)·s` in Montgomery's form for `n < 2^62` and `d` no longer than `s`: the
+/// three products of a coefficient summed and reduced by one REDC.
+fn addmul_scaled(mo: &Mont, d: &mut Vec<u64>, s: &[u64], q: [u64; 2], lam: u64) {
+    let [q0, q1] = q.map(u128::from);
+    let lw = u128::from(lam);
+    let red = |p: u128| mo.redc((p >> 64) as u64, p as u64);
+    let ls = s.len();
+    if ls == 0 {
+        for x in d.iter_mut() {
+            *x = red(lw * u128::from(*x));
+        }
+        return;
+    }
+    debug_assert!(d.len() <= ls);
+    d.resize(ls + 1, 0);
+    d[0] = red(lw * u128::from(d[0]) + q0 * u128::from(s[0]));
+    for ((x, &s1), &s0) in d[1..ls].iter_mut().zip(s).zip(&s[1..]) {
+        *x = red(lw * u128::from(*x) + q0 * u128::from(s0) + q1 * u128::from(s1));
+    }
+    d[ls] = red(q1 * u128::from(s[ls - 1]));
+    trim(d);
 }
 
 /// `d += q·s` in Montgomery's form for the short `q`: each coefficient's products summed, two at a
@@ -589,39 +612,81 @@ impl Mont {
 }
 
 /// Euclid's algorithm on `a` and `b`, `len a > len b > 0`, with the product of the quotient
-/// matrices: `(M, g)` with `(a, b) = M (g, 0)`, in Montgomery's form for an odd modulus.
+/// matrices, in Montgomery's form for an odd modulus: `(M, g)` with `Λ·(a, b) = M (g, h)` for a
+/// unit `Λ`, `det M = ±Λ` (the sign in `neg`) and `h` zero or, when the last divisor is a
+/// constant, the remainder before it (the step by a constant is not taken, the constant is `g`).
+/// So `g = ±(M.d·a - M.b·b)`, the cofactors without a division; `g` is then made monic, and the
+/// second column of `M` divided with it.
+///
+/// For `n < 2^62` a step whose quotient has two coefficients, as nearly all have, is the
+/// pseudo-remainder `λ·x - q·y` with `λ = lc(y)²`, and its matrix `[[q, 1], [λ, 0]]`: no inverse,
+/// where a step of the true quotients takes one, which costs as much as the rest of a step on
+/// short polynomials. The leading coefficients not inverted are checked to be units together.
 pub(crate) fn euclid_mat(m: &Nmod, a: &[u64], b: &[u64]) -> (Mat<Vec<u64>>, Vec<u64>) {
     let mo = Mont::new(m);
     let to = |v: &[u64]| -> Vec<u64> { v.iter().map(|&x| mo.to(x)).collect() };
     let (mut x, mut y) = (to(a), to(b));
-    // The columns (c1, c2) of M: M · [[q, 1], [1, 0]] = (c1 q + c2, c1).
+    // The columns (c1, c2) of M: M · [[q, 1], [λ, 0]] = (c1 q + λ c2, c1).
     let one = mo.to(m.red1(1));
-    let (mut c11, mut c21) = (vec![one], Vec::new());
-    let (mut c12, mut c22) = (Vec::new(), vec![one]);
+    // Room for the longest at once: on short polynomials the allocations cost more than the steps.
+    let col = |v: &[u64]| -> Vec<u64> {
+        let mut c = Vec::with_capacity(a.len());
+        c.extend_from_slice(v);
+        c
+    };
+    let (mut c11, mut c21) = (col(&[one]), col(&[]));
+    let (mut c12, mut c22) = (col(&[]), col(&[one]));
     let mut neg = false;
     let mut q = Vec::new();
+    let ff = m.n < (1 << 62);
+    let mut units = one;
     while !y.is_empty() {
-        let l = mo.from(y[y.len() - 1]);
-        let binv = mo.to(m.inv_lead(l));
-        rem_mont(&mo, &mut x, &y, binv, Some(&mut q));
-        trim(&mut q);
-        addmul_mont(&mo, &mut c12, &c11, &q);
-        addmul_mont(&mo, &mut c22, &c21, &q);
+        let lb = y.len();
+        let l = y[lb - 1];
+        if lb == 1 {
+            // A constant divisor: it is the last remainder but zero. As a step of the quotient
+            // 0, the columns change places.
+            core::mem::swap(&mut x, &mut y);
+            core::mem::swap(&mut c11, &mut c12);
+            core::mem::swap(&mut c21, &mut c22);
+            neg = !neg;
+            break;
+        }
+        if ff && x.len() == lb + 1 {
+            let (lam, q2) = pseudo_step(&mo, &mut x, &y);
+            units = mo.mul(units, l);
+            addmul_scaled(&mo, &mut c12, &c11, q2, lam);
+            addmul_scaled(&mo, &mut c22, &c21, q2, lam);
+        } else {
+            let binv = mo.to(m.inv_lead(mo.from(l)));
+            rem_mont(&mo, &mut x, &y, binv, Some(&mut q));
+            trim(&mut q);
+            addmul_mont(&mo, &mut c12, &c11, &q);
+            addmul_mont(&mo, &mut c22, &c21, &q);
+        }
         core::mem::swap(&mut c11, &mut c12);
         core::mem::swap(&mut c21, &mut c22);
         neg = !neg;
         core::mem::swap(&mut x, &mut y);
     }
+    // One inverse makes `g` monic and checks that every leading coefficient the steps did not
+    // invert was a unit: of the product of all. `g` and the second column, which gives it, are
+    // divided by the leading coefficient on the way out of the form (a product of a form and a
+    // residue is a residue).
+    let lead = x[x.len() - 1];
+    let all = mo.from(mo.mul(lead, units));
+    let inv = mo.from(mo.mul(mo.to(m.inv_lead(all)), units));
     let from = |v: Vec<u64>| -> Vec<u64> { v.into_iter().map(|x| mo.from(x)).collect() };
+    let monic = |v: Vec<u64>| -> Vec<u64> { v.into_iter().map(|x| mo.mul(x, inv)).collect() };
     (
         Mat {
             a: from(c11),
-            b: from(c12),
+            b: monic(c12),
             c: from(c21),
-            d: from(c22),
+            d: monic(c22),
             neg,
         },
-        from(x),
+        monic(x),
     )
 }
 
@@ -673,6 +738,26 @@ impl Word {
     }
 }
 
+impl Word {
+    /// The engine of the modulus whose arithmetic `w` is, without the divisions of
+    /// [`new`](Word::new).
+    pub(crate) fn of(w: &WordMod) -> Word {
+        let (gcd, xgcd) = cutoffs(w.n);
+        Word {
+            m: Nmod {
+                n: w.n,
+                d: w.d,
+                v: w.v,
+                s: w.s,
+            },
+            wm: *w,
+            hgcd: HGCD_CUTOFF,
+            gcd,
+            xgcd,
+        }
+    }
+}
+
 impl super::hgcd::Engine for Word {
     type P = Vec<u64>;
     type C = u64;
@@ -699,6 +784,12 @@ impl super::hgcd::Engine for Word {
     }
     fn neg(&self, a: &Vec<u64>) -> Vec<u64> {
         a.iter().map(|&x| self.m.neg(x)).collect()
+    }
+    fn neg_of(&self, mut a: Vec<u64>) -> Vec<u64> {
+        for x in &mut a {
+            *x = self.m.neg(*x);
+        }
+        a
     }
     fn mul(&self, a: &Vec<u64>, b: &Vec<u64>) -> Vec<u64> {
         mul(&self.wm, a, b)
