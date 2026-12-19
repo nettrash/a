@@ -429,7 +429,7 @@ pub(crate) const FRACTION_FREE: usize = 600;
 /// Euclid's algorithm in Montgomery's form for the odd `n`, see [`euclid`]. The steps whose
 /// quotient has one or two coefficients and whose divisor is short (below [`FRACTION_FREE`]) take
 /// the pseudo-remainder `lc(b)^(δ+1)·a - q·b` instead, three products a coefficient summed and
-/// reduced by one REDC (for `n < 2^62`), and no inverse; each remainder is then the true one times
+/// reduced by one REDC (the sum's carries kept for `n ≥ 2^62`), and no inverse; each remainder is then the true one times
 /// a known factor, `c_(i+1) = λᵢ c_(i-1)`, and the leading coefficients recorded are divided by
 /// those factors at the end, all inverted at once (Montgomery's trick), which also checks that
 /// every leading coefficient was a unit.
@@ -445,7 +445,7 @@ fn euclid_mont(
         *x = mo.to(*x);
     }
     let one = mo.to(m.red1(1));
-    let ff = m.n < (1 << 62);
+    let wide = m.n >= (1 << 62);
     // The factors of a and b over the true remainders, and the record in the form: (degree, the
     // leading coefficient held, its factor, the product of the factors before it). Room for
     // every divisor at once: on short polynomials the allocations cost more than the steps.
@@ -467,8 +467,12 @@ fn euclid_mont(
             }
         }
         let delta = a.len().wrapping_sub(lb);
-        if ff && (2..FRACTION_FREE).contains(&lb) && (delta == 0 || delta == 1) && a.len() >= lb {
-            let (lam, _) = pseudo_step(&mo, &mut a, &b);
+        if (2..FRACTION_FREE).contains(&lb) && (delta == 0 || delta == 1) && a.len() >= lb {
+            let (lam, _) = if wide {
+                pseudo_step::<true>(&mo, &mut a, &b)
+            } else {
+                pseudo_step::<false>(&mo, &mut a, &b)
+            };
             units = mo.mul(units, l);
             // a becomes λ·(a mod b): its factor λ·c_a.
             ca = mo.mul(lam, ca);
@@ -504,11 +508,11 @@ fn euclid_mont(
     a
 }
 
-/// One pseudo-remainder step of Montgomery's form, `len a ∈ {len b, len b + 1}`, `len b ≥ 2`, `n <
-/// 2^62`: `a ← lc(b)^(δ+1)·a - q·b` with the quotient's `δ + 1` coefficients chosen to clear the
+/// One pseudo-remainder step of Montgomery's form, `len a ∈ {len b, len b + 1}`, `len b ≥ 2`, with
+/// `W` for `n ≥ 2^62` (see [`Mont::redc3`]): `a ← lc(b)^(δ+1)·a - q·b` with the quotient's `δ + 1` coefficients chosen to clear the
 /// top of `a`, trimmed below the length of `b`; returns the factor `lc(b)^(δ+1)` and the quotient
 /// `q`, the constant first (its second coefficient 0 for `δ = 0`).
-fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> (u64, [u64; 2]) {
+fn pseudo_step<const W: bool>(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> (u64, [u64; 2]) {
     let lb = b.len();
     let n = mo.n;
     let lc = b[lb - 1];
@@ -520,11 +524,13 @@ fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> (u64, [u64; 2]) {
         let (nq1, nq0) = (u128::from(n - q1), u128::from(n - q0));
         let lw = u128::from(l2);
         // a[j] ← L a[j] - q1 b[j-1] - q0 b[j], j = 0 ..= lb - 2.
-        let p0 = lw * u128::from(a[0]) + nq0 * u128::from(b[0]);
-        a[0] = mo.redc((p0 >> 64) as u64, p0 as u64);
+        a[0] = mo.redc3::<W>(lw * u128::from(a[0]), nq0 * u128::from(b[0]), 0);
         for ((x, &b1), &b0) in a[1..lb - 1].iter_mut().zip(&b[..lb - 2]).zip(&b[1..lb - 1]) {
-            let s = lw * u128::from(*x) + nq1 * u128::from(b1) + nq0 * u128::from(b0);
-            *x = mo.redc((s >> 64) as u64, s as u64);
+            *x = mo.redc3::<W>(
+                lw * u128::from(*x),
+                nq1 * u128::from(b1),
+                nq0 * u128::from(b0),
+            );
         }
         (l2, [q0, q1])
     } else {
@@ -533,8 +539,7 @@ fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> (u64, [u64; 2]) {
         let nq = u128::from(n - q);
         let lw = u128::from(lc);
         for (x, &y) in a[..lb - 1].iter_mut().zip(b) {
-            let s = lw * u128::from(*x) + nq * u128::from(y);
-            *x = mo.redc((s >> 64) as u64, s as u64);
+            *x = mo.redc3::<W>(lw * u128::from(*x), nq * u128::from(y), 0);
         }
         (lc, [q, 0])
     };
@@ -543,9 +548,9 @@ fn pseudo_step(mo: &Mont, a: &mut Vec<u64>, b: &[u64]) -> (u64, [u64; 2]) {
     (lam, q)
 }
 
-/// `d ← λ·d + (q0 + q1·X)·s` in Montgomery's form for `n < 2^62` and `d` no longer than `s`: the
-/// three products of a coefficient summed and reduced by one REDC.
-fn addmul_scaled(mo: &Mont, d: &mut Vec<u64>, s: &[u64], q: [u64; 2], lam: u64) {
+/// `d ← λ·d + (q0 + q1·X)·s` in Montgomery's form for `d` no longer than `s`: the three products
+/// of a coefficient summed and reduced by one REDC, with `W` for `n ≥ 2^62` (see [`Mont::redc3`]).
+fn addmul_scaled<const W: bool>(mo: &Mont, d: &mut Vec<u64>, s: &[u64], q: [u64; 2], lam: u64) {
     let [q0, q1] = q.map(u128::from);
     let lw = u128::from(lam);
     let red = |p: u128| mo.redc((p >> 64) as u64, p as u64);
@@ -558,9 +563,13 @@ fn addmul_scaled(mo: &Mont, d: &mut Vec<u64>, s: &[u64], q: [u64; 2], lam: u64) 
     }
     debug_assert!(d.len() <= ls);
     d.resize(ls + 1, 0);
-    d[0] = red(lw * u128::from(d[0]) + q0 * u128::from(s[0]));
+    d[0] = mo.redc3::<W>(lw * u128::from(d[0]), q0 * u128::from(s[0]), 0);
     for ((x, &s1), &s0) in d[1..ls].iter_mut().zip(s).zip(&s[1..]) {
-        *x = red(lw * u128::from(*x) + q0 * u128::from(s0) + q1 * u128::from(s1));
+        *x = mo.redc3::<W>(
+            lw * u128::from(*x),
+            q0 * u128::from(s0),
+            q1 * u128::from(s1),
+        );
     }
     d[ls] = red(q1 * u128::from(s[ls - 1]));
     trim(d);
@@ -603,6 +612,31 @@ fn addmul_mont(mo: &Mont, d: &mut Vec<u64>, s: &[u64], q: &[u64]) {
 }
 
 impl Mont {
+    /// `(p0 + p1 + p2)·2^-64 mod n` for three products of residues below `n` (one factor may be
+    /// `n` itself), by one REDC. Without `W`, for `n < 2^62`, the sum is below `n·2^64` as it
+    /// stands. With `W`, for any odd `n`, it may pass 128 bits: its carries are kept, and the part
+    /// above the low word, below `3n`, loses `n` at most twice before the REDC.
+    #[inline(always)]
+    fn redc3<const W: bool>(&self, p0: u128, p1: u128, p2: u128) -> u64 {
+        if !W {
+            let s = p0 + p1 + p2;
+            return self.redc((s >> 64) as u64, s as u64);
+        }
+        let n = self.n;
+        let (s, c0) = p0.overflowing_add(p1);
+        let (s, c1) = s.overflowing_add(p2);
+        let (hi, lo) = ((s >> 64) as u64, s as u64);
+        let c = u64::from(c0) + u64::from(c1);
+        // The top is c·2^64 + hi.
+        let below = hi < n;
+        let ge = (c > 0) | !below;
+        let h1 = select_unpredictable(ge, hi.wrapping_sub(n), hi);
+        let c = c - u64::from(ge & below);
+        let ge = (c > 0) | (h1 >= n);
+        let h2 = select_unpredictable(ge, h1.wrapping_sub(n), h1);
+        self.redc(h2, lo)
+    }
+
     /// `a + b mod n`.
     #[inline(always)]
     fn add(&self, a: u64, b: u64) -> u64 {
@@ -618,7 +652,7 @@ impl Mont {
 /// So `g = ±(M.d·a - M.b·b)`, the cofactors without a division; `g` is then made monic, and the
 /// second column of `M` divided with it.
 ///
-/// For `n < 2^62` a step whose quotient has two coefficients, as nearly all have, is the
+/// A step whose quotient has two coefficients, as nearly all have, is the
 /// pseudo-remainder `λ·x - q·y` with `λ = lc(y)²`, and its matrix `[[q, 1], [λ, 0]]`: no inverse,
 /// where a step of the true quotients takes one, which costs as much as the rest of a step on
 /// short polynomials. The leading coefficients not inverted are checked to be units together.
@@ -638,7 +672,7 @@ pub(crate) fn euclid_mat(m: &Nmod, a: &[u64], b: &[u64]) -> (Mat<Vec<u64>>, Vec<
     let (mut c12, mut c22) = (col(&[]), col(&[one]));
     let mut neg = false;
     let mut q = Vec::new();
-    let ff = m.n < (1 << 62);
+    let wide = m.n >= (1 << 62);
     let mut units = one;
     while !y.is_empty() {
         let lb = y.len();
@@ -652,11 +686,17 @@ pub(crate) fn euclid_mat(m: &Nmod, a: &[u64], b: &[u64]) -> (Mat<Vec<u64>>, Vec<
             neg = !neg;
             break;
         }
-        if ff && x.len() == lb + 1 {
-            let (lam, q2) = pseudo_step(&mo, &mut x, &y);
+        if x.len() == lb + 1 {
             units = mo.mul(units, l);
-            addmul_scaled(&mo, &mut c12, &c11, q2, lam);
-            addmul_scaled(&mo, &mut c22, &c21, q2, lam);
+            if wide {
+                let (lam, q2) = pseudo_step::<true>(&mo, &mut x, &y);
+                addmul_scaled::<true>(&mo, &mut c12, &c11, q2, lam);
+                addmul_scaled::<true>(&mo, &mut c22, &c21, q2, lam);
+            } else {
+                let (lam, q2) = pseudo_step::<false>(&mo, &mut x, &y);
+                addmul_scaled::<false>(&mo, &mut c12, &c11, q2, lam);
+                addmul_scaled::<false>(&mo, &mut c22, &c21, q2, lam);
+            }
         } else {
             let binv = mo.to(m.inv_lead(mo.from(l)));
             rem_mont(&mo, &mut x, &y, binv, Some(&mut q));

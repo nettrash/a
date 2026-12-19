@@ -464,7 +464,13 @@ fn a_non_unit_divisor_of_a_word_always_panics_in_the_cofactors() {
     // Modulo an odd composite word the steps of the cofactors take no inverse; the product of
     // the leading coefficients, inverted once, still finds the one that is not a unit.
     let mut st = 0x0DD_C0DE_0BAD_0003;
-    for n in [15u64, 3 * ((1 << 50) - 27)] {
+    // The last two from 2^62 and from 2^63, where the sums of a step keep their carries.
+    for n in [
+        15u64,
+        3 * ((1 << 50) - 27),
+        3 * ((1 << 62) + 135),
+        3 * ((1 << 61) - 1),
+    ] {
         for _ in 0..size(20, 2) {
             let la = 3 + below(&mut st, 10) as usize;
             let mut a: Vec<u64> = (0..la).map(|_| below(&mut st, n)).collect();
