@@ -723,3 +723,49 @@ fn resultants_and_gcds_with_gaps_and_a_prime_passed_over() {
         check_gcd(&pa, &pb, &pa.gcd(&pb));
     }
 }
+
+#[test]
+fn rational_gcd_and_cofactors_over_a_long_denominator() {
+    // A gcd of many coefficients with a long leading one, and cofactors over a long resultant:
+    // the coefficients are brought to lowest terms by the part of the denominator that can
+    // cancel. Random coefficients (the part is a few small primes), powers of primes shared
+    // with the denominator, a part longer than a word (a power of two beyond 64 bits), a
+    // coefficient that the denominator divides and one that is zero: against Euclid's algorithm.
+    let mut st = 0x10C6_DE40_0F1A_7E55;
+    for round in 0..size(8, 4) {
+        let len = 10 + round % 5;
+        let mut g: Vec<Number> = exact_poly(&mut st, len, 300).into_coeffs();
+        let lead = g[len - 1].clone();
+        match round % 4 {
+            1 => {
+                let f = Number::from(3u32.pow(5) * 5 * 7);
+                g[len - 1] = &lead * &f;
+                g[1] = &g[1] * &Number::from(9u32);
+                g[2] = &g[2] * &Number::from(3u32 * 7 * 7);
+                g[4] = &g[4] * &f;
+            }
+            2 => {
+                g[len - 1] = &lead << 70;
+                g[0] = &g[0] << 3;
+                g[3] = &g[3] << 90;
+            }
+            3 => {
+                g[5] = &lead * &Number::from(below(&mut st, 1000) + 2);
+                g[2] = Number::from(0u32);
+            }
+            _ => {}
+        }
+        if round % 2 == 1 {
+            g[len - 1] = -g[len - 1].clone();
+        }
+        let g: Polynomial<Rational> = Polynomial::new(g).into();
+        let u: Polynomial<Rational> = exact_poly(&mut st, 10, 40).into();
+        let v: Polynomial<Rational> = exact_poly(&mut st, 9, 40).into();
+        let (a, b) = (&u * &g, &v * &g);
+        let want = euclid_xgcd(&a, &b);
+        assert_eq!(a.gcd(&b), want.0, "round {round}");
+        assert_eq!(a.xgcd(&b), want, "round {round}");
+        let (d, s, t) = a.xgcd(&b);
+        assert_eq!(&(&s * &a) + &(&t * &b), d);
+    }
+}

@@ -113,15 +113,131 @@ fn monic_of(g: Vec<Number>) -> Vec<Rational> {
     if crate::math::rational::is_one(l) {
         return g.into_iter().map(Rational::from).collect();
     }
-    let l = l.clone();
     let n = g.len();
-    let mut r: Vec<Rational> = g
-        .into_iter()
-        .take(n - 1)
-        .map(|x| Rational::new(x, l.clone()))
-        .collect();
+    if n <= CANCEL_MIN || l.bits() <= CANCEL_BITS {
+        let l = l.clone();
+        let mut r: Vec<Rational> = g
+            .into_iter()
+            .take(n - 1)
+            .map(|x| Rational::new(x, l.clone()))
+            .collect();
+        r.push(Rational::from(1));
+        return r;
+    }
+    let sign = Number::new_from_i8(if l.is_negative() { -1 } else { 1 }, l.byte_order());
+    let den = l.abs();
+    let mut g = g;
+    g.truncate(n - 1);
+    let mut r = scaled_by(g, &sign, &den);
     r.push(Rational::from(1));
     r
+}
+
+/// From this many integers [`scaled_by`] looks for the part of the denominator that can cancel:
+/// below, the three gcds of whole numbers that find it cost more than one an integer.
+const CANCEL_MIN: usize = 8;
+
+/// And from a denominator longer than this many bits: a gcd of numbers of a few limbs costs
+/// less than the products and the divisions.
+const CANCEL_BITS: u64 = 256;
+
+/// The divisor `c` of `den`, of one word, that holds every prime `den` shares with an integer
+/// of `v`, to the power it has in `den`: the gcd of any of them and `den` is its gcd with `c`.
+/// `None` when that part is longer than a word, and when it was not worth finding: for a
+/// short denominator, for few integers, and for mixed byte orders.
+///
+/// The primes are those of the gcd of `den` and the product of all the integers, taken modulo
+/// `den`: a product and a division an integer, where a gcd is ten.
+fn cancelling_part(v: &[Number], den: &Number) -> Option<u64> {
+    use crate::math::numbers::{from_limbs, limbs_of, nat};
+    if v.len() < CANCEL_MIN
+        || den.bits() <= CANCEL_BITS
+        || v.iter().any(|x| x.byte_order() != den.byte_order())
+    {
+        return None;
+    }
+    let d = limbs_of(den);
+    let mut p = vec![1u64];
+    let (mut q, mut r, mut t, mut s) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for x in v {
+        let x = limbs_of(x);
+        if x.is_empty() {
+            // Zero is zero over any denominator.
+            continue;
+        }
+        nat::div_rem_into(&mut q, &mut r, &x, &d, &mut s);
+        if r.is_empty() {
+            return None;
+        }
+        nat::mul_into(&mut t, &p, &r, &mut s);
+        while t.last() == Some(&0) {
+            t.pop();
+        }
+        nat::div_rem_into(&mut q, &mut p, &t, &d, &mut s);
+        if p.is_empty() {
+            return None;
+        }
+    }
+    // The primes, then their powers in the denominator: of the squares, until they stay.
+    let mut c = from_limbs(&p, den.byte_order()).gcd(den);
+    loop {
+        if c.bits() > 64 {
+            return None;
+        }
+        let next = (&c * &c).gcd(den);
+        if next == c {
+            return u64::try_from(&c).ok();
+        }
+        c = next;
+    }
+}
+
+/// The rationals `x·num/den` of the integers `x` of `v`, for coprime `num` and `den > 0`.
+///
+/// Each is in lowest terms once the gcd of `x` and `den` is out: a gcd of whole numbers an
+/// integer, or, for many integers over a long denominator, of words, with the part of the
+/// denominator that can cancel at all ([`cancelling_part`]), which is short as a rule.
+fn scaled_by(v: Vec<Number>, num: &Number, den: &Number) -> Vec<Rational> {
+    use crate::math::numbers::limbs_of;
+    use crate::math::rational::{in_order, is_one};
+    if is_one(den) {
+        return v.into_iter().map(|x| Rational::from(&x * num)).collect();
+    }
+    let order = den.byte_order();
+    let num = in_order(num.clone(), order);
+    let Some(c) = cancelling_part(&v, den) else {
+        if is_one(&num) {
+            return v
+                .into_iter()
+                .map(|x| Rational::new(x, den.clone()))
+                .collect();
+        }
+        let f = Rational::from_reduced(num, den.clone());
+        return v.into_iter().map(|x| &Rational::from(x) * &f).collect();
+    };
+    let plain = is_one(&num);
+    let times = |x: Number| if plain { x } else { &x * &num };
+    v.into_iter()
+        .map(|x| {
+            if x.is_zero() {
+                return Rational::from(x);
+            }
+            let g = if c == 1 {
+                1
+            } else {
+                let r = limbs_of(&x).iter().rev().fold(0u64, |r, &l| {
+                    ((u128::from(r) << 64 | u128::from(l)) % u128::from(c)) as u64
+                });
+                zz::gcd_word(r, c)
+            };
+            if g == 1 {
+                Rational::from_reduced(times(x), den.clone())
+            } else {
+                let g = in_order(Number::from(g), order);
+                Rational::from_reduced(times(&x / &g), den / &g)
+            }
+        })
+        .collect()
 }
 
 /// The numerators of the coefficients `c` (not empty) over their least common denominator, in
@@ -194,10 +310,10 @@ pub(crate) fn rational_xgcd(
         let r = Rational::from(r);
         let fs = (&r * &ca).recip();
         let ft = (&r * &cb).recip();
-        (
-            Polynomial::new(s).map(|x| &Rational::from(x.clone()) * &fs),
-            Polynomial::new(t).map(|x| &Rational::from(x.clone()) * &ft),
-        )
+        let scaled = |v: Vec<Number>, f: &Rational| -> Polynomial<Rational> {
+            Polynomial::new(scaled_by(v, f.numer(), f.denom()))
+        };
+        (scaled(s, &fs), scaled(t, &ft))
     };
     (monic_of(g0.into_coeffs()), s.into_coeffs(), t.into_coeffs())
 }

@@ -20,9 +20,7 @@
 //! The resultant is the multimodular one: modulo enough primes for Hadamard's bound, joined by
 //! the Chinese remainder theorem.
 
-use super::hgcd;
-use super::modpoly::resultant_in;
-use super::nmod::{Mont, Nmod, Word, gcd_mont, resultant_mont};
+use super::nmod::{Cols, Mont, Nmod, gcd_mont, resultant_mont, xgcd_res_mont};
 use crate::math::numbers::{
     ByteOrder, Number, from_limbs, is_prime_u64, limbs_of, nat, push_limbs,
 };
@@ -126,9 +124,11 @@ impl Int {
                 self.neg = false;
             }
             Ordering::Less => {
-                let mut r = x.to_vec();
-                sub_mag(&mut r, &self.m);
-                self.m = r;
+                // x - self in place, in the vector the integer has.
+                self.m.resize(x.len(), 0);
+                let borrow = nat::sub_from(&mut self.m, x);
+                debug_assert!(!borrow);
+                trim(&mut self.m);
                 self.neg = xneg;
             }
         }
@@ -462,50 +462,6 @@ fn garner(p: &[u64], cinv: &[u64], r: &[u64]) -> Number {
 /// remainder tree of [`Number::crt`].
 const GARNER_MAX: usize = 256;
 
-/// Remainders by the prime `p`: the powers of `2^64` modulo `p`, for the sum of each limb times its
-/// power, three words summed and reduced once.
-pub(crate) struct Table {
-    /// The modulus.
-    pub(crate) m: Word,
-    /// `2^(64 i) mod p`.
-    pow: Vec<u64>,
-}
-
-impl Table {
-    /// The table modulo `p` for integers of up to `limbs` limbs.
-    pub(crate) fn new(p: u64, limbs: usize) -> Table {
-        let m = Word::new(p);
-        let b = m.m.red2(1, 0);
-        let mut pow = Vec::with_capacity(limbs.max(1));
-        let mut x = m.m.red1(1);
-        for _ in 0..limbs.max(1) {
-            pow.push(x);
-            x = m.m.mul(x, b);
-        }
-        Table { m, pow }
-    }
-
-    /// The magnitude `x` modulo `p`.
-    #[inline]
-    fn mag(&self, x: &[u64]) -> u64 {
-        mag_mod(&self.m.m, &self.pow, x)
-    }
-
-    /// `x` modulo `p`, in `0..p`.
-    #[inline]
-    pub(crate) fn int(&self, x: &Int) -> u64 {
-        let r = self.mag(&x.m);
-        if x.neg { self.m.m.neg(r) } else { r }
-    }
-
-    /// The polynomial modulo `p`, trimmed.
-    pub(crate) fn poly(&self, c: &[Int]) -> Vec<u64> {
-        let mut r: Vec<u64> = c.iter().map(|x| self.int(x)).collect();
-        super::nmod::trim(&mut r);
-        r
-    }
-}
-
 /// The residues `r` (modulo the prime `p` of `nm`) taken into the images `h` modulo `m`, in the
 /// symmetric residues: `h + m·t` with `t = (r - h)/m mod p` in `(-p/2, p/2]`; whether any
 /// changed. `m` becomes `m·p`. `pow` holds powers of `2^64` modulo `p` (or is empty) and grows;
@@ -519,8 +475,24 @@ fn crt_step(
     tmp: &mut Vec<u64>,
 ) -> bool {
     grow_powers(nm, pow, m.len() + 2);
-    let p = nm.n;
     let minv = nm.inv_lead(mag_mod(nm, pow, m));
+    let changed = crt_apply(h, m, r, nm, pow, tmp, minv);
+    mul_add_1(m, nm.n, 0);
+    changed
+}
+
+/// The step of [`crt_step`] on one vector of images, `minv` the inverse of `m` modulo `p` and
+/// `pow` long enough for `m`; `m` is left as it is, for the other vectors of the same step.
+fn crt_apply(
+    h: &mut [Int],
+    m: &[u64],
+    r: &[u64],
+    nm: &Nmod,
+    pow: &[u64],
+    tmp: &mut Vec<u64>,
+    minv: u64,
+) -> bool {
+    let p = nm.n;
     let mut changed = false;
     for (x, &ri) in h.iter_mut().zip(r) {
         let hx = mag_mod(nm, pow, &x.m);
@@ -534,27 +506,25 @@ fn crt_step(
         mul_1_into(tmp, m, mag);
         x.add_signed(tmp, neg);
     }
-    mul_add_1(m, p, 0);
     changed
 }
 
 /// The symmetric residues of `r` modulo `p`.
 fn symmetric(r: &[u64], p: u64) -> Vec<Int> {
+    symmetric_for(r, p, 1)
+}
+
+/// The symmetric residues of `r` modulo `p`, each with room for `limbs` limbs: for images that
+/// will be joined with those of that many primes, without growing on the way.
+fn symmetric_for(r: &[u64], p: u64, limbs: usize) -> Vec<Int> {
     r.iter()
         .map(|&x| {
-            if x == 0 {
-                Int::default()
-            } else if x > p / 2 {
-                Int {
-                    neg: true,
-                    m: vec![p - x],
-                }
-            } else {
-                Int {
-                    neg: false,
-                    m: vec![x],
-                }
+            let mut m = Vec::with_capacity(limbs);
+            let neg = x > p / 2;
+            if x != 0 {
+                m.push(if neg { p - x } else { x });
             }
+            Int { neg, m }
         })
         .collect()
 }
@@ -1342,59 +1312,80 @@ pub(crate) fn resultant(a: &[Number], b: &[Number]) -> Number {
 }
 
 /// `(s, t, r)` with `s·a + t·b = r`, `r = res(a, b)` not zero, `deg s < deg b`, `deg t < deg a`,
-/// for the coprime integer polynomials `a` and `b` of degree at least 1: the cofactors of the
-/// extended gcds modulo primes below `2^62` times the resultants there, joined by the Chinese
-/// remainder theorem past Hadamard's bound, which bounds every minor of the Sylvester matrix and so
-/// the coefficients of `s` and `t` (Cramer's rule). The primes that divide the resultant are passed
-/// over.
+/// for the coprime integer polynomials `a` and `b` of degree at least 1: the cofactors and the
+/// resultant modulo primes below `2^62`, one pass of Euclid's sequence each
+/// ([`xgcd_res_mont`]), joined by the Chinese remainder theorem past Hadamard's bound, which
+/// bounds every minor of the Sylvester matrix and so the coefficients of `s` and `t` (Cramer's
+/// rule). The primes that divide the resultant are passed over. While none is, the inverse that
+/// joins a prime to those before it is the one kept from call to call.
 pub(crate) fn xgcd_coprime(a: &[Number], b: &[Number]) -> (Vec<Number>, Vec<Number>, Number) {
-    let (a, b) = (ints(a), ints(b));
     let (la, lb) = (a.len(), b.len());
-    let norm = |c: &[Int]| log2_norm(c.iter().map(|x| &x.m[..]));
-    let bound = (lb - 1) as f64 * norm(&a) + (la - 1) as f64 * norm(&b) + 2.0;
-    let limbs = a.iter().chain(&b).map(|x| x.m.len()).max().unwrap_or(1);
-    let mut hs: Vec<Int> = vec![Int::default(); lb - 1];
-    let mut ht: Vec<Int> = vec![Int::default(); la - 1];
-    let mut hr: Vec<Int> = vec![Int::default()];
+    let (a, b) = (Flat::of(a), Flat::of(b));
+    let bound = (lb - 1) as f64 * log2_norm(a.mags()) + (la - 1) as f64 * log2_norm(b.mags()) + 2.0;
+    let limbs = a.limbs.max(b.limbs);
+    let want = (bound / 61.99) as usize + 1;
+    let kept = want <= INVERSES_MAX;
+    let mut hs: Vec<Int> = Vec::new();
+    let mut ht: Vec<Int> = Vec::new();
+    let mut hr: Vec<Int> = Vec::new();
     let mut m: Vec<u64> = Vec::new();
-    let mut tmp: Vec<u64> = Vec::new();
+    let (mut xa, mut xb) = (Vec::with_capacity(la), Vec::with_capacity(lb));
+    let (mut pow, mut tmp) = (Vec::new(), Vec::new());
+    let mut w = Cols::default();
+    // Whether the primes taken are the first of the cache, none passed over.
+    let mut first = true;
     let mut bits = 0.0;
-    for p in Primes::new() {
+    let (mut at, mut taken) = (0, 0usize);
+    'primes: loop {
+        let block = primes_block(at, want.saturating_sub(taken).max(1), kept);
+        at += block.len();
+        for &[p, c] in &block {
+            if bits > bound {
+                break 'primes;
+            }
+            let nm = Nmod::new(p);
+            let mo = Mont::new(&nm);
+            pow.clear();
+            grow_powers(&nm, &mut pow, limbs);
+            a.reduce(&nm, &mo, &pow, &mut xa);
+            b.reduce(&nm, &mo, &pow, &mut xb);
+            if xa.len() != la || xb.len() != lb {
+                first = false;
+                continue;
+            }
+            let Some(r) = xgcd_res_mont(&nm, &mo, &mut xa, &mut xb, &mut w) else {
+                first = false;
+                continue;
+            };
+            w.s.resize(lb - 1, 0);
+            w.t.resize(la - 1, 0);
+            if m.is_empty() {
+                hs = symmetric_for(&w.s, p, want + 1);
+                ht = symmetric_for(&w.t, p, want + 1);
+                hr = symmetric_for(&[r], p, want + 1);
+                m.push(p);
+            } else {
+                grow_powers(&nm, &mut pow, m.len() + 2);
+                let minv = if kept && first {
+                    c
+                } else {
+                    nm.inv_lead(mag_mod(&nm, &pow, &m))
+                };
+                crt_apply(&mut hs, &m, &w.s, &nm, &pow, &mut tmp, minv);
+                crt_apply(&mut ht, &m, &w.t, &nm, &pow, &mut tmp, minv);
+                crt_apply(&mut hr, &m, &[r], &nm, &pow, &mut tmp, minv);
+                mul_add_1(&mut m, p, 0);
+            }
+            taken += 1;
+            bits += (p as f64).log2();
+        }
         if bits > bound {
             break;
         }
-        let mut t = Table::new(p, limbs);
-        let (ap, bp) = (t.poly(&a), t.poly(&b));
-        if ap.len() != la || bp.len() != lb {
-            continue;
-        }
-        let r = resultant_in(&t.m, &ap, &bp);
-        if r == 0 {
-            continue;
-        }
-        let (g, s, u) = hgcd::xgcd(&t.m, &ap, &bp);
-        debug_assert!(g.len() == 1);
-        let w = &t.m.m;
-        let f = w.mul(w.inv_lead(g[0]), r);
-        let scaled = |v: &[u64], len: usize| -> Vec<u64> {
-            let mut out: Vec<u64> = v.iter().map(|&x| w.mul(x, f)).collect();
-            out.resize(len, 0);
-            out
-        };
-        let (s, u) = (scaled(&s, lb - 1), scaled(&u, la - 1));
-        if m.is_empty() {
-            hs = symmetric(&s, p);
-            ht = symmetric(&u, p);
-            hr = symmetric(&[r], p);
-            m = vec![p];
-        } else {
-            let mut m2 = m.clone();
-            crt_step(&mut hs, &mut m2, &s, &t.m.m, &mut t.pow, &mut tmp);
-            let mut m3 = m.clone();
-            crt_step(&mut ht, &mut m3, &u, &t.m.m, &mut t.pow, &mut tmp);
-            crt_step(&mut hr, &mut m, &[r], &t.m.m, &mut t.pow, &mut tmp);
-        }
-        bits += (p as f64).log2();
     }
     (numbers(&hs), numbers(&ht), hr[0].number())
 }
+
+/// Up to this many primes a multimodular algorithm asks the cache for the inverses that join
+/// each prime to those before it: they cost the cache a product of all the primes before, once.
+const INVERSES_MAX: usize = 1024;

@@ -741,6 +741,118 @@ pub(crate) fn gcd_mont(m: &Nmod, mo: &Mont, a: &mut Vec<u64>, b: &mut Vec<u64>) 
     }
 }
 
+/// The working vectors of [`xgcd_res_mont`], kept from prime to prime: the columns of the matrix
+/// of the steps and a quotient; the cofactors are left in `s` and `t`.
+#[derive(Default)]
+pub(crate) struct Cols {
+    /// The matrix, by columns.
+    c: [Vec<u64>; 4],
+    /// A quotient.
+    q: Vec<u64>,
+    /// The cofactor of `a`, as residues.
+    pub(crate) s: Vec<u64>,
+    /// The cofactor of `b`, as residues.
+    pub(crate) t: Vec<u64>,
+}
+
+/// The resultant `r` of `a` and `b` modulo the odd prime `n < 2^62` of `m` and, when it is not
+/// zero, the cofactors with `s·a + t·b = r`, `deg s < deg b` and `deg t < deg a`, left in `w.s`
+/// and `w.t`, trimmed: all three as residues. `a` and `b` are in Montgomery's form, trimmed and
+/// not zero, not both constants, and are used up. `None` when the resultant is zero.
+///
+/// One pass of Euclid's sequence by the pseudo-remainders of [`resultant_mont`], with the matrix
+/// of the steps as [`euclid_mat`] keeps it: the last remainder, a constant `c`, is
+/// `±(M.d·a - M.b·b)` exactly, and the resultant `c^deg x` times the powers the steps record,
+/// so the cofactors are those of `c` times `r/c`: one inverse, of the divisors' powers.
+pub(crate) fn xgcd_res_mont(
+    m: &Nmod,
+    mo: &Mont,
+    a: &mut Vec<u64>,
+    b: &mut Vec<u64>,
+    w: &mut Cols,
+) -> Option<u64> {
+    debug_assert!(m.n < (1 << 62) && !a.is_empty() && !b.is_empty());
+    debug_assert!(a.len().max(b.len()) >= 2);
+    let one = mo.to(1);
+    let [c11, c12, c21, c22] = &mut w.c;
+    for (c, v) in [
+        (&mut *c11, one),
+        (&mut *c12, 0),
+        (&mut *c21, 0),
+        (&mut *c22, one),
+    ] {
+        c.clear();
+        if v != 0 {
+            c.push(v);
+        }
+    }
+    let (mut num, mut den) = (one, one);
+    // Of the resultant, and of the matrix's determinant.
+    let (mut minus, mut neg) = (false, false);
+    if a.len() < b.len() {
+        // A step of the quotient 0.
+        minus = (a.len() - 1) & (b.len() - 1) & 1 == 1;
+        core::mem::swap(a, b);
+        core::mem::swap(c11, c12);
+        core::mem::swap(c21, c22);
+        neg = true;
+    }
+    let f = loop {
+        let (la, lb) = (a.len(), b.len());
+        if lb == 0 {
+            return None;
+        }
+        let l = b[lb - 1];
+        if lb == 1 {
+            // res(a, c) = c^deg a, and the cofactors are those of c: times c^(deg a - 1).
+            break mo.mul(num, mo.pow(l, la - 2, one));
+        }
+        minus ^= (la - 1) & (lb - 1) & 1 == 1;
+        if la - lb == 1 {
+            let (lam, q) = pseudo_step::<false>(mo, a, b);
+            if a.is_empty() {
+                return None;
+            }
+            den = mo.mul(den, mo.pow(l, lb - 2 + a.len() - 1, one));
+            addmul_scaled::<false>(mo, c12, c11, q, lam);
+            addmul_scaled::<false>(mo, c22, c21, q, lam);
+        } else {
+            let binv = mo.to(m.inv_lead(mo.from(l)));
+            rem_mont(mo, a, b, binv, Some(&mut w.q));
+            if a.is_empty() {
+                return None;
+            }
+            num = mo.mul(num, mo.pow(l, la - a.len(), one));
+            trim(&mut w.q);
+            addmul_mont(mo, c12, c11, &w.q);
+            addmul_mont(mo, c22, c21, &w.q);
+        }
+        core::mem::swap(c11, c12);
+        core::mem::swap(c21, c22);
+        neg = !neg;
+        core::mem::swap(a, b);
+    };
+    let f = if den == one {
+        f
+    } else {
+        mo.mul(f, mo.to(m.inv_lead(mo.from(den))))
+    };
+    // The constant divisor c = b[0] is the remainder after a step of the quotient 0: of the
+    // first column, with the sign turned; the resultant is its cofactors' r/c times c.
+    let out = |v: &[u64], flip: bool, o: &mut Vec<u64>| {
+        o.clear();
+        o.extend(v.iter().map(|&x| {
+            let y = mo.from(mo.mul(x, f));
+            if flip && y != 0 { mo.n - y } else { y }
+        }));
+        trim(o);
+    };
+    out(c21, neg == minus, &mut w.s);
+    out(c11, neg != minus, &mut w.t);
+    let r = mo.from(mo.mul(f, b[0]));
+    Some(if minus && r != 0 { mo.n - r } else { r })
+}
+
 /// Euclid's algorithm on `a` and `b`, `len a > len b > 0`, with the product of the quotient
 /// matrices, in Montgomery's form for an odd modulus: `(M, g)` with `Λ·(a, b) = M (g, h)` for a
 /// unit `Λ`, `det M = ±Λ` (the sign in `neg`) and `h` zero or, when the last divisor is a
