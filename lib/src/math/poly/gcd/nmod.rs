@@ -746,21 +746,41 @@ pub(crate) struct Word {
 
 /// Below this degree the half gcd on words takes Euclid's steps.
 pub(crate) const HGCD_CUTOFF: usize = 100;
-/// Below this degree the gcd on words is Euclid's, for a modulus of 35 to 63 bits.
-pub(crate) const GCD_CUTOFF: usize = 3000;
-/// Below this degree the extended gcd on words is Euclid's, for a modulus of 35 to 63 bits.
-pub(crate) const XGCD_CUTOFF: usize = 1500;
-
-/// The degrees below which the gcd and the extended gcd modulo `n` are Euclid's. The half gcd's
-/// products cost with the number of transform primes, which grows with the bits of `n`, while a
-/// step of Euclid's costs about the same for every `n` below 2^63 and more from 2^63. Measured on an
-/// Apple M4 Max at 17, 24, 30, 40, 50, 63 and 64 bits.
+/// The lengths of the divisor up to which the gcd (and the resultant) and the extended gcd modulo
+/// `n` are Euclid's. The half gcd's products cost with the number of transform primes, which
+/// grows with the bits of `n`, while a step of Euclid's costs about the same for every `n` below
+/// 2^62, and more from there (the sums of a step keep their carries) and from 2^63 (the
+/// remainders clear one coefficient at a time).
+///
+/// The two cross where the processor puts them: a step of Euclid's is multiplications of words,
+/// which an Apple M4 runs about twice as fast against its transforms as an AMD EPYC 7763 or 9V74
+/// does, with an EPYC 9V45 and an Intel Xeon 6975P-C between them (the Xeon near the M4 from 30
+/// bits). Measured by `numbers-wb polygcd` (`bench/`) on those five: one round of the half gcd
+/// before the steps against the steps alone, at 17, 24, 30, 40, 50, 61, 63 and 64 bits. The
+/// crossovers of x86-64 are between those of its processors, the geometric mean of the least and
+/// the greatest, which costs the processors at either end a fifth to a third at the lengths
+/// between.
+///
+/// The extended gcd crosses at about half the length on coprime operands that it does on
+/// operands with a common factor of half their degree (its cofactors are as long as the
+/// quotients are many); its crossover is between the two, where the slower way costs each about
+/// the same, a fifth at most.
 fn cutoffs(n: u64) -> (usize, usize) {
-    match 64 - n.leading_zeros() {
-        0..=26 => (1000, 600),
-        27..=34 => (1900, 950),
-        35..=63 => (GCD_CUTOFF, XGCD_CUTOFF),
-        _ => (2000, 850),
+    let bits = 64 - n.leading_zeros();
+    let x86 = cfg!(target_arch = "x86_64");
+    match bits {
+        0..=26 if x86 => (560, 230),
+        0..=26 => (1300, 480),
+        27..=34 if x86 => (1240, 380),
+        27..=34 => (1900, 800),
+        35..=45 if x86 => (1600, 530),
+        35..=45 => (2800, 1200),
+        _ if n < (1 << 62) && x86 => (2200, 700),
+        _ if n < (1 << 62) => (3000, 1250),
+        63 if x86 => (2600, 430),
+        63 => (3400, 600),
+        _ if x86 => (1400, 430),
+        _ => (2000, 600),
     }
 }
 
