@@ -1079,6 +1079,19 @@ pub(in super::super) fn read_limbs(x: &Number, out: &mut [core::mem::MaybeUninit
     n.div_ceil(8)
 }
 
+/// Appends the limbs of the magnitude of `x` to `out`, the least significant first, without zeros
+/// at the top, and returns how many: [`limbs_of`] without a vector of its own.
+#[inline]
+pub(crate) fn push_limbs(x: &Number, out: &mut Vec<u64>) -> usize {
+    let n = x.significant().div_ceil(8);
+    out.reserve(n);
+    let k = read_limbs(x, &mut out.spare_capacity_mut()[..n]);
+    debug_assert!(k == n);
+    // SAFETY: `read_limbs` wrote the `n` limbs past the length, inside the capacity reserved.
+    unsafe { out.set_len(out.len() + n) };
+    n
+}
+
 /// The non-negative number of the limbs `x`, the least significant first, in the byte order
 /// `order`, in the shortest form.
 pub(crate) fn from_limbs(x: &[u64], order: ByteOrder) -> Number {

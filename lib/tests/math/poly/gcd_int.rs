@@ -543,3 +543,183 @@ fn many_primes_for_long_coefficients() {
         assert_eq!(h, qa.gcd(&qb));
     }
 }
+
+/// A random integer of exactly `bits` bits, of either sign.
+fn exact(st: &mut u64, bits: u32) -> Number {
+    let mut x = Number::from(1u8);
+    let mut left = bits - 1;
+    while left > 0 {
+        let k = left.min(32);
+        x = &(&x << (k as usize)) + &Number::from(xorshift(st) >> (64 - k));
+        left -= k;
+    }
+    if below(st, 2) == 1 { -x } else { x }
+}
+
+/// A polynomial of `len` coefficients of exactly `bits` bits.
+fn exact_poly(st: &mut u64, len: usize, bits: u32) -> Polynomial<Number> {
+    Polynomial::new((0..len).map(|_| exact(st, bits)).collect())
+}
+
+#[test]
+fn resultants_by_the_chain_and_by_the_primes() {
+    // The resultant is the last subresultant for the shortest polynomials and multimodular past
+    // a length that grows with the coefficients (2 below 48 bits, 4 below 100, 5 below 200, 6
+    // below 450, 7 above): both sides of every boundary against the Sylvester determinant, in
+    // both orders, and 0 with a common factor. The primes' residues are joined on words with
+    // inverses kept from call to call, so every size is taken twice.
+    let mut st = 0x5EED_0F7E_5017_A27C;
+    let (sizes, lens): (&[u32], std::ops::RangeInclusive<usize>) = if cfg!(miri) {
+        (&[20, 64], 2..=3)
+    } else {
+        (
+            &[20, 47, 48, 64, 99, 100, 130, 199, 200, 300, 449, 450, 520],
+            2..=8,
+        )
+    };
+    let c = ints(&[-3, 1]);
+    for &bits in sizes {
+        for n in lens.clone() {
+            for _ in 0..2 {
+                let a = exact_poly(&mut st, n + 1, bits);
+                let b = exact_poly(&mut st, n, bits);
+                let r = a.resultant(&b);
+                assert_eq!(r, sylvester(&a, &b), "res at {bits} bits, {n} coefficients");
+                let swapped = if n & (n - 1) & 1 == 1 { -&r } else { r.clone() };
+                assert_eq!(b.resultant(&a), swapped, "order at {bits} bits, {n}");
+                assert!((&a * &c).resultant(&(&b * &c)).is_zero());
+            }
+        }
+    }
+}
+
+#[test]
+fn gcd_of_short_polynomials_at_every_size() {
+    // The heuristic gcd reads its quotients' digits in a base 2^s that follows the coefficients:
+    // every size from 40 to 140 bits, so that s passes the multiples of 64, and the lengths on
+    // both sides of where the multimodular algorithm takes over (8 coefficients; 5 from 512
+    // bits).
+    let mut st = 0x0D16_175A_7E4E_2751;
+    let sizes: Vec<u32> = if cfg!(miri) {
+        vec![40, 64]
+    } else {
+        (40..=140).chain([255, 256, 257, 500, 520, 1100]).collect()
+    };
+    let shapes: &[(usize, usize, usize)] = if cfg!(miri) {
+        &[(2, 2, 3)]
+    } else {
+        &[(2, 2, 3), (3, 3, 2), (2, 4, 4), (4, 5, 6), (3, 7, 6)]
+    };
+    for &bits in &sizes {
+        for &(lg, la, lb) in shapes {
+            let g = exact_poly(&mut st, lg, bits / 2);
+            let a = &exact_poly(&mut st, la, bits - bits / 2) * &g;
+            let b = &exact_poly(&mut st, lb, bits - bits / 2) * &g;
+            let h = a.gcd(&b);
+            check_gcd(&a, &b, &h);
+            assert_eq!(b.gcd(&a), h, "order at {bits} bits");
+            assert!(h.degree() >= g.degree());
+        }
+    }
+}
+
+#[test]
+fn rational_gcd_over_mixed_denominators() {
+    // Coefficients in words with denominators that differ (the primitive part on words), and
+    // with a long one among them (on numbers): the primitive part, the gcd and the cofactors
+    // against Euclid's algorithm on the core's division.
+    let mut st = 0x0DE7_0417_A702_5EED;
+    let word = |st: &mut u64| {
+        let num = Number::from(below(st, 2000)) - Number::from(1000u32);
+        Rational::new(num, Number::from(1 + below(st, 40)))
+    };
+    for round in 0..size(40, 3) {
+        let long = round % 3 == 2;
+        let mut make = |len: usize| -> Polynomial<Rational> {
+            let mut c: Vec<Rational> = (0..len).map(|_| word(&mut st)).collect();
+            if long {
+                let at = below(&mut st, len as u64) as usize;
+                c[at] = rational(&mut st, 14);
+            }
+            while c.last().is_some_and(Rational::is_zero) {
+                *c.last_mut().unwrap() = word(&mut st);
+            }
+            Polynomial::new(c)
+        };
+        let g = make(1 + round % 4);
+        let a = &make(2 + round % 5) * &g;
+        let b = &make(1 + round % 6) * &g;
+        for p in [&a, &b] {
+            let (c, q) = p.to_primitive();
+            assert_eq!(q.content(), Number::from(1));
+            assert!(!q.leading().unwrap().is_negative());
+            let back: Polynomial<Rational> = q.into();
+            assert_eq!(&back.scale(&c), p);
+        }
+        let want = euclid_xgcd(&a, &b);
+        assert_eq!(a.gcd(&b), want.0);
+        assert_eq!(a.xgcd(&b), want);
+    }
+}
+
+#[test]
+fn resultants_and_gcds_with_gaps_and_a_prime_passed_over() {
+    // Quotients of more than two coefficients (a first step across a gap of degrees, and sparse
+    // polynomials whose remainders fall by more than one) take the true remainders modulo each
+    // prime; and a leading coefficient that the first prime below 2^62 divides (2^62 - 57) makes
+    // the algorithms pass that prime over, the residues then joined without the kept inverses.
+    let mut st = 0x6A95_0F0D_E67E_E500;
+    let top = Number::from((1u64 << 62) - 57);
+    let rounds = size(12, 1);
+    let bits = if cfg!(miri) { 20 } else { 64 };
+    for round in 0..rounds {
+        // A gap at the first step.
+        let a = exact_poly(&mut st, 10 + round % 3, bits);
+        let b = exact_poly(&mut st, 6, bits);
+        assert_eq!(a.resultant(&b), sylvester(&a, &b), "gap, round {round}");
+        // Sparse: x^9 + c against x^6 + d x + e.
+        let mut sa = vec![Number::from(0); 10];
+        sa[0] = exact(&mut st, bits);
+        sa[9] = exact(&mut st, bits);
+        let mut sb = vec![Number::from(0); 7];
+        sb[0] = exact(&mut st, bits);
+        sb[1] = exact(&mut st, bits);
+        sb[6] = exact(&mut st, bits);
+        let (sa, sb) = (Polynomial::new(sa), Polynomial::new(sb));
+        assert_eq!(
+            sa.resultant(&sb),
+            sylvester(&sa, &sb),
+            "sparse, round {round}"
+        );
+        // The first prime divides a leading coefficient.
+        let mut ca = exact_poly(&mut st, 8, bits).into_coeffs();
+        ca[7] = &top * &Number::from(1 + below(&mut st, 5));
+        let pa = Polynomial::new(ca);
+        let pb = exact_poly(&mut st, 7, bits);
+        assert_eq!(
+            pa.resultant(&pb),
+            sylvester(&pa, &pb),
+            "prime, round {round}"
+        );
+        assert_eq!(
+            pb.resultant(&pa),
+            sylvester(&pb, &pa),
+            "prime, round {round}"
+        );
+        // The same shapes with a common factor, through the gcd.
+        let g = exact_poly(&mut st, 3, bits / 2);
+        for (x, y) in [(&a, &b), (&sa, &sb), (&pa, &pb)] {
+            let (x, y) = (x * &g, y * &g);
+            let h = x.gcd(&y);
+            check_gcd(&x, &y, &h);
+            assert_eq!(y.gcd(&x), h);
+        }
+        // A long polynomial against a short one: a gap inside the gcd's own steps.
+        let (x, y) = (
+            &exact_poly(&mut st, 10, bits) * &g,
+            &exact_poly(&mut st, 2, bits) * &g,
+        );
+        check_gcd(&x, &y, &x.gcd(&y));
+        check_gcd(&pa, &pb, &pa.gcd(&pb));
+    }
+}

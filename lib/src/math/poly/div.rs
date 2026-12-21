@@ -345,25 +345,106 @@ impl Polynomial<Rational> {
         if self.c.is_empty() {
             return (Rational::default(), Polynomial::zero());
         }
-        let mut den = Number::from(1u8);
-        for c in &self.c {
-            let d = c.denom();
-            let g = den.gcd(d);
-            den = &den / &g * d;
-        }
-        let ints: Vec<Number> = self
-            .c
-            .iter()
-            .map(|c| c.numer() * &(&den / c.denom()))
-            .collect();
-        let ints = Polynomial::new(ints);
-        let p = ints.primitive_part();
-        let mut g = ints.content();
-        if ints.c.last().is_some_and(Number::is_negative) {
-            g = -g;
-        }
+        let (g, den, p) = primitive_of(&self.c);
         (Rational::new(g, den), p)
     }
+}
+
+/// `(g, d, p)` with the polynomial of the coefficients `c` (not empty, the last not zero) equal to
+/// `(g/d)·p`: `d` the least common denominator, `g` the content of the numerators over it, with
+/// the sign of the leading coefficient, and `p` primitive with a positive leading coefficient.
+/// `g/d` is not reduced. A denominator that is the common one so far, as all are in a polynomial
+/// that was scaled by one constant, costs a comparison, and the content is found once.
+pub(crate) fn primitive_of(c: &[Rational]) -> (Number, Number, Polynomial<Number>) {
+    if let Some(r) = primitive_of_words(c) {
+        return r;
+    }
+    let den = common_denominator(c);
+    let mut ints: Vec<Number> = c
+        .iter()
+        .map(|x| {
+            if *x.denom() == den {
+                x.numer().clone()
+            } else {
+                x.numer() * &(&den / x.denom())
+            }
+        })
+        .collect();
+    let mut g = Number::default();
+    for x in &ints {
+        g = g.gcd(x);
+        if crate::math::rational::is_one(&g) {
+            break;
+        }
+    }
+    if ints.last().is_some_and(Number::is_negative) {
+        g = -g;
+    }
+    if !crate::math::rational::is_one(&g) {
+        for x in &mut ints {
+            *x = x.div_exact(&g);
+        }
+    }
+    (g, den, Polynomial { c: ints })
+}
+
+/// The least common denominator of the coefficients `c`, not empty. A denominator that is the
+/// common one so far costs a comparison.
+pub(crate) fn common_denominator(c: &[Rational]) -> Number {
+    let mut den = c[0].denom().clone();
+    for x in &c[1..] {
+        let d = x.denom();
+        if *d == den {
+            continue;
+        }
+        let g = den.gcd(d);
+        if g != *d {
+            den = &den / &g * d;
+        }
+    }
+    den
+}
+
+/// [`primitive_of`] on words, for coefficients whose parts fit in 64 bits when the common
+/// denominator and the numerators over it do too; `None` otherwise.
+fn primitive_of_words(c: &[Rational]) -> Option<(Number, Number, Polynomial<Number>)> {
+    use super::gcd::zz::gcd_word;
+    let mut den = 1u64;
+    for x in c {
+        let d = x.word()?.den;
+        if d != den {
+            den = (den / gcd_word(den, d)).checked_mul(d)?;
+        }
+    }
+    let mut vals: Vec<u64> = Vec::with_capacity(c.len());
+    let mut g = 0u64;
+    for x in c {
+        let w = x.word()?;
+        let v = w.num.checked_mul(den / w.den)?;
+        if g != 1 {
+            g = gcd_word(g, v);
+        }
+        vals.push(v);
+    }
+    let flip = c.last()?.word()?.negative;
+    let ints = c
+        .iter()
+        .zip(&vals)
+        .map(|(x, &v)| {
+            let n = Number::from(v / g);
+            if v != 0 && x.word().is_some_and(|w| w.negative) != flip {
+                -n
+            } else {
+                n
+            }
+        })
+        .collect();
+    let g = Number::from(g);
+    Some((
+        if flip { -g } else { g },
+        Number::from(den),
+        Polynomial { c: ints },
+    ))
 }
 
 impl From<&Polynomial<Number>> for Polynomial<Rational> {

@@ -104,30 +104,80 @@ fn monic<T: Field>(mut c: Vec<T>) -> Vec<T> {
     c
 }
 
-/// The monic gcd over the rationals: that of the primitive integer polynomials.
-pub(crate) fn rational_gcd(a: &[Rational], b: &[Rational]) -> Vec<Rational> {
-    let (_, pa) = Polynomial::new(a.to_vec()).to_primitive();
-    let (_, pb) = Polynomial::new(b.to_vec()).to_primitive();
-    let g = pa.gcd(&pb);
-    let r: Polynomial<Rational> = g.into();
-    r.to_monic().into_coeffs()
+/// The polynomial of the integer coefficients `g`, with a positive leading coefficient, made
+/// monic over the rationals.
+fn monic_of(g: Vec<Number>) -> Vec<Rational> {
+    let Some(l) = g.last() else {
+        return Vec::new();
+    };
+    if crate::math::rational::is_one(l) {
+        return g.into_iter().map(Rational::from).collect();
+    }
+    let l = l.clone();
+    let n = g.len();
+    let mut r: Vec<Rational> = g
+        .into_iter()
+        .take(n - 1)
+        .map(|x| Rational::new(x, l.clone()))
+        .collect();
+    r.push(Rational::from(1));
+    r
 }
 
-/// `(g, s, t)` of [`Polynomial::xgcd`] over the rationals: `g` by [`rational_gcd`], and the
-/// cofactors of the coprime primitive integer polynomials `a/g` and `b/g` multimodular
-/// ([`zz::xgcd_coprime`]), `s·a' + t·b' = res(a', b')`, scaled back.
+/// The numerators of the coefficients `c` (not empty) over their least common denominator, in
+/// the integer kernel's form: an integer multiple of the polynomial.
+fn rational_ints(c: &[Rational]) -> Vec<zz::Int> {
+    let den = super::div::common_denominator(c);
+    c.iter()
+        .map(|x| {
+            if *x.denom() == den {
+                zz::Int::of(x.numer())
+            } else {
+                zz::Int::of(&(x.numer() * &(&den / x.denom())))
+            }
+        })
+        .collect()
+}
+
+/// The monic gcd over the rationals: that of the primitive parts of the numerators over the
+/// common denominators, made monic.
+pub(crate) fn rational_gcd(a: &[Rational], b: &[Rational]) -> Vec<Rational> {
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => return Vec::new(),
+        (true, false) => return monic_of(super::div::primitive_of(b).2.into_coeffs()),
+        (false, true) => return monic_of(super::div::primitive_of(a).2.into_coeffs()),
+        _ => {}
+    }
+    let (_, g) = zz::gcd_parts(rational_ints(a), rational_ints(b));
+    monic_of(zz::numbers(&g))
+}
+
+/// `(g, s, t)` of [`Polynomial::xgcd`] over the rationals: for `a = ca·a₀` and `b = cb·b₀` with
+/// `a₀` and `b₀` primitive integer polynomials and `g₀` their gcd over the integers, `g` is `g₀`
+/// made monic, and the cofactors those of the coprime `a₀/g₀` and `b₀/g₀` (exact divisions over
+/// the integers), multimodular ([`zz::xgcd_coprime`]): `s·a' + t·b' = res(a', b')`, scaled back.
 pub(crate) fn rational_xgcd(
     a: &[Rational],
     b: &[Rational],
 ) -> (Vec<Rational>, Vec<Rational>, Vec<Rational>) {
-    let (pa, pb) = (Polynomial::new(a.to_vec()), Polynomial::new(b.to_vec()));
-    if pa.is_zero() || pb.is_zero() {
+    if a.is_empty() || b.is_empty() {
         return field_xgcd(a, b);
     }
-    let g = Polynomial::new(rational_gcd(a, b));
-    // a = ca·g·a', b = cb·g·b' with a', b' primitive integer polynomials.
-    let (ca, ia) = (&pa / &g).to_primitive();
-    let (cb, ib) = (&pb / &g).to_primitive();
+    let (ga, da, pa) = super::div::primitive_of(a);
+    let (gb, db, pb) = super::div::primitive_of(b);
+    let g0 = pa.gcd(&pb);
+    let lead = g0.leading().expect("not zero").clone();
+    // a = ca·g·a', b = cb·g·b' with g = g₀/lc(g₀) and a' = a₀/g₀, b' = b₀/g₀.
+    let quo = |p: &Polynomial<Number>| -> Polynomial<Number> {
+        if g0.length() == 1 {
+            return p.clone();
+        }
+        let q = zz::divides(&zz::ints(p.coeffs()), &zz::ints(g0.coeffs()));
+        Polynomial::new(zz::numbers(&q.expect("the gcd divides")))
+    };
+    let (ia, ib) = (quo(&pa), quo(&pb));
+    let ca = Rational::new(&ga * &lead, da);
+    let cb = Rational::new(&gb * &lead, db);
     let (da, db) = (
         ia.degree().expect("not zero"),
         ib.degree().expect("not zero"),
@@ -149,22 +199,24 @@ pub(crate) fn rational_xgcd(
             Polynomial::new(t).map(|x| &Rational::from(x.clone()) * &ft),
         )
     };
-    (g.into_coeffs(), s.into_coeffs(), t.into_coeffs())
+    (monic_of(g0.into_coeffs()), s.into_coeffs(), t.into_coeffs())
 }
 
 /// The resultant over the rationals: `res(c·p, d·q) = c^deg q · d^deg p · res(p, q)` for the
 /// primitive integer polynomials `p` and `q`.
 pub(crate) fn rational_resultant(a: &[Rational], b: &[Rational]) -> Rational {
-    let (ca, pa) = Polynomial::new(a.to_vec()).to_primitive();
-    let (cb, pb) = Polynomial::new(b.to_vec()).to_primitive();
-    let (Some(da), Some(db)) = (pa.degree(), pb.degree()) else {
+    if a.is_empty() || b.is_empty() {
         return Rational::default();
-    };
+    }
+    let (ga, da, pa) = super::div::primitive_of(a);
+    let (gb, db, pb) = super::div::primitive_of(b);
+    let (na, nb) = (pa.length() - 1, pb.length() - 1);
     let r = Rational::from(pa.resultant(&pb));
     if r.is_zero() {
         return r;
     }
-    &(&r * &ca.pow(db as i32)) * &cb.pow(da as i32)
+    let (ca, cb) = (Rational::new(ga, da), Rational::new(gb, db));
+    &(&r * &ca.pow(nb as i32)) * &cb.pow(na as i32)
 }
 
 impl<T: Field> Polynomial<T> {
@@ -282,14 +334,19 @@ impl<T: Field> Polynomial<T> {
     }
 }
 
-/// Up to this many coefficients in the shorter polynomial (and for coefficients of at least
-/// [`SUBRESULTANT_BITS`] bits) the resultant over the integers is the last subresultant of the
-/// chain, not multimodular: measured (on the arithmetic area's pseudo-division), the crossover falls
-/// near degree 7 for 64 and 1000 bits.
-pub(crate) const SUBRESULTANT_RESULTANT: usize = 7;
-/// Below this many bits in the coefficients the multimodular resultant, of few primes, is faster
-/// from degree 4 (measured at 24 bits).
-pub(crate) const SUBRESULTANT_BITS: u64 = 40;
+/// Up to this many coefficients in the shorter polynomial the resultant over the integers is the
+/// last subresultant of the chain, not multimodular, by the bits of the largest coefficient:
+/// measured (Apple M4) against the primes' resultants by steps without inverses, the chain wins
+/// at 2 coefficients below 48 bits, 4 below 100, 5 below 200, 6 below 450 and 7 above.
+pub(crate) fn subresultant_max(bits: u64) -> usize {
+    match bits {
+        0..48 => 2,
+        48..100 => 4,
+        100..200 => 5,
+        200..450 => 6,
+        _ => 7,
+    }
+}
 
 impl Polynomial<Number> {
     /// The greatest common divisor over the integers: the greatest common divisor of the contents
@@ -382,8 +439,7 @@ impl Polynomial<Number> {
             .map(Number::bits)
             .max()
             .unwrap_or(0);
-        if self.length().min(other.length()) <= SUBRESULTANT_RESULTANT && bits >= SUBRESULTANT_BITS
-        {
+        if self.length().min(other.length()) <= subresultant_max(bits) {
             // The chain's sign convention: res(p, q) with deg p ≥ deg q.
             return if self.length() >= other.length() {
                 subres::resultant(self, other)

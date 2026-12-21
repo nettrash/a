@@ -279,7 +279,7 @@ pub(crate) fn mul(w: &WordMod, a: &[u64], b: &[u64]) -> Vec<u64> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Mont {
     /// `n`, odd.
-    n: u64,
+    pub(crate) n: u64,
     /// `n⁻¹ mod 2^64`.
     ninv: u64,
     /// `2^128 mod n`.
@@ -330,7 +330,7 @@ impl Mont {
 
     /// `a - b mod n`.
     #[inline(always)]
-    fn sub(&self, a: u64, b: u64) -> u64 {
+    pub(crate) fn sub(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_sub(b);
         select_unpredictable(c, s.wrapping_add(self.n), s)
     }
@@ -639,9 +639,105 @@ impl Mont {
 
     /// `a + b mod n`.
     #[inline(always)]
-    fn add(&self, a: u64, b: u64) -> u64 {
+    pub(crate) fn add(&self, a: u64, b: u64) -> u64 {
         let (s, c) = a.overflowing_add(b);
         select_unpredictable(c | (s >= self.n), s.wrapping_sub(self.n), s)
+    }
+
+    /// `aᵉ` in the form, `one` the form of 1.
+    #[inline]
+    pub(crate) fn pow(&self, a: u64, mut e: usize, one: u64) -> u64 {
+        let mut r = one;
+        let mut b = a;
+        while e > 0 {
+            if e & 1 == 1 {
+                r = self.mul(r, b);
+            }
+            e >>= 1;
+            if e > 0 {
+                b = self.mul(b, b);
+            }
+        }
+        r
+    }
+}
+
+/// The resultant of `a` and `b` modulo the odd prime `n < 2^62` of `m`, both in Montgomery's form,
+/// trimmed and not zero, in the form; `a` and `b` are used up.
+///
+/// Euclid's sequence by pseudo-remainders, `ã = lc(b)^(δ+1)·a - q·b` for the quotients of one or
+/// two coefficients (`δ = deg a - deg b ≤ 1`), with no inverse on the way:
+/// `res(a, b) = (-1)^(deg a·deg b) res(b, ã) / lc(b)^(δ(deg b - 1) + deg ã)`, and
+/// `res(a, c) = c^deg a` for a constant `c`. The divisors' powers are multiplied together (each
+/// power on its own, off the path of the steps) and inverted once at the end. A longer quotient
+/// takes the true remainder, with its own inverse.
+pub(crate) fn resultant_mont(m: &Nmod, mo: &Mont, a: &mut Vec<u64>, b: &mut Vec<u64>) -> u64 {
+    debug_assert!(m.n < (1 << 62) && !a.is_empty() && !b.is_empty());
+    let one = mo.to(1);
+    let (mut num, mut den) = (one, one);
+    let mut neg = false;
+    if a.len() < b.len() {
+        neg = (a.len() - 1) & (b.len() - 1) & 1 == 1;
+        core::mem::swap(a, b);
+    }
+    loop {
+        let (la, lb) = (a.len(), b.len());
+        if lb == 0 {
+            return 0;
+        }
+        if lb == 1 {
+            num = mo.mul(num, mo.pow(b[0], la - 1, one));
+            break;
+        }
+        neg ^= (la - 1) & (lb - 1) & 1 == 1;
+        let l = b[lb - 1];
+        let delta = la - lb;
+        if delta <= 1 {
+            pseudo_step::<false>(mo, a, b);
+            if a.is_empty() {
+                return 0;
+            }
+            den = mo.mul(den, mo.pow(l, delta * (lb - 2) + a.len() - 1, one));
+        } else {
+            let binv = mo.to(m.inv_lead(mo.from(l)));
+            rem_mont(mo, a, b, binv, None);
+            if a.is_empty() {
+                return 0;
+            }
+            num = mo.mul(num, mo.pow(l, la - a.len(), one));
+        }
+        core::mem::swap(a, b);
+    }
+    let r = if den == one {
+        num
+    } else {
+        mo.mul(num, mo.to(m.inv_lead(mo.from(den))))
+    };
+    if neg && r != 0 { mo.n - r } else { r }
+}
+
+/// The greatest common divisor of `a` and `b` modulo the odd prime `n < 2^62` of `m`, both in
+/// Montgomery's form, trimmed and not zero: left in `a`, in the form and not monic (a constant
+/// for coprime polynomials); `b` is used up. Euclid's sequence by the pseudo-remainders of
+/// [`resultant_mont`], with no inverse while the quotients have one or two coefficients.
+pub(crate) fn gcd_mont(m: &Nmod, mo: &Mont, a: &mut Vec<u64>, b: &mut Vec<u64>) {
+    debug_assert!(m.n < (1 << 62) && !a.is_empty() && !b.is_empty());
+    if a.len() < b.len() {
+        core::mem::swap(a, b);
+    }
+    while !b.is_empty() {
+        let lb = b.len();
+        if lb == 1 {
+            core::mem::swap(a, b);
+            return;
+        }
+        if a.len() - lb <= 1 {
+            pseudo_step::<false>(mo, a, b);
+        } else {
+            let binv = mo.to(m.inv_lead(mo.from(b[lb - 1])));
+            rem_mont(mo, a, b, binv, None);
+        }
+        core::mem::swap(a, b);
     }
 }
 

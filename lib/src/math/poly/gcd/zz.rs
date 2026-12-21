@@ -22,8 +22,10 @@
 
 use super::hgcd;
 use super::modpoly::resultant_in;
-use super::nmod::Word;
-use crate::math::numbers::{ByteOrder, Number, from_limbs, is_prime_u64, limbs_of, nat};
+use super::nmod::{Mont, Nmod, Word, gcd_mont, resultant_mont};
+use crate::math::numbers::{
+    ByteOrder, Number, from_limbs, is_prime_u64, limbs_of, nat, push_limbs,
+};
 use core::cmp::Ordering;
 use std::sync::Mutex;
 
@@ -133,22 +135,6 @@ impl Int {
     }
 }
 
-/// `x·t` on magnitudes.
-fn mul_1(x: &[u64], t: u64) -> Vec<u64> {
-    let mut r = Vec::with_capacity(x.len() + 1);
-    let mut carry = 0u64;
-    for &l in x {
-        let p = u128::from(l) * u128::from(t) + u128::from(carry);
-        r.push(p as u64);
-        carry = (p >> 64) as u64;
-    }
-    if carry != 0 {
-        r.push(carry);
-    }
-    trim(&mut r);
-    r
-}
-
 /// The polynomial's coefficients as [`Int`]s.
 pub(crate) fn ints(c: &[Number]) -> Vec<Int> {
     c.iter().map(Int::of).collect()
@@ -175,6 +161,7 @@ fn bitlen(n: usize) -> u64 {
 /// The primes below `2^62` found so far, from the top down, shared by all the calls.
 static PRIMES: Mutex<Cache> = Mutex::new(Cache {
     primes: Vec::new(),
+    inv: Vec::new(),
     next: 0,
 });
 
@@ -183,6 +170,9 @@ static PRIMES: Mutex<Cache> = Mutex::new(Cache {
 struct Cache {
     /// The primes, from the top down.
     primes: Vec<u64>,
+    /// For the first of them, as far as asked: the inverse modulo the prime of the product of
+    /// the primes before it, which joins it to their residues.
+    inv: Vec<u64>,
     /// The largest odd number not yet searched; 0 before the first window.
     next: u64,
 }
@@ -256,6 +246,28 @@ fn prime(i: usize) -> u64 {
     c.primes[i]
 }
 
+/// The `count` primes below `2^62` from the `from`-th down, in one visit to the cache: each with
+/// the inverse modulo it of the product of all the primes above it (with `inv`; 0 otherwise),
+/// kept from call to call.
+fn primes_block(from: usize, count: usize, inv: bool) -> Vec<[u64; 2]> {
+    let mut c = PRIMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let end = from + count;
+    while c.primes.len() < end {
+        extend(&mut c);
+    }
+    while inv && c.inv.len() < end {
+        let i = c.inv.len();
+        let m = Nmod::new(c.primes[i]);
+        let prod = c.primes[..i].iter().fold(1, |t, &q| m.mul(t, q));
+        c.inv.push(m.inv_lead(prod));
+    }
+    (from..end)
+        .map(|i| [c.primes[i], if inv { c.inv[i] } else { 0 }])
+        .collect()
+}
+
 /// The primes below `2^62`, from the top down.
 pub(crate) struct Primes(usize);
 
@@ -274,6 +286,181 @@ impl Iterator for Primes {
         Some(p)
     }
 }
+
+/// The magnitude `x` modulo the `n` of `m`, `pow` the powers of `2^64` modulo `n` (as many as
+/// `x` has limbs): the sum of each limb times its power in three words, reduced once.
+#[inline]
+fn dot(m: &Nmod, x: &[u64], pow: &[u64]) -> u64 {
+    debug_assert!(x.len() <= pow.len());
+    let mut lo: u128 = 0;
+    let mut hi: u64 = 0;
+    for (&l, &w) in x.iter().zip(pow) {
+        let (s, c) = lo.overflowing_add(u128::from(l) * u128::from(w));
+        lo = s;
+        hi += u64::from(c);
+    }
+    m.red3(hi, (lo >> 64) as u64, lo as u64)
+}
+
+/// Integer coefficients side by side: the limbs of their magnitudes in one vector, where each
+/// ends, and the signs. One allocation for the limbs of a polynomial, where a vector for every
+/// coefficient costs more than the arithmetic on short polynomials.
+struct Flat {
+    /// The limbs of the magnitudes, one coefficient after another, none with zeros at the top.
+    m: Vec<u64>,
+    /// Where each coefficient's limbs end in `m`.
+    end: Vec<usize>,
+    /// Whether each coefficient is negative.
+    neg: Vec<bool>,
+    /// The most limbs of a coefficient.
+    limbs: usize,
+}
+
+impl Flat {
+    /// The coefficients `c`.
+    fn of(c: &[Number]) -> Flat {
+        let mut m = Vec::with_capacity(c.len());
+        let mut end = Vec::with_capacity(c.len());
+        let mut neg = Vec::with_capacity(c.len());
+        let mut limbs = 0;
+        for x in c {
+            let k = push_limbs(x, &mut m);
+            limbs = limbs.max(k);
+            end.push(m.len());
+            neg.push(k != 0 && x.is_negative());
+        }
+        Flat { m, end, neg, limbs }
+    }
+
+    /// The magnitudes, in order.
+    fn mags(&self) -> impl Iterator<Item = &[u64]> {
+        let mut start = 0;
+        self.end.iter().map(move |&e| {
+            let x = &self.m[start..e];
+            start = e;
+            x
+        })
+    }
+
+    /// The polynomial modulo the prime of `mo`, as [`reduce_into`].
+    fn reduce(&self, m: &Nmod, mo: &Mont, pow: &[u64], out: &mut Vec<u64>) {
+        reduce_into(self.mags().zip(self.neg.iter().copied()), m, mo, pow, out);
+    }
+}
+
+/// The integers `c` (magnitude and sign) modulo the prime of `mo`, in Montgomery's form, into
+/// `out`, trimmed; `pow` as [`dot`] takes it, for magnitudes of several limbs.
+fn reduce_into<'a>(
+    c: impl Iterator<Item = (&'a [u64], bool)>,
+    m: &Nmod,
+    mo: &Mont,
+    pow: &[u64],
+    out: &mut Vec<u64>,
+) {
+    out.clear();
+    for (x, neg) in c {
+        // The form of a word needs no remainder first: x·2^128 is reduced as it stands.
+        let r = match x.len() {
+            0 => 0,
+            1 => mo.to(x[0]),
+            _ => mo.to(dot(m, x, pow)),
+        };
+        out.push(if neg && r != 0 { mo.n - r } else { r });
+    }
+    super::nmod::trim(out);
+}
+
+/// The [`Int`]s as [`reduce_into`] takes them.
+fn signed(c: &[Int]) -> impl Iterator<Item = (&[u64], bool)> {
+    c.iter().map(|x| (&x.m[..], x.neg))
+}
+
+/// Makes `pow` the powers of `2^64` modulo the `n` of `m` for magnitudes of `limbs` limbs,
+/// going on from those it holds (all of the same modulus).
+fn grow_powers(m: &Nmod, pow: &mut Vec<u64>, limbs: usize) {
+    if pow.is_empty() {
+        pow.push(m.red1(1));
+    }
+    if pow.len() < limbs {
+        let b = m.red2(m.red1(1), 0);
+        while pow.len() < limbs {
+            let x = m.mul(pow[pow.len() - 1], b);
+            pow.push(x);
+        }
+    }
+}
+
+/// The magnitude `x` modulo the `n` of `m`, `pow` as [`dot`] takes it.
+#[inline]
+fn mag_mod(m: &Nmod, pow: &[u64], x: &[u64]) -> u64 {
+    match x.len() {
+        0 => 0,
+        1 => m.red1(x[0]),
+        _ => dot(m, x, pow),
+    }
+}
+
+/// `x·t` on a magnitude, into `r`.
+fn mul_1_into(r: &mut Vec<u64>, x: &[u64], t: u64) {
+    r.clear();
+    r.extend_from_slice(x);
+    mul_add_1(r, t, 0);
+    trim(r);
+}
+
+/// `x ← x·t + c` on a magnitude.
+fn mul_add_1(x: &mut Vec<u64>, t: u64, c: u64) {
+    let mut carry = c;
+    for l in x.iter_mut() {
+        let p = u128::from(*l) * u128::from(t) + u128::from(carry);
+        *l = p as u64;
+        carry = (p >> 64) as u64;
+    }
+    if carry != 0 {
+        x.push(carry);
+    }
+}
+
+/// The integer of the least magnitude with the residues `r` modulo the primes `p`, the first of
+/// the cache in order, `cinv` their inverses of [`primes_block`]: Garner's digits
+/// `vᵢ = (rᵢ - (v₀ + v₁p₀ + … ))·(p₀⋯pᵢ₋₁)⁻¹ mod pᵢ` on words, by Horner's rule modulo each
+/// prime, then the digits summed on limbs. Quadratic in the number of primes, with no division
+/// and no inverse.
+fn garner(p: &[u64], cinv: &[u64], r: &[u64]) -> Number {
+    let k = p.len();
+    let mut v: Vec<u64> = Vec::with_capacity(k);
+    for i in 0..k {
+        let m = Nmod::new(p[i]);
+        let mo = Mont::new(&m);
+        let mut acc = 0u64;
+        for j in (0..i).rev() {
+            acc = mo.add(mo.mul(acc, mo.to(p[j])), mo.to(v[j]));
+        }
+        let d = mo.mul(mo.sub(mo.to(r[i]), acc), mo.to(cinv[i]));
+        v.push(mo.from(d));
+    }
+    // x = v₀ + p₀(v₁ + p₁(v₂ + …)), below the product of the primes.
+    let mut x: Vec<u64> = Vec::with_capacity(k);
+    let mut all: Vec<u64> = Vec::with_capacity(k);
+    x.push(v[k - 1]);
+    all.push(p[k - 1]);
+    for j in (0..k - 1).rev() {
+        mul_add_1(&mut x, p[j], v[j]);
+        mul_add_1(&mut all, p[j], 0);
+    }
+    trim(&mut x);
+    // The symmetric residue: x, or x less the product when that is smaller.
+    sub_mag(&mut all, &x);
+    if cmp_mag(&x, &all) == Ordering::Greater {
+        -from_limbs(&all, ByteOrder::LittleEndian)
+    } else {
+        from_limbs(&x, ByteOrder::LittleEndian)
+    }
+}
+
+/// Up to this many primes the residues are joined by [`garner`], quadratic; past it by the
+/// remainder tree of [`Number::crt`].
+const GARNER_MAX: usize = 256;
 
 /// Remainders by the prime `p`: the powers of `2^64` modulo `p`, for the sum of each limb times its
 /// power, three words summed and reduced once.
@@ -298,32 +485,10 @@ impl Table {
         Table { m, pow }
     }
 
-    /// Makes room for integers of `limbs` limbs.
-    fn grow(&mut self, limbs: usize) {
-        let b = self.m.m.red2(1, 0);
-        while self.pow.len() < limbs {
-            let x = self.m.m.mul(*self.pow.last().expect("not empty"), b);
-            self.pow.push(x);
-        }
-    }
-
     /// The magnitude `x` modulo `p`.
     #[inline]
     fn mag(&self, x: &[u64]) -> u64 {
-        match x.len() {
-            0 => 0,
-            1 => self.m.m.red1(x[0]),
-            _ => {
-                let mut lo: u128 = 0;
-                let mut hi: u64 = 0;
-                for (&l, &w) in x.iter().zip(&self.pow) {
-                    let (s, c) = lo.overflowing_add(u128::from(l) * u128::from(w));
-                    lo = s;
-                    hi += u64::from(c);
-                }
-                self.m.m.red3(hi, (lo >> 64) as u64, lo as u64)
-            }
-        }
+        mag_mod(&self.m.m, &self.pow, x)
     }
 
     /// `x` modulo `p`, in `0..p`.
@@ -341,25 +506,35 @@ impl Table {
     }
 }
 
-/// The residues `r` (modulo `p`) taken into the images `h` modulo `m`, in the symmetric residues:
-/// `h + m·t` with `t = (r - h)/m mod p` in `(-p/2, p/2]`; whether any changed. `m` becomes `m·p`.
-fn crt_step(h: &mut [Int], m: &mut Vec<u64>, r: &[u64], t: &mut Table) -> bool {
-    t.grow(m.len() + 2);
-    let w = &t.m.m;
-    let p = w.n;
-    let minv = w.inv_lead(t.mag(m));
+/// The residues `r` (modulo the prime `p` of `nm`) taken into the images `h` modulo `m`, in the
+/// symmetric residues: `h + m·t` with `t = (r - h)/m mod p` in `(-p/2, p/2]`; whether any
+/// changed. `m` becomes `m·p`. `pow` holds powers of `2^64` modulo `p` (or is empty) and grows;
+/// `tmp` is working room.
+fn crt_step(
+    h: &mut [Int],
+    m: &mut Vec<u64>,
+    r: &[u64],
+    nm: &Nmod,
+    pow: &mut Vec<u64>,
+    tmp: &mut Vec<u64>,
+) -> bool {
+    grow_powers(nm, pow, m.len() + 2);
+    let p = nm.n;
+    let minv = nm.inv_lead(mag_mod(nm, pow, m));
     let mut changed = false;
     for (x, &ri) in h.iter_mut().zip(r) {
-        let hx = t.int(x);
-        let d = w.mul(w.sub(ri, hx), minv);
+        let hx = mag_mod(nm, pow, &x.m);
+        let hx = if x.neg { nm.neg(hx) } else { hx };
+        let d = nm.mul(nm.sub(ri, hx), minv);
         if d == 0 {
             continue;
         }
         changed = true;
         let (mag, neg) = if d > p / 2 { (p - d, true) } else { (d, false) };
-        x.add_signed(&mul_1(m, mag), neg);
+        mul_1_into(tmp, m, mag);
+        x.add_signed(tmp, neg);
     }
-    *m = mul_1(m, p);
+    mul_add_1(m, p, 0);
     changed
 }
 
@@ -554,10 +729,187 @@ pub(crate) fn divides(a: &[Int], g: &[Int]) -> Option<Vec<Int>> {
     None
 }
 
+/// The working vectors of the divisions that check a candidate: kept from one check to the next.
+#[derive(Default)]
+struct Work {
+    /// The quotient.
+    q: Vec<u64>,
+    /// The remainder.
+    r: Vec<u64>,
+    /// The division's working memory.
+    scratch: Vec<u64>,
+    /// One digit.
+    tmp: Vec<u64>,
+}
+
+/// The number of the balanced digits of the magnitude `x` in base `2^s` (those of [`unpack`],
+/// without the zeros at the top) and the bits of the largest: what a check of a quotient read
+/// back needs, without the digits themselves.
+fn digits(x: &[u64], s: usize, tmp: &mut Vec<u64>) -> (usize, u64) {
+    let n = x.iter().rposition(|&l| l != 0).map_or(0, |i| i + 1);
+    if n == 0 {
+        return (0, 0);
+    }
+    let x = &x[..n];
+    let total = 64 * (n - 1) + (64 - x[n - 1].leading_zeros()) as usize;
+    // A digit and a carry: at most 2^s.
+    let w = s / 64 + 1;
+    let full = s.div_ceil(64);
+    tmp.clear();
+    tmp.resize(w, 0);
+    let (hl, hb) = ((s - 1) / 64, (s - 1) % 64);
+    let (mut carry, mut p, mut i) = (false, 0, 0);
+    let (mut len, mut bits) = (0, 0u64);
+    while p < total || carry {
+        let (l, sh) = (p / 64, (p % 64) as u32);
+        for (k, o) in tmp.iter_mut().enumerate() {
+            *o = if k < full {
+                let lo = x.get(l + k).copied().unwrap_or(0);
+                let hi = x.get(l + k + 1).copied().unwrap_or(0);
+                if sh == 0 {
+                    lo
+                } else {
+                    (lo >> sh) | (hi << (64 - sh))
+                }
+            } else {
+                0
+            };
+        }
+        if !s.is_multiple_of(64) {
+            tmp[full - 1] &= (1u64 << (s % 64)) - 1;
+        }
+        if carry {
+            for o in tmp.iter_mut() {
+                let (v, c) = o.overflowing_add(1);
+                *o = v;
+                if !c {
+                    break;
+                }
+            }
+        }
+        // Above 2^(s-1): the digit is the value less 2^s, and a carry goes up.
+        let over = (tmp[s / 64] >> (s % 64)) & 1 == 1;
+        let half = (tmp[hl] >> hb) & 1 == 1
+            && (tmp[hl] & ((1u64 << hb) - 1) != 0 || tmp[..hl].iter().any(|&v| v != 0));
+        carry = over || half;
+        if carry {
+            // 2^s - v, as -v on s bits.
+            let mut c = true;
+            for o in tmp.iter_mut() {
+                let (v, c1) = (!*o).overflowing_add(u64::from(c));
+                *o = v;
+                c = c1;
+            }
+            if s.is_multiple_of(64) {
+                tmp[w - 1] = 0;
+            } else {
+                tmp[w - 1] &= (1u64 << (s % 64)) - 1;
+            }
+        }
+        let b = tmp.iter().rposition(|&v| v != 0).map_or(0, |k| {
+            64 * k as u64 + u64::from(64 - tmp[k].leading_zeros())
+        });
+        if b != 0 {
+            len = i + 1;
+            bits = bits.max(b);
+        }
+        i += 1;
+        p += s;
+    }
+    (len, bits)
+}
+
+/// Whether `y` (not zero) divides `x`.
+fn divides_int(x: &Int, y: &Int) -> bool {
+    if x.m.len() <= 1 && y.m.len() == 1 {
+        return x.m.first().copied().unwrap_or(0).is_multiple_of(y.m[0]);
+    }
+    div_rem(x, y).1.is_zero()
+}
+
+/// Whether `g` (not zero) divides `a` exactly: [`divides`] without the quotient, its division on
+/// limbs in the vectors of `w` and the quotient's digits only counted and measured.
+fn divides_ok(a: &[Int], g: &[Int], w: &mut Work) -> bool {
+    if a.is_empty() {
+        return true;
+    }
+    if a.len() < g.len() {
+        return false;
+    }
+    let (la, lg) = (a.len(), g.len());
+    if lg == 1 {
+        return a.iter().all(|x| divides_int(x, &g[0]));
+    }
+    // Quick refutations: the leading and the constant coefficients.
+    if !divides_int(&a[la - 1], &g[lg - 1]) {
+        return false;
+    }
+    if !g[0].is_zero() && !divides_int(&a[0], &g[0]) {
+        return false;
+    }
+    let (ba, bg) = (max_bits(a), max_bits(g));
+    let log = bitlen(la);
+    let first = (ba + log + 8) as usize;
+    let mignotte = (ba + (la - lg + 1) as u64 + log + 1) as usize;
+    let last = mignotte + (bg + log + 3) as usize;
+    for s in [first, last] {
+        let s = s.max((bg + 2) as usize).max((ba + 2) as usize);
+        let x = pack(a, s);
+        let y = pack(g, s);
+        nat::div_rem_into(&mut w.q, &mut w.r, &x.m, &y.m, &mut w.scratch);
+        if w.r.iter().any(|&l| l != 0) {
+            return false;
+        }
+        let (len, bq) = digits(&w.q, s, &mut w.tmp);
+        if len == la - lg + 1 && bq + bg + bitlen(lg.min(len)) + 1 < s as u64 {
+            return true;
+        }
+        if s == last {
+            return false;
+        }
+    }
+    false
+}
+
+/// The positive gcd of two integers; by the binary gcd for words.
+fn gcd_int(x: &Int, y: &Int) -> Int {
+    if x.m.len() <= 1 && y.m.len() <= 1 {
+        let g = gcd_word(
+            x.m.first().copied().unwrap_or(0),
+            y.m.first().copied().unwrap_or(0),
+        );
+        return Int {
+            neg: false,
+            m: if g == 0 { Vec::new() } else { vec![g] },
+        };
+    }
+    Int::of(&x.number().gcd(&y.number()))
+}
+
+/// Whether the coefficients, all of one limb, have the gcd 1 and the leading one is positive:
+/// the polynomial is then its own primitive part. (`false` for coefficients of several limbs,
+/// which [`primitive`] takes.)
+fn is_primitive(c: &[Int]) -> bool {
+    if c.last().is_none_or(|x| x.neg) {
+        return false;
+    }
+    let mut g = 0u64;
+    for x in c {
+        if x.m.len() > 1 {
+            return false;
+        }
+        g = gcd_word(g, x.m.first().copied().unwrap_or(0));
+        if g == 1 {
+            return true;
+        }
+    }
+    false
+}
+
 // ----------------------------------------------------------------- greatest common divisors
 
 /// The binary gcd of two words, `gcd(0, b) = b`.
-fn gcd_word(mut a: u64, mut b: u64) -> u64 {
+pub(crate) fn gcd_word(mut a: u64, mut b: u64) -> u64 {
     if a == 0 {
         return b;
     }
@@ -645,10 +997,10 @@ pub(crate) fn heuristic(a: &[Int], b: &[Int]) -> Option<Vec<Int>> {
     let (ba, bb) = (max_bits(a), max_bits(b));
     let log = bitlen(a.len());
     let mut s = (ba.max(bb) + log + 6) as usize;
+    let mut w = Work::default();
     for _ in 0..3 {
-        let x = pack(a, s).number();
-        let y = pack(b, s).number();
-        let gam = Int::of(&x.gcd(&y));
+        let (x, y) = (pack(a, s), pack(b, s));
+        let gam = Int::of(&x.number().gcd(&y.number()));
         let g = unpack(&gam, s);
         if g.is_empty() {
             return None;
@@ -658,7 +1010,7 @@ pub(crate) fn heuristic(a: &[Int], b: &[Int]) -> Option<Vec<Int>> {
             // A constant divides both; the gcd is 1 (the theorem's bound holds for this s).
             return Some(g);
         }
-        if g.len() <= b.len() && check(a, &g, s) && check(b, &g, s) {
+        if g.len() <= b.len() && check(&x, a, &g, s, &mut w) && check(&y, b, &g, s, &mut w) {
             return Some(g);
         }
         s = s * 3 / 2 + 8;
@@ -666,107 +1018,146 @@ pub(crate) fn heuristic(a: &[Int], b: &[Int]) -> Option<Vec<Int>> {
     None
 }
 
-/// Whether `g` divides `a` by the integers at `2^s` and the bound on the quotient read back.
-fn check(a: &[Int], g: &[Int], s: usize) -> bool {
+/// Whether `g` divides `a`, of the value `x` at `2^s`, by the integers at `2^s` and the bound on
+/// the quotient read back.
+fn check(x: &Int, a: &[Int], g: &[Int], s: usize, w: &mut Work) -> bool {
     if s < (max_bits(a) + 2) as usize {
         return false;
     }
-    let (q, r) = div_rem(&pack(a, s), &pack(g, s));
-    if !r.is_zero() {
+    let y = pack(g, s);
+    nat::div_rem_into(&mut w.q, &mut w.r, &x.m, &y.m, &mut w.scratch);
+    if w.r.iter().any(|&l| l != 0) {
         return false;
     }
-    let q = unpack(&q, s);
-    if q.len() + g.len() != a.len() + 1 {
-        return false;
-    }
-    max_bits(&q) + max_bits(g) + bitlen(g.len().min(q.len())) + 1 < s as u64
+    let (len, bq) = digits(&w.q, s, &mut w.tmp);
+    len + g.len() == a.len() + 1 && bq + max_bits(g) + bitlen(g.len().min(len)) + 1 < s as u64
 }
 
 /// The multimodular gcd of the primitive `a` and `b`, `len a ≥ len b ≥ 2`.
 ///
-/// `first`: the monic gcd modulo one prime already known (of polynomials whose primitive parts
-/// are `a` and `b`, the prime dividing neither leading coefficient), taken for that prime.
+/// `first`: the gcd modulo one prime already known (of polynomials whose primitive parts are `a`
+/// and `b`, the prime dividing neither leading coefficient), in Montgomery's form and not monic,
+/// taken for that prime.
 fn modular_from(a: &[Int], b: &[Int], mut first: Option<(u64, Vec<u64>)>) -> Vec<Int> {
     let (la, lb) = (a.len(), b.len());
-    let lead = a[la - 1].number().gcd(&b[lb - 1].number());
-    let lead = Int::of(&lead);
-    let limbs = a.iter().chain(b).map(|x| x.m.len()).max().unwrap_or(1);
+    let lead = gcd_int(&a[la - 1], &b[lb - 1]);
+    let limbs = a
+        .iter()
+        .chain(b)
+        .map(|x| x.m.len())
+        .max()
+        .unwrap_or(1)
+        .max(lead.m.len());
     let mut h: Vec<Int> = Vec::new();
     let mut m: Vec<u64> = Vec::new();
     let mut deg = usize::MAX;
-    for p in Primes::new() {
-        let mut t = Table::new(p, limbs);
-        let g = match first.take() {
-            Some((q, g)) if q == p => g,
-            _ => {
-                let (ap, bp) = (t.poly(a), t.poly(b));
-                if ap.len() != la || bp.len() != lb {
-                    continue;
+    let (mut xa, mut xb) = (Vec::with_capacity(la), Vec::with_capacity(lb));
+    let (mut pow, mut tmp) = (Vec::new(), Vec::new());
+    let mut w = Work::default();
+    let mut at = 0;
+    loop {
+        let block = primes_block(at, 4, false);
+        at += block.len();
+        for &[p, _] in &block {
+            let nm = Nmod::new(p);
+            let mo = Mont::new(&nm);
+            pow.clear();
+            grow_powers(&nm, &mut pow, limbs);
+            match first.take() {
+                Some((q, g)) if q == p => xa = g,
+                _ => {
+                    reduce_into(signed(a), &nm, &mo, &pow, &mut xa);
+                    reduce_into(signed(b), &nm, &mo, &pow, &mut xb);
+                    if xa.len() != la || xb.len() != lb {
+                        continue;
+                    }
+                    gcd_mont(&nm, &mo, &mut xa, &mut xb);
                 }
-                hgcd::gcd(&t.m, &ap, &bp)
             }
-        };
-        let d = g.len() - 1;
-        if d == 0 {
-            return vec![Int {
-                neg: false,
-                m: vec![1],
-            }];
-        }
-        if d > deg {
-            continue;
-        }
-        // Monic, times the gcd of the leading coefficients.
-        let w = &t.m.m;
-        let f = w.mul(w.inv_lead(g[d]), t.int(&lead));
-        let g: Vec<u64> = g.iter().map(|&x| w.mul(x, f)).collect();
-        let changed = if d < deg {
-            deg = d;
-            h = symmetric(&g, p);
-            m = vec![p];
-            true
-        } else {
-            crt_step(&mut h, &mut m, &g, &mut t)
-        };
-        if changed {
-            continue;
-        }
-        let cand = primitive(h.clone());
-        if divides(b, &cand).is_some() && divides(a, &cand).is_some() {
-            return cand;
+            let d = xa.len() - 1;
+            if d == 0 {
+                return vec![Int {
+                    neg: false,
+                    m: vec![1],
+                }];
+            }
+            if d > deg {
+                continue;
+            }
+            // Monic, times the gcd of the leading coefficients, out of the form.
+            let f = mo.mul(
+                mo.to(nm.inv_lead(mo.from(xa[d]))),
+                mo.to(mag_mod(&nm, &pow, &lead.m)),
+            );
+            for x in &mut xa {
+                *x = mo.from(mo.mul(*x, f));
+            }
+            let changed = if d < deg {
+                deg = d;
+                h = symmetric(&xa, p);
+                m.clear();
+                m.push(p);
+                true
+            } else {
+                crt_step(&mut h, &mut m, &xa, &nm, &mut pow, &mut tmp)
+            };
+            if changed {
+                continue;
+            }
+            let cand = if is_primitive(&h) {
+                None
+            } else {
+                Some(primitive(h.clone()))
+            };
+            let c = cand.as_ref().unwrap_or(&h);
+            if divides_ok(b, c, &mut w) && divides_ok(a, c, &mut w) {
+                return cand.unwrap_or(h);
+            }
         }
     }
-    unreachable!("the primes below 2^62 are enough")
 }
 
 /// The greatest common divisor of the integer polynomials `a` and `b`, of a positive leading
 /// coefficient, both not zero: the gcd of the contents times that of the primitive parts.
 pub(crate) fn gcd(a: &[Number], b: &[Number]) -> Vec<Number> {
-    let (ia, ib) = (ints(a), ints(b));
+    let (c, g) = gcd_parts(ints(a), ints(b));
+    if c.m == [1] {
+        numbers(&g)
+    } else {
+        let c = c.number();
+        g.iter().map(|x| &x.number() * &c).collect()
+    }
+}
+
+/// `(c, g)` for the integer polynomials `a` and `b`, both not zero: the gcd `c` of their contents
+/// and the gcd `g` of their primitive parts, primitive and of a positive leading coefficient.
+pub(crate) fn gcd_parts(ia: Vec<Int>, ib: Vec<Int>) -> (Int, Vec<Int>) {
+    let one = || Int {
+        neg: false,
+        m: vec![1],
+    };
     // One prime first where the contents cost (coefficients of several limbs) or the heuristic
     // gcd would come first (short polynomials); its gcd serves the modular algorithm too.
     let wide = ia.iter().chain(&ib).any(|x| x.m.len() > 1);
     let mut first = None;
-    if wide || a.len().max(b.len()) <= HEURISTIC_MAX_SHORT {
-        match coprime_content(a, b, &ia, &ib) {
-            Ok(c) => return vec![c],
-            Err(f) => first = f,
+    if wide || ia.len().max(ib.len()) <= HEURISTIC_MAX_SHORT {
+        match coprime_test(&ia, &ib) {
+            // Coprime over the rationals: the gcd is that of all the coefficients, found without
+            // the contents and primitive parts.
+            None => return (content_of(ia.iter().chain(&ib)), vec![one()]),
+            Some(f) => first = f,
         }
     }
     let (ca, pa) = content_pp_ints(ia);
     let (cb, pb) = content_pp_ints(ib);
-    let (ca, cb) = (ca.number(), cb.number());
-    let c = Int::of(&ca.gcd(&cb));
+    let c = gcd_int(&ca, &cb);
     let (pa, pb) = if pa.len() >= pb.len() {
         (pa, pb)
     } else {
         (pb, pa)
     };
     let g = if pb.len() == 1 {
-        vec![Int {
-            neg: false,
-            m: vec![1],
-        }]
+        vec![one()]
     } else if pa == pb {
         pa
     } else if choose_heuristic(&pa, &pb) {
@@ -774,81 +1165,106 @@ pub(crate) fn gcd(a: &[Number], b: &[Number]) -> Vec<Number> {
     } else {
         modular_from(&pa, &pb, first)
     };
-    let c = c.number();
-    if crate::math::rational::is_one(&c) {
-        numbers(&g)
-    } else {
-        g.iter().map(|x| &x.number() * &c).collect()
-    }
+    (c, g)
 }
 
-/// The gcd of `a` and `b` (not zero) when they are coprime over the rationals, which their images
-/// modulo a prime that divides neither leading coefficient show when their gcd there is a
-/// constant (the degree of the gcd modulo such a prime is at least that over the rationals): then
-/// the gcd over the integers is the positive gcd of all their coefficients, found without the
-/// contents and primitive parts. Otherwise `Err` with that prime and its monic gcd, for the
-/// modular algorithm, or `None` when the first two primes each divide a leading coefficient.
-fn coprime_content(
-    a: &[Number],
-    b: &[Number],
-    ia: &[Int],
-    ib: &[Int],
-) -> Result<Number, Option<(u64, Vec<u64>)>> {
-    if a.len() < 2 || b.len() < 2 {
-        return Err(None);
-    }
-    let limbs = ia.iter().chain(ib).map(|x| x.m.len()).max().unwrap_or(1);
-    for p in Primes::new().take(2) {
-        let t = Table::new(p, limbs);
-        let (ap, bp) = (t.poly(ia), t.poly(ib));
-        if ap.len() != a.len() || bp.len() != b.len() {
-            continue;
-        }
-        let g = hgcd::gcd(&t.m, &ap, &bp);
-        if g.len() != 1 {
-            // Monic, for the modular algorithm's first prime.
-            let w = &t.m.m;
-            let f = w.inv_lead(g[g.len() - 1]);
-            return Err(Some((p, g.iter().map(|&x| w.mul(x, f)).collect())));
-        }
-        let mut c = Number::default();
-        for x in a.iter().chain(b) {
-            c = c.gcd(x);
-            if crate::math::rational::is_one(&c) {
+/// The positive gcd of the integers `c`: on words while they all fit one, on numbers otherwise.
+fn content_of<'a>(c: impl Iterator<Item = &'a Int> + Clone) -> Int {
+    if c.clone().all(|x| x.m.len() <= 1) {
+        let mut g = 0u64;
+        for x in c {
+            g = gcd_word(g, x.m.first().copied().unwrap_or(0));
+            if g == 1 {
                 break;
             }
         }
-        return Ok(c);
+        return Int {
+            neg: false,
+            m: if g == 0 { Vec::new() } else { vec![g] },
+        };
     }
-    Err(None)
+    let mut g = Number::default();
+    for x in c {
+        g = g.gcd(&x.number());
+        if crate::math::rational::is_one(&g) {
+            break;
+        }
+    }
+    Int::of(&g)
 }
 
-/// Up to this length the heuristic gcd comes first, whatever the coefficients.
+/// Whether `a` and `b` (not zero) have a common factor over the rationals, by their images
+/// modulo a prime that divides neither leading coefficient: `None` when their gcd there is a
+/// constant, which shows them coprime (the degree of the gcd modulo such a prime is at least that
+/// over the rationals). Otherwise that prime and its gcd (in Montgomery's form, not monic), for
+/// the modular algorithm, or `Some(None)` when nothing was learnt: a constant among them, or the
+/// first two primes each dividing a leading coefficient.
+#[allow(clippy::option_option)]
+fn coprime_test(ia: &[Int], ib: &[Int]) -> Option<Option<(u64, Vec<u64>)>> {
+    let (la, lb) = (ia.len(), ib.len());
+    if la < 2 || lb < 2 {
+        return Some(None);
+    }
+    let limbs = ia.iter().chain(ib).map(|x| x.m.len()).max().unwrap_or(1);
+    let (mut xa, mut xb) = (Vec::with_capacity(la), Vec::with_capacity(lb));
+    let mut pow = Vec::new();
+    for &[p, _] in &primes_block(0, 2, false) {
+        let nm = Nmod::new(p);
+        let mo = Mont::new(&nm);
+        pow.clear();
+        grow_powers(&nm, &mut pow, limbs);
+        reduce_into(signed(ia), &nm, &mo, &pow, &mut xa);
+        reduce_into(signed(ib), &nm, &mo, &pow, &mut xb);
+        if xa.len() != la || xb.len() != lb {
+            continue;
+        }
+        gcd_mont(&nm, &mo, &mut xa, &mut xb);
+        return if xa.len() == 1 {
+            None
+        } else {
+            Some(Some((p, xa)))
+        };
+    }
+    Some(None)
+}
+
+/// Up to this length the coprime test by one prime comes first, whatever the coefficients, and the
+/// heuristic gcd for coefficients below [`HEURISTIC_SHORT_BITS`] bits.
 pub(crate) const HEURISTIC_MAX_SHORT: usize = 8;
+/// From this many bits in the coefficients the heuristic gcd is tried first only up to
+/// [`HEURISTIC_MAX_WIDE`] coefficients.
+const HEURISTIC_SHORT_BITS: u64 = 512;
+/// See [`HEURISTIC_SHORT_BITS`].
+const HEURISTIC_MAX_WIDE: usize = 5;
 
 /// Whether the heuristic gcd is tried first, by the measured crossovers (Apple M4, against the
-/// multimodular algorithm on the fraction-free Euclid modulo primes below 2^62): only for the
-/// shortest polynomials, and for long ones of short coefficients (at most 48 bits from 200
-/// coefficients), where one gcd of integers beats a few hundred steps modulo each of two primes.
-/// (At 64 bits and 1000 coefficients the heuristic gcd is 15% faster with a common factor but
-/// 1.75 times slower on coprime polynomials, which one prime settles.)
+/// multimodular algorithm on the pseudo-remainders modulo primes below 2^62): only for the
+/// shortest polynomials (up to 8 coefficients, 5 for coefficients from 512 bits, where the primes'
+/// images cost less than the long integers' gcd), and for long ones of short coefficients (at
+/// most 48 bits from 200 coefficients), where one gcd of integers beats a few hundred steps modulo
+/// each of two primes. (At 64 bits and 1000 coefficients the heuristic gcd is 15% faster with a
+/// common factor but 1.75 times slower on coprime polynomials, which one prime settles.)
 fn choose_heuristic(a: &[Int], b: &[Int]) -> bool {
     let bits = max_bits(a).max(max_bits(b));
     let len = a.len();
-    len <= HEURISTIC_MAX_SHORT || (bits <= 48 && len >= 200)
+    let short = if bits >= HEURISTIC_SHORT_BITS {
+        HEURISTIC_MAX_WIDE
+    } else {
+        HEURISTIC_MAX_SHORT
+    };
+    len <= short || (bits <= 48 && len >= 200)
 }
 
 // ----------------------------------------------------------------- resultants
 
 /// An upper bound on `log2 |c|₂`, from the top two limbs of each coefficient.
-fn log2_norm(c: &[Int]) -> f64 {
+fn log2_norm<'a>(c: impl Iterator<Item = &'a [u64]>) -> f64 {
     let logs: Vec<f64> = c
-        .iter()
-        .filter(|x| !x.is_zero())
+        .filter(|x| !x.is_empty())
         .map(|x| {
-            let n = x.m.len();
-            let top = x.m[n - 1] as f64;
-            let next = if n >= 2 { x.m[n - 2] as f64 } else { 0.0 };
+            let n = x.len();
+            let top = x[n - 1] as f64;
+            let next = if n >= 2 { x[n - 2] as f64 } else { 0.0 };
             // (top + next/2^64 + 1/2^64) 2^(64(n-1)), rounded up.
             ((top + (next + 1.0) / 18_446_744_073_709_551_616.0).log2() + 64.0 * (n - 1) as f64)
                 * (1.0 + 1e-12)
@@ -867,25 +1283,58 @@ fn log2_norm(c: &[Int]) -> f64 {
 /// primes below `2^62` that divide neither leading coefficient, until their product passes twice
 /// Hadamard's bound `|a|₂^deg b · |b|₂^deg a`, joined by the Chinese remainder theorem.
 pub(crate) fn resultant(a: &[Number], b: &[Number]) -> Number {
-    let (a, b) = (ints(a), ints(b));
     let (la, lb) = (a.len(), b.len());
-    let bound = (lb - 1) as f64 * log2_norm(&a) + (la - 1) as f64 * log2_norm(&b) + 2.0;
-    let limbs = a.iter().chain(&b).map(|x| x.m.len()).max().unwrap_or(1);
-    let mut cong: Vec<(Number, Number)> = Vec::new();
+    let (a, b) = (Flat::of(a), Flat::of(b));
+    let bound = (lb - 1) as f64 * log2_norm(a.mags()) + (la - 1) as f64 * log2_norm(b.mags()) + 2.0;
+    let limbs = a.limbs.max(b.limbs);
+    // The primes are all within 2^-30 of 62 bits.
+    let want = (bound / 61.99) as usize + 1;
+    let joined = want <= GARNER_MAX;
+    let mut primes: Vec<u64> = Vec::with_capacity(want);
+    let mut cinv: Vec<u64> = Vec::with_capacity(want);
+    let mut res: Vec<u64> = Vec::with_capacity(want);
+    let (mut xa, mut xb) = (Vec::with_capacity(la), Vec::with_capacity(lb));
+    let mut pow: Vec<u64> = Vec::new();
+    // Whether the primes taken are the first of the cache, none passed over.
+    let mut first = true;
     let mut bits = 0.0;
-    for p in Primes::new() {
+    let mut at = 0;
+    'primes: loop {
+        let block = primes_block(at, want.saturating_sub(res.len()).max(1), joined);
+        at += block.len();
+        for &[p, c] in &block {
+            if bits > bound {
+                break 'primes;
+            }
+            let m = Nmod::new(p);
+            let mo = Mont::new(&m);
+            if limbs > 1 {
+                pow.clear();
+                grow_powers(&m, &mut pow, limbs);
+            }
+            a.reduce(&m, &mo, &pow, &mut xa);
+            b.reduce(&m, &mo, &pow, &mut xb);
+            if xa.len() != la || xb.len() != lb {
+                first = false;
+                continue;
+            }
+            res.push(mo.from(resultant_mont(&m, &mo, &mut xa, &mut xb)));
+            primes.push(p);
+            cinv.push(c);
+            bits += (p as f64).log2();
+        }
         if bits > bound {
             break;
         }
-        let t = Table::new(p, limbs);
-        let (ap, bp) = (t.poly(&a), t.poly(&b));
-        if ap.len() != la || bp.len() != lb {
-            continue;
-        }
-        let r = resultant_in(&t.m, &ap, &bp);
-        cong.push((Number::from(r), Number::from(p)));
-        bits += (p as f64).log2();
     }
+    if joined && first && primes.len() <= GARNER_MAX {
+        return garner(&primes, &cinv, &res);
+    }
+    let cong: Vec<(Number, Number)> = res
+        .iter()
+        .zip(&primes)
+        .map(|(&r, &p)| (Number::from(r), Number::from(p)))
+        .collect();
     let (x, m) = Number::crt(&cong).expect("coprime moduli");
     // The symmetric residue.
     let half = &m >> 1usize;
@@ -901,12 +1350,14 @@ pub(crate) fn resultant(a: &[Number], b: &[Number]) -> Number {
 pub(crate) fn xgcd_coprime(a: &[Number], b: &[Number]) -> (Vec<Number>, Vec<Number>, Number) {
     let (a, b) = (ints(a), ints(b));
     let (la, lb) = (a.len(), b.len());
-    let bound = (lb - 1) as f64 * log2_norm(&a) + (la - 1) as f64 * log2_norm(&b) + 2.0;
+    let norm = |c: &[Int]| log2_norm(c.iter().map(|x| &x.m[..]));
+    let bound = (lb - 1) as f64 * norm(&a) + (la - 1) as f64 * norm(&b) + 2.0;
     let limbs = a.iter().chain(&b).map(|x| x.m.len()).max().unwrap_or(1);
     let mut hs: Vec<Int> = vec![Int::default(); lb - 1];
     let mut ht: Vec<Int> = vec![Int::default(); la - 1];
     let mut hr: Vec<Int> = vec![Int::default()];
     let mut m: Vec<u64> = Vec::new();
+    let mut tmp: Vec<u64> = Vec::new();
     let mut bits = 0.0;
     for p in Primes::new() {
         if bits > bound {
@@ -938,10 +1389,10 @@ pub(crate) fn xgcd_coprime(a: &[Number], b: &[Number]) -> (Vec<Number>, Vec<Numb
             m = vec![p];
         } else {
             let mut m2 = m.clone();
-            crt_step(&mut hs, &mut m2, &s, &mut t);
+            crt_step(&mut hs, &mut m2, &s, &t.m.m, &mut t.pow, &mut tmp);
             let mut m3 = m.clone();
-            crt_step(&mut ht, &mut m3, &u, &mut t);
-            crt_step(&mut hr, &mut m, &[r], &mut t);
+            crt_step(&mut ht, &mut m3, &u, &t.m.m, &mut t.pow, &mut tmp);
+            crt_step(&mut hr, &mut m, &[r], &t.m.m, &mut t.pow, &mut tmp);
         }
         bits += (p as f64).log2();
     }
