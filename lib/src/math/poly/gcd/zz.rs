@@ -20,7 +20,8 @@
 //! The resultant is the multimodular one: modulo enough primes for Hadamard's bound, joined by
 //! the Chinese remainder theorem.
 
-use super::nmod::{Cols, Mont, Nmod, gcd_mont, resultant_mont, xgcd_res_mont};
+use super::hgcd;
+use super::nmod::{Cols, Mont, Nmod, Word, gcd_mont, resultant_mont, xgcd_res_mont};
 use crate::math::numbers::{
     ByteOrder, Number, from_limbs, is_prime_u64, limbs_of, nat, push_limbs,
 };
@@ -1027,6 +1028,50 @@ fn check(x: &Int, a: &[Int], g: &[Int], y: &Int, s: usize, w: &mut Work) -> bool
     len + g.len() == a.len() + 1 && bq + max_bits(g) + bitlen(g.len().min(len)) + 1 < s as u64
 }
 
+/// No modulus has the half gcd below this many coefficients in the divisor ([`Word`]'s
+/// crossovers): shorter images do not ask for the engine.
+const HALF_GCD_MIN: usize = 500;
+
+/// The gcd of the images `a` and `b` modulo the prime of `m`, in Montgomery's form and not zero,
+/// left in `a`, in the form and not monic: Euclid's steps ([`gcd_mont`]), or past the crossover
+/// of the modulus the half gcd of the polynomials modulo a word.
+fn image_gcd(m: &Nmod, mo: &Mont, a: &mut Vec<u64>, b: &mut Vec<u64>) {
+    let short = a.len().min(b.len());
+    if short > HALF_GCD_MIN {
+        let e = Word::new(m.n);
+        if short > e.gcd {
+            for x in a.iter_mut().chain(b.iter_mut()) {
+                *x = mo.from(*x);
+            }
+            let mut g = hgcd::gcd(&e, a, b);
+            for x in &mut g {
+                *x = mo.to(*x);
+            }
+            *a = g;
+            return;
+        }
+    }
+    gcd_mont(m, mo, a, b);
+}
+
+/// From this many coefficients a candidate of the multimodular gcd is tried before an image
+/// confirms it, when its largest coefficient is [`EARLY_SLACK`] bits below the modulus: the gcd
+/// is that small once the primes hold it, and residues that are not the gcd yet are that small
+/// in every coefficient by chance once in `2^(EARLY_SLACK·EARLY_MIN)`, when the trial is lost
+/// and the primes go on. The trial is due in any case; early, it saves the image.
+const EARLY_MIN: usize = 6;
+
+/// See [`EARLY_MIN`].
+const EARLY_SLACK: u64 = 8;
+
+/// The bits of the magnitude `m`, without zeros at the top.
+fn bits_of(m: &[u64]) -> u64 {
+    match m.last() {
+        None => 0,
+        Some(&t) => 64 * (m.len() as u64 - 1) + u64::from(64 - t.leading_zeros()),
+    }
+}
+
 /// The multimodular gcd of the primitive `a` and `b`, `len a ≥ len b ≥ 2`.
 ///
 /// `first`: the gcd modulo one prime already known (of polynomials whose primitive parts are `a`
@@ -1065,7 +1110,7 @@ fn modular_from(a: &[Int], b: &[Int], mut first: Option<(u64, Vec<u64>)>) -> Vec
                     if xa.len() != la || xb.len() != lb {
                         continue;
                     }
-                    gcd_mont(&nm, &mo, &mut xa, &mut xb);
+                    image_gcd(&nm, &mo, &mut xa, &mut xb);
                 }
             }
             let d = xa.len() - 1;
@@ -1095,7 +1140,10 @@ fn modular_from(a: &[Int], b: &[Int], mut first: Option<(u64, Vec<u64>)>) -> Vec
             } else {
                 crt_step(&mut h, &mut m, &xa, &nm, &mut pow, &mut tmp)
             };
-            if changed {
+            // A candidate that still changes is tried all the same when its coefficients are
+            // well below the modulus.
+            let early = h.len() >= EARLY_MIN && max_bits(&h) + EARLY_SLACK < bits_of(&m);
+            if changed && !early {
                 continue;
             }
             let cand = if is_primitive(&h) {
@@ -1244,7 +1292,7 @@ fn coprime_test(ia: &[Int], ib: &[Int]) -> Option<Option<(u64, Vec<u64>)>> {
         if xa.len() != la || xb.len() != lb {
             continue;
         }
-        gcd_mont(&nm, &mo, &mut xa, &mut xb);
+        image_gcd(&nm, &mo, &mut xa, &mut xb);
         return if xa.len() == 1 {
             None
         } else {

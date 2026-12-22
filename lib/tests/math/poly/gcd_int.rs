@@ -878,3 +878,30 @@ fn contents_and_denominators_on_limbs() {
         assert_eq!(a.xgcd(&b), want, "round {round}");
     }
 }
+
+#[test]
+fn gcd_of_long_polynomials_by_the_half_gcd_and_the_early_trial() {
+    // Past the crossover of the primes' half gcd (3,000 coefficients in the divisor at most),
+    // the images are its; and a candidate whose coefficients are well below the modulus is
+    // tried before an image confirms it, here after two primes (coefficients of 40 bits) and
+    // after several (of 150). The gcd of f·u and f·v for coprime u and v is f, primitive and of
+    // a positive leading coefficient.
+    let mut st = 0x1A7E_6CD0_0F10_4651;
+    for (len, bits) in [(3300usize, 40u32), (3100, 150), (40, 150), (7, 300)] {
+        if len > 100 && cfg!(miri) {
+            continue;
+        }
+        let f = exact_poly(&mut st, len / 2, bits);
+        let u = exact_poly(&mut st, len - len / 2 + 1, bits);
+        let v = exact_poly(&mut st, len - len / 2, bits);
+        let (a, b) = (&f * &u, &f * &v);
+        let mut want = f.primitive_part();
+        if want.leading().unwrap().is_negative() {
+            want = -want;
+        }
+        assert_eq!(a.gcd(&b), want, "len {len} bits {bits}");
+        assert_eq!(b.gcd(&a), want, "len {len} bits {bits}");
+        // Coprime at that length: one image shows it.
+        assert_eq!(u.gcd(&v).degree(), Some(0));
+    }
+}
