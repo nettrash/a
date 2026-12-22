@@ -106,7 +106,7 @@ impl Int {
     }
 
     /// `self += sign·x` for the magnitude `x`, `sign` negative when `xneg`.
-    fn add_signed(&mut self, x: &[u64], xneg: bool) {
+    pub(crate) fn add_signed(&mut self, x: &[u64], xneg: bool) {
         if x.is_empty() {
             return;
         }
@@ -900,6 +900,12 @@ pub(crate) fn gcd_word(mut a: u64, mut b: u64) -> u64 {
     }
 }
 
+/// [`content_pp_ints`] for the other files of the area: the positive content of `v` (not empty)
+/// and the primitive part with a positive leading coefficient.
+pub(crate) fn content_pp(v: Vec<Int>) -> (Int, Vec<Int>) {
+    content_pp_ints(v)
+}
+
 /// The content (the positive gcd of the coefficients) and the primitive part of a positive leading
 /// coefficient; for coefficients of one word, by the binary gcd and divisions of words.
 fn content_pp_ints(mut v: Vec<Int>) -> (Int, Vec<Int>) {
@@ -941,6 +947,22 @@ fn content_pp_ints(mut v: Vec<Int>) -> (Int, Vec<Int>) {
         };
         return (g, v);
     }
+    if v.iter().all(|x| x.m.len() <= 2) {
+        // On the two limbs they have: the gcds, and the divisions when it is not 1.
+        let g = content_wide(v.iter());
+        if g == 1 {
+            flip(&mut v);
+            return (one, v);
+        }
+        for x in &mut v {
+            let q = wide(x) / g;
+            x.m.clear();
+            x.m.extend([q as u64, (q >> 64) as u64]);
+            trim(&mut x.m);
+        }
+        flip(&mut v);
+        return (of_wide(g), v);
+    }
     let mut g = Number::default();
     for x in &v {
         g = g.gcd(&x.number());
@@ -980,21 +1002,23 @@ pub(crate) fn heuristic(a: &[Int], b: &[Int]) -> Option<Vec<Int>> {
             // A constant divides both; the gcd is 1 (the theorem's bound holds for this s).
             return Some(g);
         }
-        if g.len() <= b.len() && check(&x, a, &g, s, &mut w) && check(&y, b, &g, s, &mut w) {
-            return Some(g);
+        if g.len() <= b.len() {
+            let z = pack(&g, s);
+            if check(&x, a, &g, &z, s, &mut w) && check(&y, b, &g, &z, s, &mut w) {
+                return Some(g);
+            }
         }
         s = s * 3 / 2 + 8;
     }
     None
 }
 
-/// Whether `g` divides `a`, of the value `x` at `2^s`, by the integers at `2^s` and the bound on
-/// the quotient read back.
-fn check(x: &Int, a: &[Int], g: &[Int], s: usize, w: &mut Work) -> bool {
+/// Whether `g`, of the value `y` at `2^s`, divides `a`, of the value `x` there, by the integers
+/// at `2^s` and the bound on the quotient read back.
+fn check(x: &Int, a: &[Int], g: &[Int], y: &Int, s: usize, w: &mut Work) -> bool {
     if s < (max_bits(a) + 2) as usize {
         return false;
     }
-    let y = pack(g, s);
     nat::div_rem_into(&mut w.q, &mut w.r, &x.m, &y.m, &mut w.scratch);
     if w.r.iter().any(|&l| l != 0) {
         return false;
@@ -1138,6 +1162,35 @@ pub(crate) fn gcd_parts(ia: Vec<Int>, ib: Vec<Int>) -> (Int, Vec<Int>) {
     (c, g)
 }
 
+/// The magnitude of an integer of at most two limbs.
+#[inline]
+fn wide(x: &Int) -> u128 {
+    match *x.m.as_slice() {
+        [] => 0,
+        [l] => u128::from(l),
+        [l, h, ..] => u128::from(h) << 64 | u128::from(l),
+    }
+}
+
+/// The positive gcd of the integers `c`, each of at most two limbs: without a number of them.
+fn content_wide<'a>(c: impl Iterator<Item = &'a Int>) -> u128 {
+    let mut g = 0u128;
+    for x in c {
+        g = crate::math::numbers::gcd_128(g, wide(x));
+        if g == 1 {
+            break;
+        }
+    }
+    g
+}
+
+/// The integer of the magnitude `x`, not negative.
+fn of_wide(x: u128) -> Int {
+    let mut m = vec![x as u64, (x >> 64) as u64];
+    trim(&mut m);
+    Int { neg: false, m }
+}
+
 /// The positive gcd of the integers `c`: on words while they all fit one, on numbers otherwise.
 fn content_of<'a>(c: impl Iterator<Item = &'a Int> + Clone) -> Int {
     if c.clone().all(|x| x.m.len() <= 1) {
@@ -1152,6 +1205,9 @@ fn content_of<'a>(c: impl Iterator<Item = &'a Int> + Clone) -> Int {
             neg: false,
             m: if g == 0 { Vec::new() } else { vec![g] },
         };
+    }
+    if c.clone().all(|x| x.m.len() <= 2) {
+        return of_wide(content_wide(c));
     }
     let mut g = Number::default();
     for x in c {

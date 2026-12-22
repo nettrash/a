@@ -240,9 +240,59 @@ fn scaled_by(v: Vec<Number>, num: &Number, den: &Number) -> Vec<Rational> {
         .collect()
 }
 
+/// The least common denominator of the coefficients `c` when it fits a word, and their
+/// numerators over it, on limbs: no numbers are made of the denominators, nor of the multipliers
+/// and the products. `None` when a denominator or the common one is longer.
+pub(crate) fn ints_over_a_word(c: &[Rational]) -> Option<(u64, Vec<zz::Int>)> {
+    use crate::math::numbers::limbs_of;
+    let mut den = 1u64;
+    for x in c {
+        let d = x.magnitudes().1;
+        if d.bytes.len() > 8 {
+            return None;
+        }
+        let d = d.small() as u64;
+        if d != den {
+            den = (den / zz::gcd_word(den, d)).checked_mul(d)?;
+        }
+    }
+    let ints = c
+        .iter()
+        .map(|x| {
+            let (n, d) = x.magnitudes();
+            let mut m = if n.bytes.len() <= 8 {
+                let v = n.small() as u64;
+                if v == 0 { Vec::new() } else { vec![v] }
+            } else {
+                limbs_of(x.numer())
+            };
+            let by = den / d.small() as u64;
+            if by != 1 && !m.is_empty() {
+                let mut carry = 0u64;
+                for l in &mut m {
+                    let t = u128::from(*l) * u128::from(by) + u128::from(carry);
+                    *l = t as u64;
+                    carry = (t >> 64) as u64;
+                }
+                if carry != 0 {
+                    m.push(carry);
+                }
+            }
+            zz::Int {
+                neg: n.negative && !m.is_empty(),
+                m,
+            }
+        })
+        .collect();
+    Some((den, ints))
+}
+
 /// The numerators of the coefficients `c` (not empty) over their least common denominator, in
 /// the integer kernel's form: an integer multiple of the polynomial.
 fn rational_ints(c: &[Rational]) -> Vec<zz::Int> {
+    if let Some((_, v)) = ints_over_a_word(c) {
+        return v;
+    }
     let den = super::div::common_denominator(c);
     c.iter()
         .map(|x| {
@@ -453,7 +503,8 @@ impl<T: Field> Polynomial<T> {
 /// Up to this many coefficients in the shorter polynomial the resultant over the integers is the
 /// last subresultant of the chain, not multimodular, by the bits of the largest coefficient:
 /// measured (Apple M4) against the primes' resultants by steps without inverses, the chain wins
-/// at 2 coefficients below 48 bits, 4 below 100, 5 below 200, 6 below 450 and 7 above.
+/// at 2 coefficients below 48 bits, 4 below 100, 5 below 200, 6 below 450 and 7 above. This is
+/// the chain on numbers, for what the regular chain on limbs ([`regular_chain_max`]) leaves.
 pub(crate) fn subresultant_max(bits: u64) -> usize {
     match bits {
         0..48 => 2,
@@ -461,6 +512,17 @@ pub(crate) fn subresultant_max(bits: u64) -> usize {
         100..200 => 5,
         200..450 => 6,
         _ => 7,
+    }
+}
+
+/// Up to this many coefficients in the shorter polynomial the resultant over the integers is
+/// first tried as the last subresultant of the regular chain on limbs, by the bits of the largest
+/// coefficient: measured (Apple M4) against the primes' resultants, that chain wins at 6
+/// coefficients at every size, and at 7 from 48 to 200 bits.
+pub(crate) fn regular_chain_max(bits: u64) -> usize {
+    match bits {
+        48..200 => 7,
+        _ => 6,
     }
 }
 
@@ -555,14 +617,21 @@ impl Polynomial<Number> {
             .map(Number::bits)
             .max()
             .unwrap_or(0);
-        if self.length().min(other.length()) <= subresultant_max(bits) {
-            // The chain's sign convention: res(p, q) with deg p ≥ deg q.
-            return if self.length() >= other.length() {
-                subres::resultant(self, other)
-            } else {
-                let r = subres::resultant(other, self);
-                if da & db & 1 == 1 { -r } else { r }
-            };
+        // The chains' sign convention: res(p, q) with deg p ≥ deg q.
+        let (p, q, swapped) = if da >= db {
+            (self, other, false)
+        } else {
+            (other, self, da & db & 1 == 1)
+        };
+        let signed = |r: Number| if swapped { -r } else { r };
+        let short = self.length().min(other.length());
+        if short <= regular_chain_max(bits)
+            && let Some(r) = subres::regular(p, q)
+        {
+            return signed(r);
+        }
+        if short <= subresultant_max(bits) {
+            return signed(subres::resultant(p, q));
         }
         zz::resultant(&self.c, &other.c)
     }

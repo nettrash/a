@@ -75,6 +75,13 @@ pub(super) mod limbs;
 mod portable;
 
 pub(crate) use euclid::euclid_steps;
+
+/// The greatest common divisor of two numbers of up to two limbs each, either of which may be
+/// zero: for contents and the like, on the limbs they already have.
+#[inline]
+pub(crate) fn gcd_128(x: u128, y: u128) -> u128 {
+    limbs::gcd_u128(x, y)
+}
 pub(crate) use euclid::{Bound, common_prefix, partial, quotients, quotients_into};
 
 use super::add::{read_small, significant_len, small, write_small};

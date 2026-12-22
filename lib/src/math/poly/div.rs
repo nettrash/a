@@ -359,6 +359,22 @@ pub(crate) fn primitive_of(c: &[Rational]) -> (Number, Number, Polynomial<Number
     if let Some(r) = primitive_of_words(c) {
         return r;
     }
+    if let Some((den, ints)) = super::gcd::ints_over_a_word(c) {
+        // Long numerators over short denominators: the content and the primitive part on limbs.
+        let flip = ints.last().is_some_and(|x| x.neg);
+        let (g, pp) = super::gcd::zz::content_pp(ints);
+        // In the coefficients' byte order, as the numbers of the other path are.
+        let order = c[0].byte_order();
+        let to = |x: Number| crate::math::rational::in_order(x, order);
+        let g = g.number();
+        return (
+            to(if flip { -g } else { g }),
+            to(Number::from(den)),
+            Polynomial {
+                c: pp.iter().map(|x| to(x.number())).collect(),
+            },
+        );
+    }
     let den = common_denominator(c);
     let mut ints: Vec<Number> = c
         .iter()

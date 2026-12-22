@@ -4,6 +4,8 @@
 use crate::math::numbers::Number;
 use crate::math::poly::Polynomial;
 
+mod limbs;
+
 /// `p / c`, exactly.
 fn div_scalar(p: &Polynomial<Number>, c: &Number) -> Polynomial<Number> {
     if crate::math::rational::is_one(c) {
@@ -41,6 +43,13 @@ pub(crate) fn subresultants(
     chain(p, q, Some(&mut out));
     out.reverse();
     out
+}
+
+/// The resultant of `p` and `q`, `deg p ≥ deg q ≥ 1`, by the chain on limbs when the chain is
+/// regular (`deg p - deg q` at most one, every remainder one degree below its divisor, or
+/// zero); `None` otherwise.
+pub(crate) fn regular(p: &Polynomial<Number>, q: &Polynomial<Number>) -> Option<Number> {
+    limbs::resultant(p.coeffs(), q.coeffs())
 }
 
 /// The resultant of `p` and `q`, `deg p ≥ deg q ≥ 1`, as the last subresultant of the chain:

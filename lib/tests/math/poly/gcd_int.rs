@@ -769,3 +769,112 @@ fn rational_gcd_and_cofactors_over_a_long_denominator() {
         assert_eq!(&(&s * &a) + &(&t * &b), d);
     }
 }
+
+#[test]
+fn resultants_by_the_regular_chain_on_limbs() {
+    // The chain on limbs takes the resultants of short polynomials whose remainders fall one
+    // degree a step: at every size, of equal degrees and of degrees one apart, in both orders,
+    // with factors that are even (the exact divisions take the power of two out, of more than a
+    // limb too), with a common factor (a zero resultant) and with gaps (left to the chain on
+    // numbers): against the determinant of Sylvester's matrix.
+    let mut st = 0x5B8E_5017_A4C4_A111;
+    for round in 0..size(60, 6) {
+        let bits = [8u32, 30, 64, 65, 130, 300, 700][round % 7];
+        let lq = 2 + round % 6;
+        let lp = lq + round / 7 % 2;
+        let mut p = exact_poly(&mut st, lp, bits);
+        let mut q = exact_poly(&mut st, lq, bits);
+        match round % 5 {
+            1 => {
+                // Even everywhere.
+                p = p.scale(&Number::from(12u32));
+                q = q.scale(&Number::from(1u64 << 40));
+            }
+            2 => {
+                let by = Number::from(1u32) << 70;
+                q = q.scale(&by);
+            }
+            3 if lq >= 3 => {
+                // A common factor.
+                let f = exact_poly(&mut st, 2, bits);
+                p = &p * &f;
+                q = &q * &f;
+            }
+            4 if lq >= 4 => {
+                // A gap: the second coefficient from the top of the divisor's remainder falls.
+                let mut c = q.into_coeffs();
+                let n = c.len();
+                c[n - 2] = Number::from(0u32);
+                c[n - 3] = Number::from(0u32);
+                q = Polynomial::new(c);
+                let mut c = p.into_coeffs();
+                let n = c.len();
+                c[n - 2] = Number::from(0u32);
+                p = Polynomial::new(c);
+            }
+            _ => {}
+        }
+        if p.length() > 8 || q.length() > 8 {
+            continue;
+        }
+        let want = sylvester(&p, &q);
+        assert_eq!(p.resultant(&q), want, "round {round}");
+        let (dp, dq) = (p.length() - 1, q.length() - 1);
+        let back = if dp & dq & 1 == 1 {
+            -want.clone()
+        } else {
+            want
+        };
+        assert_eq!(q.resultant(&p), back, "round {round}");
+    }
+}
+
+#[test]
+fn contents_and_denominators_on_limbs() {
+    // Coefficients of two limbs with a content (of a word and of two limbs), a negative leading
+    // coefficient and zeros among them: the gcd against its definition. And long numerators over
+    // short denominators that differ: the primitive part, the gcd and the cofactors against
+    // Euclid's algorithm.
+    let mut st = 0xC047_E475_0F2A_11B5;
+    for round in 0..size(40, 4) {
+        let content = exact(&mut st, [20u32, 40, 70][round % 3]);
+        let other = exact(&mut st, 30);
+        let g = exact_poly(&mut st, 2 + round % 3, 20);
+        let mut u = exact_poly(&mut st, 2 + round % 4, 30).into_coeffs();
+        if u.len() > 2 {
+            u[1] = Number::from(0u32);
+        }
+        let u = Polynomial::new(u);
+        let v = exact_poly(&mut st, 1 + round % 3, 30);
+        let a = (&u * &g).scale(&content);
+        let b = (&v * &g).scale(&(&content * &other));
+        check_gcd(&a, &b, &a.gcd(&b));
+        assert_eq!(a.gcd(&b).content(), a.content().gcd(&b.content()));
+        assert_eq!(&a.content() % &content, Number::from(0u32));
+    }
+    for round in 0..size(30, 3) {
+        let mut make = |len: usize| -> Polynomial<Rational> {
+            Polynomial::new(
+                (0..len)
+                    .map(|_| {
+                        let den = Number::from(1 + below(&mut st, 1 << 20));
+                        Rational::new(exact(&mut st, 100 + 40 * (round % 3) as u32), den)
+                    })
+                    .collect(),
+            )
+        };
+        let g = make(1 + round % 4);
+        let a = &make(2 + round % 4) * &g;
+        let b = &make(1 + round % 5) * &g;
+        for p in [&a, &g] {
+            let (c, q) = p.to_primitive();
+            assert_eq!(q.content(), Number::from(1));
+            assert!(!q.leading().unwrap().is_negative());
+            let back: Polynomial<Rational> = q.into();
+            assert_eq!(&back.scale(&c), p);
+        }
+        let want = euclid_xgcd(&a, &b);
+        assert_eq!(a.gcd(&b), want.0, "round {round}");
+        assert_eq!(a.xgcd(&b), want, "round {round}");
+    }
+}
