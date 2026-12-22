@@ -905,3 +905,63 @@ fn gcd_of_long_polynomials_by_the_half_gcd_and_the_early_trial() {
         assert_eq!(u.gcd(&v).degree(), Some(0));
     }
 }
+
+#[test]
+fn rational_cofactors_from_the_quotients_of_the_gcd() {
+    // The cofactors over the rationals are those of the quotients by the gcd, which come with
+    // it: read back from the divisions that check the heuristic gcd's candidate (up to 8
+    // coefficients) and the multimodular one's (longer). Against Euclid's algorithm, at every
+    // pair of lengths on both sides of that, the shorter polynomial first and second, negative
+    // leading coefficients, coprime pairs, a gcd that is one of the two and equal polynomials,
+    // short and long coefficients, over denominators of a word and longer.
+    let mut st = 0xC0FA_C702_5EED_1234;
+    let rat = |p: Polynomial<Number>, d: &Number| -> Polynomial<Rational> {
+        Polynomial::new(
+            p.into_coeffs()
+                .into_iter()
+                .map(|x| Rational::new(x, d.clone()))
+                .collect::<Vec<_>>(),
+        )
+    };
+    for bits in [20u32, 60, 150] {
+        for (lu, lv, lg) in [
+            (2usize, 2usize, 2usize),
+            (4, 3, 3),
+            (3, 4, 3),
+            (1, 4, 3),
+            (4, 1, 4),
+            (5, 5, 1),
+            (6, 5, 6),
+            (5, 7, 9),
+            (9, 3, 12),
+            (12, 11, 2),
+        ] {
+            for round in 0..size(3, 1) {
+                let g = exact_poly(&mut st, lg, bits);
+                let mut u = exact_poly(&mut st, lu, bits);
+                let v = exact_poly(&mut st, lv, bits);
+                if round == 1 {
+                    u = -u;
+                }
+                let (da, db) = (exact(&mut st, bits).abs(), exact(&mut st, 30).abs());
+                let (a, b) = (rat(&u * &g, &da), rat(&v * &g, &db));
+                let want = euclid_xgcd(&a, &b);
+                let got = a.xgcd(&b);
+                assert_eq!(
+                    got, want,
+                    "bits {bits} lengths {lu} {lv} {lg} round {round}"
+                );
+                let (d, s, t) = got;
+                assert_eq!(&(&s * &a) + &(&t * &b), d);
+                assert_eq!(a.gcd(&b), d);
+                // The same polynomial twice, and one a multiple of the other by a constant.
+                let (d, s, t) = a.xgcd(&a);
+                assert_eq!(&(&s * &a) + &(&t * &a), d);
+                let c = a.scale(&Rational::new(Number::from(-7), Number::from(3)));
+                let (d, s, t) = a.xgcd(&c);
+                assert_eq!(&(&s * &a) + &(&t * &c), d);
+                assert_eq!(d, a.gcd(&c));
+            }
+        }
+    }
+}

@@ -212,8 +212,25 @@ fn scaled_by(v: Vec<Number>, num: &Number, den: &Number) -> Vec<Rational> {
                 .map(|x| Rational::new(x, den.clone()))
                 .collect();
         }
-        let f = Rational::from_reduced(num, den.clone());
-        return v.into_iter().map(|x| &Rational::from(x) * &f).collect();
+        if v.iter().any(|x| x.byte_order() != order) {
+            let f = Rational::from_reduced(num, den.clone());
+            return v.into_iter().map(|x| &Rational::from(x) * &f).collect();
+        }
+        // num is coprime to den: what cancels is the gcd of x and den.
+        return v
+            .into_iter()
+            .map(|x| {
+                if x.is_zero() {
+                    return Rational::from(x);
+                }
+                let g = x.gcd(den);
+                if is_one(&g) {
+                    Rational::from_reduced(&x * &num, den.clone())
+                } else {
+                    Rational::from_reduced(&(&x / &g) * &num, den / &g)
+                }
+            })
+            .collect();
     };
     let plain = is_one(&num);
     let times = |x: Number| if plain { x } else { &x * &num };
@@ -320,8 +337,8 @@ pub(crate) fn rational_gcd(a: &[Rational], b: &[Rational]) -> Vec<Rational> {
 
 /// `(g, s, t)` of [`Polynomial::xgcd`] over the rationals: for `a = ca·a₀` and `b = cb·b₀` with
 /// `a₀` and `b₀` primitive integer polynomials and `g₀` their gcd over the integers, `g` is `g₀`
-/// made monic, and the cofactors those of the coprime `a₀/g₀` and `b₀/g₀` (exact divisions over
-/// the integers), multimodular ([`zz::xgcd_coprime`]): `s·a' + t·b' = res(a', b')`, scaled back.
+/// made monic, and the cofactors those of the coprime `a₀/g₀` and `b₀/g₀` (the quotients that
+/// come with the gcd, [`zz::gcd_cofactors`]), multimodular ([`zz::xgcd_coprime`]): `s·a' + t·b' = res(a', b')`, scaled back.
 pub(crate) fn rational_xgcd(
     a: &[Rational],
     b: &[Rational],
@@ -331,41 +348,30 @@ pub(crate) fn rational_xgcd(
     }
     let (ga, da, pa) = super::div::primitive_of(a);
     let (gb, db, pb) = super::div::primitive_of(b);
-    let g0 = pa.gcd(&pb);
-    let lead = g0.leading().expect("not zero").clone();
-    // a = ca·g·a', b = cb·g·b' with g = g₀/lc(g₀) and a' = a₀/g₀, b' = b₀/g₀.
-    let quo = |p: &Polynomial<Number>| -> Polynomial<Number> {
-        if g0.length() == 1 {
-            return p.clone();
-        }
-        let q = zz::divides(&zz::ints(p.coeffs()), &zz::ints(g0.coeffs()));
-        Polynomial::new(zz::numbers(&q.expect("the gcd divides")))
-    };
-    let (ia, ib) = (quo(&pa), quo(&pb));
+    // a = ca·g·a', b = cb·g·b' with g = g₀/lc(g₀) and a' = a₀/g₀, b' = b₀/g₀: the quotients come
+    // with the gcd.
+    let (g0, ia, ib) = zz::gcd_cofactors(zz::ints(pa.coeffs()), zz::ints(pb.coeffs()));
+    let lead = g0.last().expect("not zero").number();
     let ca = Rational::new(&ga * &lead, da);
     let cb = Rational::new(&gb * &lead, db);
-    let (da, db) = (
-        ia.degree().expect("not zero"),
-        ib.degree().expect("not zero"),
-    );
-    let (s, t) = if da == 0 {
+    let (s, t) = if ia.len() == 1 {
         // a is g times a constant: g = a / (ca·a').
-        let c = &ca * &Rational::from(ia.coeffs()[0].clone());
-        (Polynomial::constant(c.recip()), Polynomial::zero())
-    } else if db == 0 {
-        let c = &cb * &Rational::from(ib.coeffs()[0].clone());
-        (Polynomial::zero(), Polynomial::constant(c.recip()))
+        let c = &ca * &Rational::from(ia[0].number());
+        (vec![c.recip()], Vec::new())
+    } else if ib.len() == 1 {
+        let c = &cb * &Rational::from(ib[0].number());
+        (Vec::new(), vec![c.recip()])
     } else {
-        let (s, t, r) = zz::xgcd_coprime(ia.coeffs(), ib.coeffs());
+        let (s, t, r) = zz::xgcd_coprime(&ia, &ib);
         let r = Rational::from(r);
         let fs = (&r * &ca).recip();
         let ft = (&r * &cb).recip();
-        let scaled = |v: Vec<Number>, f: &Rational| -> Polynomial<Rational> {
-            Polynomial::new(scaled_by(v, f.numer(), f.denom()))
-        };
-        (scaled(s, &fs), scaled(t, &ft))
+        (
+            scaled_by(s, fs.numer(), fs.denom()),
+            scaled_by(t, ft.numer(), ft.denom()),
+        )
     };
-    (monic_of(g0.into_coeffs()), s.into_coeffs(), t.into_coeffs())
+    (monic_of(zz::numbers(&g0)), s, t)
 }
 
 /// The resultant over the rationals: `res(c·p, d·q) = c^deg q · d^deg p · res(p, q)` for the

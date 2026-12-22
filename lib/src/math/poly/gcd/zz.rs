@@ -333,6 +333,21 @@ impl Flat {
         Flat { m, end, neg, limbs }
     }
 
+    /// The coefficients `c`, from the kernel's form.
+    fn of_ints(c: &[Int]) -> Flat {
+        let mut m = Vec::with_capacity(c.len());
+        let mut end = Vec::with_capacity(c.len());
+        let mut neg = Vec::with_capacity(c.len());
+        let mut limbs = 0;
+        for x in c {
+            m.extend_from_slice(&x.m);
+            limbs = limbs.max(x.m.len());
+            end.push(m.len());
+            neg.push(x.neg);
+        }
+        Flat { m, end, neg, limbs }
+    }
+
     /// The magnitudes, in order.
     fn mags(&self) -> impl Iterator<Item = &[u64]> {
         let mut start = 0;
@@ -711,6 +726,28 @@ struct Work {
     scratch: Vec<u64>,
     /// One digit.
     tmp: Vec<u64>,
+    /// The base `2^s` the quotient of the last check that held is in, and its sign: 0 when
+    /// that check made no quotient (a constant divisor).
+    s: usize,
+    /// See `s`.
+    neg: bool,
+}
+
+impl Work {
+    /// The quotient of the last check that held, read back: `None` when it made none.
+    fn quotient(&self) -> Option<Vec<Int>> {
+        if self.s == 0 {
+            return None;
+        }
+        let n = self.q.iter().rposition(|&l| l != 0).map_or(0, |i| i + 1);
+        Some(unpack(
+            &Int {
+                neg: self.neg,
+                m: self.q[..n].to_vec(),
+            },
+            self.s,
+        ))
+    }
 }
 
 /// The number of the balanced digits of the magnitude `x` in base `2^s` (those of [`unpack`],
@@ -808,6 +845,7 @@ fn divides_ok(a: &[Int], g: &[Int], w: &mut Work) -> bool {
         return false;
     }
     let (la, lg) = (a.len(), g.len());
+    w.s = 0;
     if lg == 1 {
         return a.iter().all(|x| divides_int(x, &g[0]));
     }
@@ -833,6 +871,7 @@ fn divides_ok(a: &[Int], g: &[Int], w: &mut Work) -> bool {
         }
         let (len, bq) = digits(&w.q, s, &mut w.tmp);
         if len == la - lg + 1 && bq + bg + bitlen(lg.min(len)) + 1 < s as u64 {
+            (w.s, w.neg) = (s, x.neg != y.neg);
             return true;
         }
         if s == last {
@@ -987,6 +1026,14 @@ fn primitive(c: Vec<Int>) -> Vec<Int> {
 
 /// The heuristic gcd of the primitive `a` and `b`, `len a ≥ len b ≥ 2`: `None` when it gives up.
 pub(crate) fn heuristic(a: &[Int], b: &[Int]) -> Option<Vec<Int>> {
+    heuristic_with(a, b, false).map(|r| r.0)
+}
+
+/// [`heuristic`], and with `cofactors` the quotients `a/g` and `b/g` beside the gcd `g`: those
+/// of the divisions that check it, read back, where dividing again would cost as much as the gcd
+/// on short polynomials. Without, the two are empty.
+#[allow(clippy::type_complexity)]
+fn heuristic_with(a: &[Int], b: &[Int], cofactors: bool) -> Option<(Vec<Int>, Vec<Int>, Vec<Int>)> {
     let (ba, bb) = (max_bits(a), max_bits(b));
     let log = bitlen(a.len());
     let mut s = (ba.max(bb) + log + 6) as usize;
@@ -1001,12 +1048,28 @@ pub(crate) fn heuristic(a: &[Int], b: &[Int]) -> Option<Vec<Int>> {
         let g = primitive(g);
         if g.len() == 1 {
             // A constant divides both; the gcd is 1 (the theorem's bound holds for this s).
-            return Some(g);
+            return Some(if cofactors {
+                (g, a.to_vec(), b.to_vec())
+            } else {
+                (g, Vec::new(), Vec::new())
+            });
         }
         if g.len() <= b.len() {
             let z = pack(&g, s);
-            if check(&x, a, &g, &z, s, &mut w) && check(&y, b, &g, &z, s, &mut w) {
-                return Some(g);
+            if check(&x, a, &g, &z, s, &mut w) {
+                let qa = if cofactors {
+                    w.quotient().expect("a quotient")
+                } else {
+                    Vec::new()
+                };
+                if check(&y, b, &g, &z, s, &mut w) {
+                    let qb = if cofactors {
+                        w.quotient().expect("a quotient")
+                    } else {
+                        Vec::new()
+                    };
+                    return Some((g, qa, qb));
+                }
             }
         }
         s = s * 3 / 2 + 8;
@@ -1025,6 +1088,7 @@ fn check(x: &Int, a: &[Int], g: &[Int], y: &Int, s: usize, w: &mut Work) -> bool
         return false;
     }
     let (len, bq) = digits(&w.q, s, &mut w.tmp);
+    (w.s, w.neg) = (s, x.neg != y.neg);
     len + g.len() == a.len() + 1 && bq + max_bits(g) + bitlen(g.len().min(len)) + 1 < s as u64
 }
 
@@ -1077,7 +1141,18 @@ fn bits_of(m: &[u64]) -> u64 {
 /// `first`: the gcd modulo one prime already known (of polynomials whose primitive parts are `a`
 /// and `b`, the prime dividing neither leading coefficient), in Montgomery's form and not monic,
 /// taken for that prime.
-fn modular_from(a: &[Int], b: &[Int], mut first: Option<(u64, Vec<u64>)>) -> Vec<Int> {
+fn modular_from(a: &[Int], b: &[Int], first: Option<(u64, Vec<u64>)>) -> Vec<Int> {
+    modular_with(a, b, first, None)
+}
+
+/// [`modular_from`], and into `cofactors` the quotients `a/g` and `b/g` of the divisions that
+/// check the gcd `g`, when it is not a constant.
+fn modular_with(
+    a: &[Int],
+    b: &[Int],
+    mut first: Option<(u64, Vec<u64>)>,
+    mut cofactors: Option<&mut (Vec<Int>, Vec<Int>)>,
+) -> Vec<Int> {
     let (la, lb) = (a.len(), b.len());
     let lead = gcd_int(&a[la - 1], &b[lb - 1]);
     let limbs = a
@@ -1152,7 +1227,21 @@ fn modular_from(a: &[Int], b: &[Int], mut first: Option<(u64, Vec<u64>)>) -> Vec
                 Some(primitive(h.clone()))
             };
             let c = cand.as_ref().unwrap_or(&h);
-            if divides_ok(b, c, &mut w) && divides_ok(a, c, &mut w) {
+            if !divides_ok(b, c, &mut w) {
+                continue;
+            }
+            let qb = if cofactors.is_some() {
+                w.quotient()
+            } else {
+                None
+            };
+            if divides_ok(a, c, &mut w) {
+                if let Some(out) = cofactors.as_deref_mut() {
+                    let quo = |q: Option<Vec<Int>>, of: &[Int]| {
+                        q.unwrap_or_else(|| divides(of, c).expect("the gcd divides"))
+                    };
+                    *out = (quo(w.quotient(), a), quo(qb, b));
+                }
                 return cand.unwrap_or(h);
             }
         }
@@ -1208,6 +1297,47 @@ pub(crate) fn gcd_parts(ia: Vec<Int>, ib: Vec<Int>) -> (Int, Vec<Int>) {
         modular_from(&pa, &pb, first)
     };
     (c, g)
+}
+
+/// `(g, a/g, b/g)` for the primitive integer polynomials `a` and `b`, both not zero: their gcd,
+/// primitive and of a positive leading coefficient, and the exact quotients by it. No contents are
+/// looked for, and the quotients are those the heuristic gcd checked its candidate by when it is
+/// the heuristic gcd that finds it; divisions otherwise.
+pub(crate) fn gcd_cofactors(ia: Vec<Int>, ib: Vec<Int>) -> (Vec<Int>, Vec<Int>, Vec<Int>) {
+    let one = || {
+        vec![Int {
+            neg: false,
+            m: vec![1],
+        }]
+    };
+    let wide = ia.iter().chain(&ib).any(|x| x.m.len() > 1);
+    let mut first = None;
+    if wide || ia.len().max(ib.len()) <= HEURISTIC_MAX_SHORT {
+        match coprime_test(&ia, &ib) {
+            None => return (one(), ia, ib),
+            Some(f) => first = f,
+        }
+    }
+    if ia.len().min(ib.len()) == 1 {
+        return (one(), ia, ib);
+    }
+    if ia == ib {
+        return (ia, one(), one());
+    }
+    let swap = ia.len() < ib.len();
+    let (pa, pb) = if swap { (&ib, &ia) } else { (&ia, &ib) };
+    if choose_heuristic(pa, pb)
+        && let Some((g, qa, qb)) = heuristic_with(pa, pb, true)
+    {
+        return if swap { (g, qb, qa) } else { (g, qa, qb) };
+    }
+    let mut q = (Vec::new(), Vec::new());
+    let g = modular_with(pa, pb, first, Some(&mut q));
+    if g.len() == 1 {
+        return (g, ia, ib);
+    }
+    let (qa, qb) = q;
+    if swap { (g, qb, qa) } else { (g, qa, qb) }
 }
 
 /// The magnitude of an integer of at most two limbs.
@@ -1422,9 +1552,9 @@ pub(crate) fn resultant(a: &[Number], b: &[Number]) -> Number {
 /// bounds every minor of the Sylvester matrix and so the coefficients of `s` and `t` (Cramer's
 /// rule). The primes that divide the resultant are passed over. While none is, the inverse that
 /// joins a prime to those before it is the one kept from call to call.
-pub(crate) fn xgcd_coprime(a: &[Number], b: &[Number]) -> (Vec<Number>, Vec<Number>, Number) {
+pub(crate) fn xgcd_coprime(a: &[Int], b: &[Int]) -> (Vec<Number>, Vec<Number>, Number) {
     let (la, lb) = (a.len(), b.len());
-    let (a, b) = (Flat::of(a), Flat::of(b));
+    let (a, b) = (Flat::of_ints(a), Flat::of_ints(b));
     let bound = (lb - 1) as f64 * log2_norm(a.mags()) + (la - 1) as f64 * log2_norm(b.mags()) + 2.0;
     let limbs = a.limbs.max(b.limbs);
     let want = (bound / 61.99) as usize + 1;
