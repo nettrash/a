@@ -965,3 +965,71 @@ fn rational_cofactors_from_the_quotients_of_the_gcd() {
         }
     }
 }
+
+#[test]
+fn gcd_of_polynomials_that_are_not_primitive() {
+    // The gcd is found on the polynomials as they are when all their coefficients share no
+    // factor, and over the rationals without a look at the contents: a content in one only, in
+    // the other only, a short one and a long one shared (which the leading coefficients' gcd
+    // gives away, and is taken out first), and a common factor of a long leading coefficient
+    // with none. At lengths on both sides of the heuristic gcd's, short and long coefficients,
+    // with a common factor and coprime, and for a polynomial against a multiple of itself.
+    let mut st = 0x5EED_C0A7_E175_0001;
+    let rat = |p: &Polynomial<Number>, d: &Number| -> Polynomial<Rational> {
+        Polynomial::new(
+            p.coeffs()
+                .iter()
+                .map(|x| Rational::new(x.clone(), d.clone()))
+                .collect::<Vec<_>>(),
+        )
+    };
+    for bits in [20u32, 70, 400] {
+        for (lu, lv, lg) in [
+            (3usize, 2usize, 3usize),
+            (4, 4, 1),
+            (2, 5, 4),
+            (7, 6, 6),
+            (9, 8, 1),
+        ] {
+            for case in 0..6 {
+                let g = exact_poly(&mut st, lg, bits);
+                let u = exact_poly(&mut st, lu, bits);
+                let v = exact_poly(&mut st, lv, bits);
+                let long = exact(&mut st, 200).abs();
+                let (ca, cb) = match case {
+                    0 => (Number::from(1), Number::from(1)),
+                    1 => (Number::from(2 * 3 * 5 * 7), Number::from(1)),
+                    2 => (Number::from(1), long.clone()),
+                    3 => (Number::from(6), Number::from(-15)),
+                    4 => (&long * &Number::from(4), &long * &Number::from(-6)),
+                    _ => (long.clone(), long.clone()),
+                };
+                let a = (&g * &u).scale(&ca);
+                let b = (&g * &v).scale(&cb);
+                let d = a.gcd(&b);
+                check_gcd(&a, &b, &d);
+                assert_eq!(
+                    b.gcd(&a),
+                    d,
+                    "bits {bits} lengths {lu} {lv} {lg} case {case}"
+                );
+                // The same with the roles of the two, and against a multiple of itself.
+                let m = a.scale(&Number::from(-3));
+                check_gcd(&a, &m, &a.gcd(&m));
+                // Over the rationals: Euclid's.
+                let (da, db) = (exact(&mut st, 40).abs(), exact(&mut st, bits).abs());
+                let (qa, qb) = (rat(&a, &da), rat(&b, &db));
+                let want = euclid_xgcd(&qa, &qb).0;
+                assert_eq!(
+                    qa.gcd(&qb),
+                    want,
+                    "bits {bits} lengths {lu} {lv} {lg} case {case}"
+                );
+                assert_eq!(qb.gcd(&qa), want);
+                let (ia, ib): (Polynomial<Rational>, Polynomial<Rational>) =
+                    (a.clone().into(), b.clone().into());
+                assert_eq!(ia.gcd(&ib), euclid_xgcd(&ia, &ib).0);
+            }
+        }
+    }
+}

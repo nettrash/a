@@ -893,6 +893,9 @@ fn gcd_int(x: &Int, y: &Int) -> Int {
             m: if g == 0 { Vec::new() } else { vec![g] },
         };
     }
+    if x.m.len() <= 2 && y.m.len() <= 2 {
+        return of_wide(crate::math::numbers::gcd_128(wide(x), wide(y)));
+    }
     Int::of(&x.number().gcd(&y.number()))
 }
 
@@ -1040,7 +1043,11 @@ fn heuristic_with(a: &[Int], b: &[Int], cofactors: bool) -> Option<(Vec<Int>, Ve
     let mut w = Work::default();
     for _ in 0..3 {
         let (x, y) = (pack(a, s), pack(b, s));
-        let gam = Int::of(&x.number().gcd(&y.number()));
+        if x.is_zero() || y.is_zero() {
+            return None;
+        }
+        let mut gam = Int::default();
+        crate::math::numbers::gcd_limbs_into(&mut gam.m, &x.m, &y.m);
         let g = unpack(&gam, s);
         if g.is_empty() {
             return None;
@@ -1136,25 +1143,40 @@ fn bits_of(m: &[u64]) -> u64 {
     }
 }
 
-/// The multimodular gcd of the primitive `a` and `b`, `len a ≥ len b ≥ 2`.
+/// The multimodular gcd of the primitive parts of `a` and `b`, `len a ≥ len b ≥ 2`, primitive
+/// and of a positive leading coefficient.
 ///
-/// `first`: the gcd modulo one prime already known (of polynomials whose primitive parts are `a`
-/// and `b`, the prime dividing neither leading coefficient), in Montgomery's form and not monic,
-/// taken for that prime.
-fn modular_from(a: &[Int], b: &[Int], first: Option<(u64, Vec<u64>)>) -> Vec<Int> {
-    modular_with(a, b, first, None)
-}
-
-/// [`modular_from`], and into `cofactors` the quotients `a/g` and `b/g` of the divisions that
-/// check the gcd `g`, when it is not a constant.
+/// `first`: the gcd modulo one prime already known (of polynomials whose primitive parts are
+/// those of `a` and `b`, the prime dividing neither leading coefficient), in Montgomery's form
+/// and not monic, taken for that prime. Into `cofactors` go the quotients `a/g` and `b/g` of the
+/// divisions that check the gcd `g`, when it is not a constant. `guard` for polynomials that
+/// may share a content: a long one is looked for and taken out first.
 fn modular_with(
     a: &[Int],
     b: &[Int],
     mut first: Option<(u64, Vec<u64>)>,
     mut cofactors: Option<&mut (Vec<Int>, Vec<Int>)>,
+    guard: bool,
 ) -> Vec<Int> {
     let (la, lb) = (a.len(), b.len());
     let lead = gcd_int(&a[la - 1], &b[lb - 1]);
+    if guard && lead.m.len() > 1 {
+        // The polynomials were not made primitive, and may share a long content, which the
+        // candidates would carry through every prime. It divides the leading coefficients' gcd,
+        // long here as that of a long common factor is too: what is left of it against the
+        // coefficients, one after another, until it fits a word and no longer matters.
+        let mut c = lead.number();
+        for x in a.iter().chain(b) {
+            if c.bits() <= 64 {
+                break;
+            }
+            c = c.gcd(&x.number());
+        }
+        if c.bits() > 64 {
+            let (pa, pb) = (primitive(a.to_vec()), primitive(b.to_vec()));
+            return modular_with(&pa, &pb, first, cofactors, false);
+        }
+    }
     let limbs = a
         .iter()
         .chain(b)
@@ -1262,41 +1284,65 @@ pub(crate) fn gcd(a: &[Number], b: &[Number]) -> Vec<Number> {
 
 /// `(c, g)` for the integer polynomials `a` and `b`, both not zero: the gcd `c` of their contents
 /// and the gcd `g` of their primitive parts, primitive and of a positive leading coefficient.
+///
+/// The gcd of the contents is the content of all the coefficients, one chain of gcds that ends
+/// at the first 1; and when it is 1 the polynomials are taken as they are, not made primitive:
+/// the primitive part of what the heuristic gcd and the primes find is the gcd of the primitive
+/// parts, and a content that only one of them has costs nothing but its bits.
 pub(crate) fn gcd_parts(ia: Vec<Int>, ib: Vec<Int>) -> (Int, Vec<Int>) {
-    let one = || Int {
-        neg: false,
-        m: vec![1],
+    let c = content_of(ia.iter().chain(&ib));
+    if c.m == [1] {
+        return (c, gcd_raw(&ia, &ib, false));
+    }
+    let (pa, pb) = (primitive(ia), primitive(ib));
+    (c, gcd_raw(&pa, &pb, false))
+}
+
+/// The gcd of the primitive parts of the integer polynomials `a` and `b`, both not zero,
+/// primitive and of a positive leading coefficient: [`gcd_parts`] without the contents, for the
+/// gcd over the rationals, which is monic.
+pub(crate) fn gcd_primitive(ia: &[Int], ib: &[Int]) -> Vec<Int> {
+    gcd_raw(ia, ib, true)
+}
+
+/// The gcd of the primitive parts of `a` and `b`, which need not be primitive; `guard` when
+/// they may share a content, which the multimodular algorithm then looks for if the leading
+/// coefficients show that it could be long.
+fn gcd_raw(ia: &[Int], ib: &[Int], guard: bool) -> Vec<Int> {
+    let one = || {
+        vec![Int {
+            neg: false,
+            m: vec![1],
+        }]
     };
-    // One prime first where the contents cost (coefficients of several limbs) or the heuristic
-    // gcd would come first (short polynomials); its gcd serves the modular algorithm too.
-    let wide = ia.iter().chain(&ib).any(|x| x.m.len() > 1);
+    // One prime first where the heuristic gcd would come first (short polynomials) or the
+    // coefficients are long; its gcd serves the modular algorithm too.
+    let wide = ia.iter().chain(ib).any(|x| x.m.len() > 1);
     let mut first = None;
     if wide || ia.len().max(ib.len()) <= HEURISTIC_MAX_SHORT {
-        match coprime_test(&ia, &ib) {
-            // Coprime over the rationals: the gcd is that of all the coefficients, found without
-            // the contents and primitive parts.
-            None => return (content_of(ia.iter().chain(&ib)), vec![one()]),
+        match coprime_test(ia, ib) {
+            // Coprime over the rationals.
+            None => return one(),
             Some(f) => first = f,
         }
     }
-    let (ca, pa) = content_pp_ints(ia);
-    let (cb, pb) = content_pp_ints(ib);
-    let c = gcd_int(&ca, &cb);
-    let (pa, pb) = if pa.len() >= pb.len() {
-        (pa, pb)
+    let (pa, pb) = if ia.len() >= ib.len() {
+        (ia, ib)
     } else {
-        (pb, pa)
+        (ib, ia)
     };
-    let g = if pb.len() == 1 {
-        vec![one()]
-    } else if pa == pb {
-        pa
-    } else if choose_heuristic(&pa, &pb) {
-        heuristic(&pa, &pb).unwrap_or_else(|| modular_from(&pa, &pb, first))
-    } else {
-        modular_from(&pa, &pb, first)
-    };
-    (c, g)
+    if pb.len() == 1 {
+        return one();
+    }
+    if pa == pb {
+        return primitive(pa.to_vec());
+    }
+    if choose_heuristic(pa, pb)
+        && let Some(g) = heuristic(pa, pb)
+    {
+        return g;
+    }
+    modular_with(pa, pb, first, None, guard)
 }
 
 /// `(g, a/g, b/g)` for the primitive integer polynomials `a` and `b`, both not zero: their gcd,
@@ -1332,7 +1378,7 @@ pub(crate) fn gcd_cofactors(ia: Vec<Int>, ib: Vec<Int>) -> (Vec<Int>, Vec<Int>, 
         return if swap { (g, qb, qa) } else { (g, qa, qb) };
     }
     let mut q = (Vec::new(), Vec::new());
-    let g = modular_with(pa, pb, first, Some(&mut q));
+    let g = modular_with(pa, pb, first, Some(&mut q), false);
     if g.len() == 1 {
         return (g, ia, ib);
     }

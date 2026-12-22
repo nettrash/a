@@ -116,11 +116,12 @@ fn monic_of(g: Vec<Number>) -> Vec<Rational> {
     let n = g.len();
     if n <= CANCEL_MIN || l.bits() <= CANCEL_BITS {
         let l = l.clone();
-        let mut r: Vec<Rational> = g
-            .into_iter()
-            .take(n - 1)
-            .map(|x| Rational::new(x, l.clone()))
-            .collect();
+        let mut r = Vec::with_capacity(n);
+        r.extend(
+            g.into_iter()
+                .take(n - 1)
+                .map(|x| Rational::new(x, l.clone())),
+        );
         r.push(Rational::from(1));
         return r;
     }
@@ -331,7 +332,7 @@ pub(crate) fn rational_gcd(a: &[Rational], b: &[Rational]) -> Vec<Rational> {
         (false, true) => return monic_of(super::div::primitive_of(a).2.into_coeffs()),
         _ => {}
     }
-    let (_, g) = zz::gcd_parts(rational_ints(a), rational_ints(b));
+    let g = zz::gcd_primitive(&rational_ints(a), &rational_ints(b));
     monic_of(zz::numbers(&g))
 }
 
