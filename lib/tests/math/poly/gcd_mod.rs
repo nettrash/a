@@ -383,3 +383,113 @@ fn a_non_unit_divisor_always_panics() {
 fn gcd_of_different_moduli_panics() {
     let _ = ModPolynomial::from_u64(&[1, 1], 5).gcd(&ModPolynomial::from_u64(&[1], 7));
 }
+
+/// Odd primes of a word on both sides of 2^62, where the kernels of the cofactors change: 3, 7,
+/// 65537, 2^50 - 27, 2^61 - 1, 2^62 - 57, 2^62 + 135 (the first above), 2^63 - 25 and 2^64 - 59.
+fn word_primes() -> Vec<u64> {
+    vec![
+        3,
+        7,
+        65537,
+        (1 << 50) - 27,
+        (1 << 61) - 1,
+        (1 << 62) - 57,
+        (1 << 62) + 135,
+        (1 << 63) - 25,
+        u64::MAX - 58,
+    ]
+}
+
+/// A polynomial of `len` coefficients modulo the word `p`, the top one not zero, about two in
+/// three of the others zero when `sparse`: its divisions have quotients of several coefficients
+/// and remainders that fall by several degrees.
+fn word_poly(state: &mut u64, len: usize, p: u64, sparse: bool) -> ModPolynomial {
+    let c: Vec<u64> = (0..len)
+        .map(|i| {
+            if i + 1 == len {
+                1 + below(state, p - 1)
+            } else if sparse && below(state, 3) != 0 {
+                0
+            } else {
+                below(state, p)
+            }
+        })
+        .collect();
+    ModPolynomial::from_u64(&c, p)
+}
+
+#[test]
+fn cofactors_modulo_a_word_by_steps_of_every_kind() {
+    let mut st = 0x5EED_C0FA_C705_0001;
+    for p in word_primes() {
+        for round in 0..size(60, 4) {
+            let sparse = round % 2 == 1;
+            let lg = below(&mut st, 5) as usize;
+            let g = word_poly(&mut st, lg, p, sparse);
+            let la = 1 + below(&mut st, 14) as usize;
+            let lb = 1 + below(&mut st, 14) as usize;
+            let (x, y) = (
+                word_poly(&mut st, la, p, sparse),
+                word_poly(&mut st, lb, p, sparse),
+            );
+            // Coprime as drawn (nearly always), then with a common factor.
+            check(&x, &y);
+            check(&y, &x);
+            if lg > 0 {
+                check(&(&x * &g), &(&y * &g));
+            }
+            // A constant divisor, and one of the degree of the other.
+            let c = word_poly(&mut st, 1, p, false);
+            check(&x, &c);
+            check(&x, &word_poly(&mut st, la, p, sparse));
+            // The resultant and the discriminant on the same shapes.
+            assert_eq!(x.resultant(&y), sylvester(&x, &y), "res({x}, {y}) mod {p}");
+            if la >= 2 {
+                let n = Number::from(p);
+                let d = la - 1;
+                let r = sylvester_formal(&x, d, &x.derivative(), d - 1);
+                let lc = x.leading().unwrap();
+                let mut want = (&r * &lc.mod_inverse(&n).unwrap()).rem_euclid(&n);
+                if d * (d - 1) / 2 % 2 == 1 {
+                    want = (&n - &want).rem_euclid(&n);
+                }
+                assert_eq!(x.discriminant(), want, "disc({x}) mod {p}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_non_unit_divisor_of_a_word_always_panics_in_the_cofactors() {
+    // Modulo an odd composite word the steps of the cofactors take no inverse; the product of
+    // the leading coefficients, inverted once, still finds the one that is not a unit.
+    let mut st = 0x0DD_C0DE_0BAD_0003;
+    // The last two from 2^62 and from 2^63, where the sums of a step keep their carries.
+    for n in [
+        15u64,
+        3 * ((1 << 50) - 27),
+        3 * ((1 << 62) + 135),
+        3 * ((1 << 61) - 1),
+    ] {
+        for _ in 0..size(20, 2) {
+            let la = 3 + below(&mut st, 10) as usize;
+            let mut a: Vec<u64> = (0..la).map(|_| below(&mut st, n)).collect();
+            a[la - 1] = 1;
+            let lb = 2 + below(&mut st, (la - 2) as u64) as usize;
+            let mut b: Vec<u64> = (0..lb).map(|_| below(&mut st, n)).collect();
+            b[lb - 1] = 3;
+            let (a, b) = (
+                ModPolynomial::from_u64(&a, n),
+                ModPolynomial::from_u64(&b, n),
+            );
+            assert!(
+                std::panic::catch_unwind(|| a.xgcd(&b)).is_err(),
+                "xgcd modulo {n} of {a} and {b}"
+            );
+            assert!(
+                std::panic::catch_unwind(|| a.resultant(&b)).is_err(),
+                "resultant modulo {n} of {a} and {b}"
+            );
+        }
+    }
+}

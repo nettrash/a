@@ -9,10 +9,10 @@
 
 mod field;
 mod gf2;
-mod hgcd;
+pub(crate) mod hgcd;
 mod limbs;
 mod modpoly;
-mod nmod;
+pub(crate) mod nmod;
 mod subres;
 pub(crate) mod zz;
 
@@ -104,67 +104,292 @@ fn monic<T: Field>(mut c: Vec<T>) -> Vec<T> {
     c
 }
 
-/// The monic gcd over the rationals: that of the primitive integer polynomials.
-pub(crate) fn rational_gcd(a: &[Rational], b: &[Rational]) -> Vec<Rational> {
-    let (_, pa) = Polynomial::new(a.to_vec()).to_primitive();
-    let (_, pb) = Polynomial::new(b.to_vec()).to_primitive();
-    let g = pa.gcd(&pb);
-    let r: Polynomial<Rational> = g.into();
-    r.to_monic().into_coeffs()
+/// The polynomial of the integer coefficients `g`, with a positive leading coefficient, made
+/// monic over the rationals.
+fn monic_of(g: Vec<Number>) -> Vec<Rational> {
+    let Some(l) = g.last() else {
+        return Vec::new();
+    };
+    if crate::math::rational::is_one(l) {
+        return g.into_iter().map(Rational::from).collect();
+    }
+    let n = g.len();
+    if n <= CANCEL_MIN || l.bits() <= CANCEL_BITS {
+        let l = l.clone();
+        let mut r = Vec::with_capacity(n);
+        r.extend(
+            g.into_iter()
+                .take(n - 1)
+                .map(|x| Rational::new(x, l.clone())),
+        );
+        r.push(Rational::from(1));
+        return r;
+    }
+    let sign = Number::new_from_i8(if l.is_negative() { -1 } else { 1 }, l.byte_order());
+    let den = l.abs();
+    let mut g = g;
+    g.truncate(n - 1);
+    let mut r = scaled_by(g, &sign, &den);
+    r.push(Rational::from(1));
+    r
 }
 
-/// `(g, s, t)` of [`Polynomial::xgcd`] over the rationals: `g` by [`rational_gcd`], and the
-/// cofactors of the coprime primitive integer polynomials `a/g` and `b/g` multimodular
-/// ([`zz::xgcd_coprime`]), `s·a' + t·b' = res(a', b')`, scaled back.
+/// From this many integers [`scaled_by`] looks for the part of the denominator that can cancel:
+/// below, the three gcds of whole numbers that find it cost more than one an integer.
+const CANCEL_MIN: usize = 8;
+
+/// And from a denominator longer than this many bits: a gcd of numbers of a few limbs costs
+/// less than the products and the divisions.
+const CANCEL_BITS: u64 = 256;
+
+/// The divisor `c` of `den`, of one word, that holds every prime `den` shares with an integer
+/// of `v`, to the power it has in `den`: the gcd of any of them and `den` is its gcd with `c`.
+/// `None` when that part is longer than a word, and when it was not worth finding: for a
+/// short denominator, for few integers, and for mixed byte orders.
+///
+/// The primes are those of the gcd of `den` and the product of all the integers, taken modulo
+/// `den`: a product and a division an integer, where a gcd is ten.
+fn cancelling_part(v: &[Number], den: &Number) -> Option<u64> {
+    use crate::math::numbers::{from_limbs, limbs_of, nat};
+    if v.len() < CANCEL_MIN
+        || den.bits() <= CANCEL_BITS
+        || v.iter().any(|x| x.byte_order() != den.byte_order())
+    {
+        return None;
+    }
+    let d = limbs_of(den);
+    let mut p = vec![1u64];
+    let (mut q, mut r, mut t, mut s) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for x in v {
+        let x = limbs_of(x);
+        if x.is_empty() {
+            // Zero is zero over any denominator.
+            continue;
+        }
+        nat::div_rem_into(&mut q, &mut r, &x, &d, &mut s);
+        if r.is_empty() {
+            return None;
+        }
+        nat::mul_into(&mut t, &p, &r, &mut s);
+        while t.last() == Some(&0) {
+            t.pop();
+        }
+        nat::div_rem_into(&mut q, &mut p, &t, &d, &mut s);
+        if p.is_empty() {
+            return None;
+        }
+    }
+    // The primes, then their powers in the denominator: of the squares, until they stay.
+    let mut c = from_limbs(&p, den.byte_order()).gcd(den);
+    loop {
+        if c.bits() > 64 {
+            return None;
+        }
+        let next = (&c * &c).gcd(den);
+        if next == c {
+            return u64::try_from(&c).ok();
+        }
+        c = next;
+    }
+}
+
+/// The rationals `x·num/den` of the integers `x` of `v`, for coprime `num` and `den > 0`.
+///
+/// Each is in lowest terms once the gcd of `x` and `den` is out: a gcd of whole numbers an
+/// integer, or, for many integers over a long denominator, of words, with the part of the
+/// denominator that can cancel at all ([`cancelling_part`]), which is short as a rule.
+fn scaled_by(v: Vec<Number>, num: &Number, den: &Number) -> Vec<Rational> {
+    use crate::math::numbers::limbs_of;
+    use crate::math::rational::{in_order, is_one};
+    if is_one(den) {
+        return v.into_iter().map(|x| Rational::from(&x * num)).collect();
+    }
+    let order = den.byte_order();
+    let num = in_order(num.clone(), order);
+    let Some(c) = cancelling_part(&v, den) else {
+        if is_one(&num) {
+            return v
+                .into_iter()
+                .map(|x| Rational::new(x, den.clone()))
+                .collect();
+        }
+        if v.iter().any(|x| x.byte_order() != order) {
+            let f = Rational::from_reduced(num, den.clone());
+            return v.into_iter().map(|x| &Rational::from(x) * &f).collect();
+        }
+        // num is coprime to den: what cancels is the gcd of x and den.
+        return v
+            .into_iter()
+            .map(|x| {
+                if x.is_zero() {
+                    return Rational::from(x);
+                }
+                let g = x.gcd(den);
+                if is_one(&g) {
+                    Rational::from_reduced(&x * &num, den.clone())
+                } else {
+                    Rational::from_reduced(&(&x / &g) * &num, den / &g)
+                }
+            })
+            .collect();
+    };
+    let plain = is_one(&num);
+    let times = |x: Number| if plain { x } else { &x * &num };
+    v.into_iter()
+        .map(|x| {
+            if x.is_zero() {
+                return Rational::from(x);
+            }
+            let g = if c == 1 {
+                1
+            } else {
+                let r = limbs_of(&x).iter().rev().fold(0u64, |r, &l| {
+                    ((u128::from(r) << 64 | u128::from(l)) % u128::from(c)) as u64
+                });
+                zz::gcd_word(r, c)
+            };
+            if g == 1 {
+                Rational::from_reduced(times(x), den.clone())
+            } else {
+                let g = in_order(Number::from(g), order);
+                Rational::from_reduced(times(&x / &g), den / &g)
+            }
+        })
+        .collect()
+}
+
+/// The least common denominator of the coefficients `c` when it fits a word, and their
+/// numerators over it, on limbs: no numbers are made of the denominators, nor of the multipliers
+/// and the products. `None` when a denominator or the common one is longer.
+pub(crate) fn ints_over_a_word(c: &[Rational]) -> Option<(u64, Vec<zz::Int>)> {
+    use crate::math::numbers::limbs_of;
+    let mut den = 1u64;
+    for x in c {
+        let d = x.magnitudes().1;
+        if d.bytes.len() > 8 {
+            return None;
+        }
+        let d = d.small() as u64;
+        if d != den {
+            den = (den / zz::gcd_word(den, d)).checked_mul(d)?;
+        }
+    }
+    let ints = c
+        .iter()
+        .map(|x| {
+            let (n, d) = x.magnitudes();
+            let mut m = if n.bytes.len() <= 8 {
+                let v = n.small() as u64;
+                if v == 0 { Vec::new() } else { vec![v] }
+            } else {
+                limbs_of(x.numer())
+            };
+            let by = den / d.small() as u64;
+            if by != 1 && !m.is_empty() {
+                let mut carry = 0u64;
+                for l in &mut m {
+                    let t = u128::from(*l) * u128::from(by) + u128::from(carry);
+                    *l = t as u64;
+                    carry = (t >> 64) as u64;
+                }
+                if carry != 0 {
+                    m.push(carry);
+                }
+            }
+            zz::Int {
+                neg: n.negative && !m.is_empty(),
+                m,
+            }
+        })
+        .collect();
+    Some((den, ints))
+}
+
+/// The numerators of the coefficients `c` (not empty) over their least common denominator, in
+/// the integer kernel's form: an integer multiple of the polynomial.
+fn rational_ints(c: &[Rational]) -> Vec<zz::Int> {
+    if let Some((_, v)) = ints_over_a_word(c) {
+        return v;
+    }
+    let den = super::div::common_denominator(c);
+    c.iter()
+        .map(|x| {
+            if *x.denom() == den {
+                zz::Int::of(x.numer())
+            } else {
+                zz::Int::of(&(x.numer() * &(&den / x.denom())))
+            }
+        })
+        .collect()
+}
+
+/// The monic gcd over the rationals: that of the primitive parts of the numerators over the
+/// common denominators, made monic.
+pub(crate) fn rational_gcd(a: &[Rational], b: &[Rational]) -> Vec<Rational> {
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => return Vec::new(),
+        (true, false) => return monic_of(super::div::primitive_of(b).2.into_coeffs()),
+        (false, true) => return monic_of(super::div::primitive_of(a).2.into_coeffs()),
+        _ => {}
+    }
+    let g = zz::gcd_primitive(&rational_ints(a), &rational_ints(b));
+    monic_of(zz::numbers(&g))
+}
+
+/// `(g, s, t)` of [`Polynomial::xgcd`] over the rationals: for `a = ca·a₀` and `b = cb·b₀` with
+/// `a₀` and `b₀` primitive integer polynomials and `g₀` their gcd over the integers, `g` is `g₀`
+/// made monic, and the cofactors those of the coprime `a₀/g₀` and `b₀/g₀` (the quotients that
+/// come with the gcd, [`zz::gcd_cofactors`]), multimodular ([`zz::xgcd_coprime`]): `s·a' + t·b' = res(a', b')`, scaled back.
 pub(crate) fn rational_xgcd(
     a: &[Rational],
     b: &[Rational],
 ) -> (Vec<Rational>, Vec<Rational>, Vec<Rational>) {
-    let (pa, pb) = (Polynomial::new(a.to_vec()), Polynomial::new(b.to_vec()));
-    if pa.is_zero() || pb.is_zero() {
+    if a.is_empty() || b.is_empty() {
         return field_xgcd(a, b);
     }
-    let g = Polynomial::new(rational_gcd(a, b));
-    // a = ca·g·a', b = cb·g·b' with a', b' primitive integer polynomials.
-    let (ca, ia) = (&pa / &g).to_primitive();
-    let (cb, ib) = (&pb / &g).to_primitive();
-    let (da, db) = (
-        ia.degree().expect("not zero"),
-        ib.degree().expect("not zero"),
-    );
-    let (s, t) = if da == 0 {
+    let (ga, da, pa) = super::div::primitive_of(a);
+    let (gb, db, pb) = super::div::primitive_of(b);
+    // a = ca·g·a', b = cb·g·b' with g = g₀/lc(g₀) and a' = a₀/g₀, b' = b₀/g₀: the quotients come
+    // with the gcd.
+    let (g0, ia, ib) = zz::gcd_cofactors(zz::ints(pa.coeffs()), zz::ints(pb.coeffs()));
+    let lead = g0.last().expect("not zero").number();
+    let ca = Rational::new(&ga * &lead, da);
+    let cb = Rational::new(&gb * &lead, db);
+    let (s, t) = if ia.len() == 1 {
         // a is g times a constant: g = a / (ca·a').
-        let c = &ca * &Rational::from(ia.coeffs()[0].clone());
-        (Polynomial::constant(c.recip()), Polynomial::zero())
-    } else if db == 0 {
-        let c = &cb * &Rational::from(ib.coeffs()[0].clone());
-        (Polynomial::zero(), Polynomial::constant(c.recip()))
+        let c = &ca * &Rational::from(ia[0].number());
+        (vec![c.recip()], Vec::new())
+    } else if ib.len() == 1 {
+        let c = &cb * &Rational::from(ib[0].number());
+        (Vec::new(), vec![c.recip()])
     } else {
-        let (s, t, r) = zz::xgcd_coprime(ia.coeffs(), ib.coeffs());
+        let (s, t, r) = zz::xgcd_coprime(&ia, &ib);
         let r = Rational::from(r);
         let fs = (&r * &ca).recip();
         let ft = (&r * &cb).recip();
         (
-            Polynomial::new(s).map(|x| &Rational::from(x.clone()) * &fs),
-            Polynomial::new(t).map(|x| &Rational::from(x.clone()) * &ft),
+            scaled_by(s, fs.numer(), fs.denom()),
+            scaled_by(t, ft.numer(), ft.denom()),
         )
     };
-    (g.into_coeffs(), s.into_coeffs(), t.into_coeffs())
+    (monic_of(zz::numbers(&g0)), s, t)
 }
 
 /// The resultant over the rationals: `res(c·p, d·q) = c^deg q · d^deg p · res(p, q)` for the
 /// primitive integer polynomials `p` and `q`.
 pub(crate) fn rational_resultant(a: &[Rational], b: &[Rational]) -> Rational {
-    let (ca, pa) = Polynomial::new(a.to_vec()).to_primitive();
-    let (cb, pb) = Polynomial::new(b.to_vec()).to_primitive();
-    let (Some(da), Some(db)) = (pa.degree(), pb.degree()) else {
+    if a.is_empty() || b.is_empty() {
         return Rational::default();
-    };
+    }
+    let (ga, da, pa) = super::div::primitive_of(a);
+    let (gb, db, pb) = super::div::primitive_of(b);
+    let (na, nb) = (pa.length() - 1, pb.length() - 1);
     let r = Rational::from(pa.resultant(&pb));
     if r.is_zero() {
         return r;
     }
-    &(&r * &ca.pow(db as i32)) * &cb.pow(da as i32)
+    let (ca, cb) = (Rational::new(ga, da), Rational::new(gb, db));
+    &(&r * &ca.pow(nb as i32)) * &cb.pow(na as i32)
 }
 
 impl<T: Field> Polynomial<T> {
@@ -282,14 +507,31 @@ impl<T: Field> Polynomial<T> {
     }
 }
 
-/// Up to this many coefficients in the shorter polynomial (and for coefficients of at least
-/// [`SUBRESULTANT_BITS`] bits) the resultant over the integers is the last subresultant of the
-/// chain, not multimodular: measured (on the arithmetic area's pseudo-division), the crossover falls
-/// near degree 7 for 64 and 1000 bits.
-pub(crate) const SUBRESULTANT_RESULTANT: usize = 7;
-/// Below this many bits in the coefficients the multimodular resultant, of few primes, is faster
-/// from degree 4 (measured at 24 bits).
-pub(crate) const SUBRESULTANT_BITS: u64 = 40;
+/// Up to this many coefficients in the shorter polynomial the resultant over the integers is the
+/// last subresultant of the chain, not multimodular, by the bits of the largest coefficient:
+/// measured (Apple M4) against the primes' resultants by steps without inverses, the chain wins
+/// at 2 coefficients below 48 bits, 4 below 100, 5 below 200, 6 below 450 and 7 above. This is
+/// the chain on numbers, for what the regular chain on limbs ([`regular_chain_max`]) leaves.
+pub(crate) fn subresultant_max(bits: u64) -> usize {
+    match bits {
+        0..48 => 2,
+        48..100 => 4,
+        100..200 => 5,
+        200..450 => 6,
+        _ => 7,
+    }
+}
+
+/// Up to this many coefficients in the shorter polynomial the resultant over the integers is
+/// first tried as the last subresultant of the regular chain on limbs, by the bits of the largest
+/// coefficient: measured (Apple M4) against the primes' resultants, that chain wins at 6
+/// coefficients at every size, and at 7 from 48 to 200 bits.
+pub(crate) fn regular_chain_max(bits: u64) -> usize {
+    match bits {
+        48..200 => 7,
+        _ => 6,
+    }
+}
 
 impl Polynomial<Number> {
     /// The greatest common divisor over the integers: the greatest common divisor of the contents
@@ -382,15 +624,21 @@ impl Polynomial<Number> {
             .map(Number::bits)
             .max()
             .unwrap_or(0);
-        if self.length().min(other.length()) <= SUBRESULTANT_RESULTANT && bits >= SUBRESULTANT_BITS
+        // The chains' sign convention: res(p, q) with deg p ≥ deg q.
+        let (p, q, swapped) = if da >= db {
+            (self, other, false)
+        } else {
+            (other, self, da & db & 1 == 1)
+        };
+        let signed = |r: Number| if swapped { -r } else { r };
+        let short = self.length().min(other.length());
+        if short <= regular_chain_max(bits)
+            && let Some(r) = subres::regular(p, q)
         {
-            // The chain's sign convention: res(p, q) with deg p ≥ deg q.
-            return if self.length() >= other.length() {
-                subres::resultant(self, other)
-            } else {
-                let r = subres::resultant(other, self);
-                if da & db & 1 == 1 { -r } else { r }
-            };
+            return signed(r);
+        }
+        if short <= subresultant_max(bits) {
+            return signed(subres::resultant(p, q));
         }
         zz::resultant(&self.c, &other.c)
     }

@@ -38,8 +38,8 @@ impl ModPolynomial {
             let g = crate::math::poly::arith::gf2::gcd(&self.c.bits(), &other.c.bits());
             return ModPolynomial::of_bits(self.m.clone(), g);
         }
-        let g = match self.m.word() {
-            Some(n) => hgcd::gcd(&Word::new(n), &self.c, &other.c),
+        let g = match self.m.word_mod() {
+            Some(w) => hgcd::gcd(&Word::of(w), &self.c, &other.c),
             None => hgcd::gcd(&Limbs::of(&self.m), &self.c, &other.c),
         };
         ModPolynomial::of(self.m.clone(), g).to_monic()
@@ -67,11 +67,25 @@ impl ModPolynomial {
     #[track_caller]
     pub fn xgcd(&self, other: &ModPolynomial) -> (ModPolynomial, ModPolynomial, ModPolynomial) {
         self.same_modulus(other);
-        let (g, s, t) = match self.m.word() {
-            Some(n) => hgcd::xgcd(&Word::new(n), &self.c, &other.c),
+        let of = |c| ModPolynomial::of(self.m.clone(), c);
+        let (g, s, t) = match self.m.word_mod() {
+            Some(w) if w.n != 2 => {
+                // On the words: made monic in place, when the kernel has not.
+                let e = Word::of(w);
+                let (mut g, mut s, mut t) = hgcd::xgcd(&e, &self.c, &other.c);
+                if let Some(&l) = g.last()
+                    && l != 1
+                {
+                    let inv = e.m.inv_lead(l);
+                    for x in g.iter_mut().chain(&mut s).chain(&mut t) {
+                        *x = e.m.mul(*x, inv);
+                    }
+                }
+                return (of(g), of(s), of(t));
+            }
+            Some(w) => hgcd::xgcd(&Word::of(w), &self.c, &other.c),
             None => hgcd::xgcd(&Limbs::of(&self.m), &self.c, &other.c),
         };
-        let of = |c| ModPolynomial::of(self.m.clone(), c);
         let (g, s, t) = (of(g), of(s), of(t));
         match g.degree() {
             None => (g, s, t),
@@ -138,9 +152,9 @@ impl ModPolynomial {
     #[track_caller]
     pub fn resultant(&self, other: &ModPolynomial) -> Number {
         self.same_modulus(other);
-        match self.m.word() {
-            Some(n) => {
-                let e = Word::new(n);
+        match self.m.word_mod() {
+            Some(w) => {
+                let e = Word::of(w);
                 Number::from(resultant_in(&e, &self.c, &other.c))
             }
             None => {
@@ -178,6 +192,25 @@ impl ModPolynomial {
             return Number::default();
         }
         let df = self.derivative();
+        if let Some(w) = self.m.word_mod()
+            && w.n != 2
+        {
+            // On the words.
+            let w = Word::of(w);
+            let res = resultant_in(&w, &self.c, &df.c);
+            if res == 0 {
+                return Number::default();
+            }
+            let lc = w.lead(&self.c);
+            let e = df.degree().expect("a non-zero resultant");
+            // The formal degree d - 1 of f': lc^(d - 1 - deg f') more.
+            let mut r = w.m.mul(res, w.m.pow(lc, (d - 1 - e) as u64));
+            r = w.m.mul(r, w.m.inv_lead(lc));
+            if (d * (d - 1) / 2) % 2 == 1 {
+                r = w.m.neg(r);
+            }
+            return Number::from(r);
+        }
         let res = self.resultant(&df);
         if res.is_zero() {
             return res;

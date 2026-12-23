@@ -122,10 +122,11 @@ pub fn main() {
             }
         }
         Some("inverse") => crate::inverse::main(samples),
+        Some("polygcd") => crate::polygcd::main(samples),
         #[cfg(a_tune)]
         Some("tune") => crate::tune::main(samples),
         _ => eprintln!(
-            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces|reduce|division) | numbers-wb inverse [SAMPLES]"
+            "numbers-wb check | numbers-wb time [SAMPLES]  (NUMBERS_FILTER=mul|quadratic|gcd|long|pieces|reduce|division) | numbers-wb inverse [SAMPLES] | numbers-wb polygcd [SAMPLES]"
         ),
     }
 }

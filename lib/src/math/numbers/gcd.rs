@@ -75,6 +75,13 @@ pub(super) mod limbs;
 mod portable;
 
 pub(crate) use euclid::euclid_steps;
+
+/// The greatest common divisor of two numbers of up to two limbs each, either of which may be
+/// zero: for contents and the like, on the limbs they already have.
+#[inline]
+pub(crate) fn gcd_128(x: u128, y: u128) -> u128 {
+    limbs::gcd_u128(x, y)
+}
 pub(crate) use euclid::{Bound, common_prefix, partial, quotients, quotients_into};
 
 use super::add::{read_small, significant_len, small, write_small};
@@ -587,6 +594,44 @@ fn gcd_general(a: &Number, b: &Number) -> Number {
             limbs_number(r, zl + gn + 1, false, order)
         }
     })
+}
+
+/// The greatest common divisor of the magnitudes `x` and `y`, neither zero nor with zeros at the
+/// top, into `out`, without zeros at the top: [`Number::gcd`] on limbs, for a kernel that has
+/// them and wants no numbers made of them.
+pub(crate) fn gcd_into(out: &mut Vec<u64>, x: &[u64], y: &[u64]) {
+    let (nx, ny) = (x.len(), y.len());
+    debug_assert!(x.last().is_some_and(|&l| l != 0) && y.last().is_some_and(|&l| l != 0));
+    let (long, short) = (nx.max(ny), nx.min(ny));
+    // As `gcd_general` plans it.
+    let need = (nx + 1) + (ny + 1) + (long + 2) + gcd_itch(long, short);
+    working(need, |s| {
+        // SAFETY: the working memory holds the limbs counted above; the operands are borrowed
+        // and copied into it.
+        unsafe {
+            let (pa, s) = s.split(nx + 1);
+            let (pb, s) = s.split(ny + 1);
+            let (r, t) = s.split(long + 2);
+            ptr::copy_nonoverlapping(x.as_ptr(), pa, nx);
+            ptr::copy_nonoverlapping(y.as_ptr(), pb, ny);
+            let (na, za) = strip(pa, nx);
+            let (nb, zb) = strip(pb, ny);
+            let k = za.min(zb);
+            let (pa, na, pb, nb) = if na >= nb {
+                (pa, na, pb, nb)
+            } else {
+                (pb, nb, pa, na)
+            };
+            let (zl, zbits) = (k / 64, (k % 64) as u32);
+            let g = r.add(zl);
+            let gn = gcd_limbs(g, pa, na, pb, nb, t, gcd_itch(long, short));
+            ptr::write_bytes(r, 0, zl);
+            *g.add(gn) = lshift(g, g, gn, zbits);
+            let n = normalized(r, zl + gn + 1);
+            out.clear();
+            out.extend_from_slice(core::slice::from_raw_parts(r, n));
+        }
+    });
 }
 
 /// The limbs of scratch space that [`gcd_limbs`] needs for numbers of `na >= nb` limbs.
