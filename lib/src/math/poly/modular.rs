@@ -1090,8 +1090,9 @@ impl Add<&ModPolynomial> for &ModPolynomial {
             // A word modulus but 2: on the vectors, the longer one's top copied.
             self.same_modulus(rhs);
             let (long, short) = if x.len() >= y.len() { (x, y) } else { (y, x) };
+            let n = w.n;
             let mut c = Vec::with_capacity(long.len());
-            c.extend(long.iter().zip(short).map(|(&x, &y)| add_word(x, y, w.n)));
+            c.extend(long.iter().zip(short).map(|(&x, &y)| add_word(x, y, n)));
             c.extend_from_slice(&long[short.len()..]);
             return ModPolynomial::of(self.m.clone(), c);
         }
@@ -1255,12 +1256,14 @@ fn gf2_xor(a: &Words, b: &Words) -> Vec<u64> {
     c
 }
 
-/// `a + b mod n` for residues of a word modulus, without a branch.
+/// `a + b mod n` for residues of a word modulus, without a branch: `a - (n - b)`, and `n` more
+/// when that borrows. The sum compared with `n` and the carry out of it, written as a choice of
+/// two values, is compiled for x86-64 to a jump on the data inside a loop, which random residues
+/// miss half the time; the borrow as a mask is arithmetic only, and a loop of it is vectorised.
 #[inline(always)]
 pub(crate) fn add_word(a: u64, b: u64, n: u64) -> u64 {
-    let (s, c) = a.overflowing_add(b);
-    let t = s.wrapping_sub(n);
-    if c || s >= n { t } else { s }
+    let (d, c) = a.overflowing_sub(n.wrapping_sub(b));
+    d.wrapping_add(n & 0u64.wrapping_sub(u64::from(c)))
 }
 
 /// `a - b mod n` for residues of a word modulus, without a branch.

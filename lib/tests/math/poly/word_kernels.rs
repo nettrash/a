@@ -476,3 +476,62 @@ fn the_vector_kernels_run_where_the_cpu_has_them() {
         assert_eq!(p, [([3, 0, 0, 0], false), ([6, 0, 0, 0], true)]);
     }
 }
+
+#[test]
+fn sums_and_differences_of_residues_at_every_length_and_modulus() {
+    // The sum of two residues is `a - (n - b)`, and `n` more when that borrows, in loops that
+    // the compiler vectorises: against the sum on double words, for every modulus of the list
+    // (the smallest, those about 2^63 and the largest), at lengths on both sides of the vector
+    // widths and their remainders, the two of different lengths in both orders, with the
+    // residues 0 and n - 1 among them, by reference, in place and by value.
+    let mut st = 0x5EED_ADD0_0FAD_D0E5;
+    for &n in &MODULI {
+        for la in [0usize, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 64, 100] {
+            for lb in [la, la / 2, la + 3] {
+                let mut gen_ = |len: usize| -> Vec<u64> {
+                    (0..len)
+                        .map(|i| match xorshift(&mut st) % 8 {
+                            0 => 0,
+                            1 => n - 1,
+                            _ if i + 1 == len => 1 + xorshift(&mut st) % (n - 1).max(1),
+                            _ => xorshift(&mut st) % n,
+                        })
+                        .map(|x| x % n)
+                        .collect()
+                };
+                let (x, y) = (gen_(la), gen_(lb));
+                let at = |v: &[u64], i: usize| u128::from(v.get(i).copied().unwrap_or(0));
+                let len = la.max(lb);
+                let mut sum: Vec<u64> = (0..len)
+                    .map(|i| ((at(&x, i) + at(&y, i)) % u128::from(n)) as u64)
+                    .collect();
+                let mut diff: Vec<u64> = (0..len)
+                    .map(|i| ((at(&x, i) + u128::from(n) - at(&y, i)) % u128::from(n)) as u64)
+                    .collect();
+                for v in [&mut sum, &mut diff] {
+                    while v.last() == Some(&0) {
+                        v.pop();
+                    }
+                }
+                let (a, b) = (
+                    ModPolynomial::from_u64(&x, n),
+                    ModPolynomial::from_u64(&y, n),
+                );
+                let (s, d) = (
+                    ModPolynomial::from_u64(&sum, n),
+                    ModPolynomial::from_u64(&diff, n),
+                );
+                assert_eq!(&a + &b, s, "n {n} lengths {la} {lb}");
+                assert_eq!(&b + &a, s, "n {n} lengths {la} {lb}");
+                assert_eq!(&a - &b, d, "n {n} lengths {la} {lb}");
+                let mut c = a.clone();
+                c += &b;
+                assert_eq!(c, s, "n {n} lengths {la} {lb}");
+                c -= &b;
+                assert_eq!(c, a, "n {n} lengths {la} {lb}");
+                assert_eq!(a.clone() + b.clone(), s);
+                assert_eq!(&(&s - &b), &a);
+            }
+        }
+    }
+}
