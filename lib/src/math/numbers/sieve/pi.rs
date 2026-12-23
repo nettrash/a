@@ -5,6 +5,9 @@ mod hard;
 mod phi;
 pub(super) mod tables;
 
+#[doc(hidden)]
+pub use hard::testing as hard_testing;
+
 use core::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
 use tables::{PiTable, SMALL, SMALL_PI, primes_to};

@@ -145,4 +145,6 @@ pub use divisor::Divisor;
 pub use factor::Factorization;
 pub use number::Number;
 pub use radix::{NumberErrorKind, ParseNumberError};
+#[doc(hidden)]
+pub use sieve::pi_kernels_testing;
 pub use sieve::{Primes, nth_prime, prime_pi, primes};

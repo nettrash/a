@@ -26,8 +26,9 @@
 mod arith;
 mod fb;
 // The kernels of the sieve, under the name `kernels`: NEON on the 64-bit little-endian aarch64
-// targets of the crate's assembly, where NEON is enabled, as it is by default; the portable ones
-// elsewhere and under Miri, which runs no SIMD of this kind.
+// targets of the crate's assembly, where NEON is enabled, as it is by default; SSE2 on x86_64; the
+// portable ones elsewhere, under Miri, which runs no SIMD of this kind, and under
+// `--cfg a_baseline`.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -47,25 +48,115 @@ mod fb;
 ))]
 #[path = "siqs/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    target_feature = "neon",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+#[path = "siqs/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
 )))]
 #[path = "siqs/portable.rs"]
 mod kernels;
+// The portable kernels beside the target's, for the tests of the crate.
+#[cfg(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
+    ),
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
+))]
+#[allow(dead_code)]
+#[path = "siqs/portable.rs"]
+mod portable;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
+    ),
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
+)))]
+use kernels as portable;
+
+/// The kernels of the sieve behind plain signatures, for the tests of the crate: those the target
+/// runs, and with `PORTABLE` the portable ones.
+#[doc(hidden)]
+pub mod kernels_testing {
+    use super::{kernels, portable};
+
+    /// The indices of the primes one of whose roots the offset `o` hits, and the sum of their
+    /// logarithms.
+    pub fn roots<const PORTABLE: bool>(
+        o: u16,
+        p: &[u16],
+        m: &[u16],
+        r1: &[u16],
+        r2: &[u16],
+        lg: &[u8],
+    ) -> (Vec<usize>, u32) {
+        let mut hits = Vec::new();
+        if PORTABLE {
+            portable::root_hits(o, p, m, r1, r2, |k| hits.push(k));
+            (hits, portable::root_sum(o, p, m, r1, r2, lg))
+        } else {
+            kernels::root_hits(o, p, m, r1, r2, |k| hits.push(k));
+            (hits, kernels::root_sum(o, p, m, r1, r2, lg))
+        }
+    }
+
+    /// The positions and bytes of the bytes of `block` with their top bit set, the block set
+    /// back to `init`.
+    pub fn scan<const PORTABLE: bool>(block: &mut [u8], init: u8) -> Vec<u32> {
+        let mut out = Vec::new();
+        if PORTABLE {
+            portable::scan(block, init, &mut out);
+        } else {
+            kernels::scan(block, init, &mut out);
+        }
+        out
+    }
+}
 mod linalg;
 mod params;
 mod poly;

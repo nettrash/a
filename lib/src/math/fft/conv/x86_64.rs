@@ -40,6 +40,7 @@ macro_rules! broadcast_taps {
         $(#[$m])*
         #[inline]
         unsafe fn splat(x: $t) -> $v {
+            // SAFETY: the caller's: the CPU has the vector's instructions; no memory is touched.
             unsafe { $set1(x) }
         }
     };
@@ -52,6 +53,7 @@ mod sse32 {
 
     #[inline]
     unsafe fn zero() -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe { _mm_setzero_ps() }
     }
     #[inline]
@@ -66,16 +68,19 @@ mod sse32 {
     }
     #[inline]
     unsafe fn add(a: V, b: V) -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe { _mm_add_ps(a, b) }
     }
     #[inline]
     unsafe fn fma(a: V, x: V, y: V) -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe { _mm_add_ps(a, _mm_mul_ps(x, y)) }
     }
     broadcast_taps!(f32, V, _mm_set1_ps);
 
     #[inline]
     unsafe fn combine(a: V, b: V) -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe {
             let sign = _mm_setr_ps(-1.0, 1.0, -1.0, 1.0);
             _mm_add_ps(a, _mm_mul_ps(_mm_shuffle_ps::<0b10_11_00_01>(b, b), sign))
@@ -128,6 +133,7 @@ mod sse64 {
 
     #[inline]
     unsafe fn zero() -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe { _mm_setzero_pd() }
     }
     #[inline]
@@ -142,16 +148,19 @@ mod sse64 {
     }
     #[inline]
     unsafe fn add(a: V, b: V) -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe { _mm_add_pd(a, b) }
     }
     #[inline]
     unsafe fn fma(a: V, x: V, y: V) -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe { _mm_add_pd(a, _mm_mul_pd(x, y)) }
     }
     broadcast_taps!(f64, V, _mm_set1_pd);
 
     #[inline]
     unsafe fn combine(a: V, b: V) -> V {
+        // SAFETY: SSE2 is part of `x86_64`; no memory is touched.
         unsafe {
             let sign = _mm_setr_pd(-1.0, 1.0);
             _mm_add_pd(a, _mm_mul_pd(_mm_shuffle_pd::<0b01>(b, b), sign))
