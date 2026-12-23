@@ -12,6 +12,8 @@ mod wheel;
 
 use super::prime::is_prime_sieved_u64;
 use core::ops::RangeBounds;
+#[doc(hidden)]
+pub use pi::hard_testing as pi_kernels_testing;
 pub(in crate::math::numbers) use pi::tables::SMALL_PRIMES;
 use segments::{Segments, count_bits, extract};
 

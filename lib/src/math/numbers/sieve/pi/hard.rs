@@ -16,8 +16,9 @@
 //! to 1.0 s.
 
 // The kernels under the name `kernels`: NEON on the 64-bit little-endian aarch64 targets that the
-// numbers' assembly runs on, where NEON is enabled, as it is by default; portable Rust elsewhere and
-// under Miri, which runs no SIMD of this kind.
+// numbers' assembly runs on, where NEON is enabled, as it is by default; SSE2 and `popcnt` on
+// x86_64; portable Rust elsewhere, under Miri, which runs no SIMD of this kind, and under
+// `--cfg a_baseline`.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -37,25 +38,134 @@
 ))]
 #[path = "hard/aarch64.rs"]
 mod kernels;
-#[cfg(not(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    target_feature = "neon",
-    any(
-        target_vendor = "apple",
-        target_os = "linux",
-        target_os = "android",
-        target_os = "windows",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "fuchsia"
+#[cfg(all(target_arch = "x86_64", not(miri), not(a_baseline)))]
+#[path = "hard/x86_64.rs"]
+mod kernels;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
     ),
-    not(miri)
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
 )))]
 #[path = "hard/portable.rs"]
 mod kernels;
+// The portable kernels beside the target's, for the tests of the crate.
+#[cfg(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
+    ),
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
+))]
+#[path = "hard/portable.rs"]
+mod portable;
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_feature = "neon",
+        any(
+            target_vendor = "apple",
+            target_os = "linux",
+            target_os = "android",
+            target_os = "windows",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "fuchsia"
+        ),
+        not(miri)
+    ),
+    all(target_arch = "x86_64", not(miri), not(a_baseline))
+)))]
+use kernels as portable;
+
+/// The kernels of the hard leaves behind safe signatures, for the tests of the crate: those the
+/// target runs, and with `PORTABLE` the portable ones.
+#[doc(hidden)]
+pub mod testing {
+    use super::{WORDS, kernels, portable};
+
+    /// The words of a block.
+    pub const BLOCK_WORDS: usize = WORDS;
+
+    /// The sums of `blocks` before each, into `before`: the slices of one length, a multiple of 4.
+    pub fn prefix<const PORTABLE: bool>(before: &mut [u32], blocks: &[u16]) {
+        assert!(before.len() == blocks.len() && blocks.len().is_multiple_of(4));
+        if PORTABLE {
+            portable::prefix(before, blocks)
+        } else {
+            kernels::prefix(before, blocks)
+        }
+    }
+
+    /// The indices of the entries of `chunk`, at most 256, above `prime`.
+    pub fn gather<const PORTABLE: bool>(chunk: &[u16], prime: u16) -> Vec<u16> {
+        assert!(chunk.len() <= 256);
+        let mut leaves = [0u16; 256];
+        let n = if PORTABLE {
+            portable::gather(chunk, prime, &mut leaves)
+        } else {
+            kernels::gather(chunk, prime, &mut leaves)
+        };
+        leaves[..n].to_vec()
+    }
+
+    /// The bits of `words`, whole blocks, up to `stop`, below 240 times their number: with the
+    /// counts `before` the blocks, and from the counters `blocks`.
+    pub fn rank<const PORTABLE: bool>(
+        words: &[[u8; 8]],
+        before: &[u32],
+        blocks: &[u16],
+        stop: u64,
+    ) -> (u64, u64) {
+        assert!(!words.is_empty() && words.len().is_multiple_of(WORDS));
+        assert!(before.len() == words.len() / WORDS && blocks.len() == before.len());
+        assert!(stop < 240 * words.len() as u64);
+        // SAFETY: the lengths are those asserted above.
+        unsafe {
+            if PORTABLE {
+                (
+                    portable::rank(words, before, stop),
+                    portable::rank_direct(words, blocks, stop),
+                )
+            } else {
+                (
+                    kernels::rank(words, before, stop),
+                    kernels::rank_direct(words, blocks, stop),
+                )
+            }
+        }
+    }
+}
 
 use super::super::segments::isqrt;
 use super::tables::{FactorTable, PiTable, UP_TO};

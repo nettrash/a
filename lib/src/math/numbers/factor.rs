@@ -28,6 +28,8 @@ mod stage2;
 mod tree;
 mod trial;
 
+#[doc(hidden)]
+pub use siqs::kernels_testing as siqs_kernels_testing;
 pub use siqs::siqs;
 
 use super::{ByteOrder, Number};
