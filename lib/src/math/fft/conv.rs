@@ -29,7 +29,7 @@
 //! bench's `calibrate` measures them; its `crossover.py` prints the crossover they give.
 //!
 //! The plans of the transforms are kept for the next calls by a bounded cache shared by the
-//! threads (`conv/cache.rs`): at most 16 plans and 16 MiB, the least recently used evicted.
+//! threads (`conv/cache.rs`): at most 16 plans and 64 MiB, the least recently used evicted.
 
 use super::{Fft, FftFloat, RealFft, work};
 use crate::math::complex::{Complex, Float};
@@ -979,7 +979,7 @@ unsafe fn by_fft_into<S: Sample>(long: Op<'_, S>, short: Op<'_, S>, l: usize, ou
 /// shorter operand is short (up to some tens to a few hundred values against a long one), else
 /// by real or complex transforms of a length `2^a·3^b·5^c·7^d`, cutting the longer operand into
 /// blocks (overlap-add) when it is much longer than the other. The plans of those transforms
-/// are kept for the next calls (at most 16 plans and 16 MiB of them, shared by all threads): a
+/// are kept for the next calls (at most 16 plans and 64 MiB of them, shared by all threads): a
 /// repeated call of the same lengths skips the planning, and gives the same bits. The direct
 /// path's sums are in the order of the taps; the transforms' error is a few units of rounding
 /// of the type times
