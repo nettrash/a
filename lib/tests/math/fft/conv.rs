@@ -540,8 +540,8 @@ fn plan_cache_keeps_then_evicts_the_least_recently_used() {
 #[test]
 #[cfg_attr(miri, ignore = "too long for Miri")]
 fn plan_cache_skips_plans_past_its_bytes() {
-    // 3·2^18 reals of f64: an estimated 24 MiB of plan, past the 16 MiB the cache keeps.
-    let n = 3 << 18;
+    // 9·2^18 reals of f64: an estimated 72 MiB of plan, past the 64 MiB the cache keeps.
+    let n = 9 << 18;
     let mut rng = Rng(49);
     let (a, b) = (rng.reals::<f64>(n), rng.reals::<f64>(n));
     let (x, y) = (
@@ -549,18 +549,26 @@ fn plan_cache_skips_plans_past_its_bytes() {
         rng.reals::<f64>(CACHE_LENGTHS[3]),
     );
     let small = bits(&circular_convolve(&x, &y));
+    // The thread's working memory grows to the large length here, not in a counted call.
+    let large = bits(&circular_convolve(&a, &b));
+    let (second, c1) = count(|| circular_convolve(&a, &b));
+    assert_eq!(bits(&second), large);
+    let (third, c2) = count(|| circular_convolve(&a, &b));
+    assert_eq!(bits(&third), large);
+    assert_eq!(c1, c2, "both plan: the plan is not kept");
     let mut kept = false;
-    for _ in 0..5 {
+    for _ in 0..40 {
         let (_, small_hit) = count(|| circular_convolve(&x, &y));
-        let (first, c1) = count(|| circular_convolve(&a, &b));
-        let (second, c2) = count(|| circular_convolve(&a, &b));
-        assert_eq!(bits(&first), bits(&second));
-        assert_eq!(c1, c2, "both plan: the plan is not kept");
+        let (again, c) = count(|| circular_convolve(&a, &b));
+        assert_eq!(bits(&again), large);
+        assert_eq!(c, c1, "it plans again");
         // The large plan evicted nothing: the small one is still kept (unless another test
         // pushed it out meanwhile: then the sequence is tried again).
         let (again, c3) = count(|| circular_convolve(&x, &y));
         assert_eq!(bits(&again), small);
         if c3 <= small_hit {
+            // The small call did not plan, either time: one that plans allocates more.
+            assert!(c1 > small_hit, "a call that plans allocates more");
             kept = true;
             break;
         }

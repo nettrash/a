@@ -41,6 +41,7 @@ mod nd;
 mod plan;
 mod real;
 mod twiddle;
+mod work;
 
 pub use conv::{
     Sample, circular_convolve, circular_correlate, convolve, convolve_into, correlate,
@@ -69,7 +70,8 @@ impl FftFloat for f64 {}
 /// The most values of working memory taken on the stack rather than from the heap.
 pub(crate) const STACK_WORK: usize = 512;
 
-/// Calls `f` with `len` values of zeroed working memory: on the stack when there are few.
+/// Calls `f` with `len` values of initialised working memory of arbitrary contents: on the stack
+/// when there are few, else the thread's kept buffer (see [`work`]).
 #[inline]
 pub(crate) fn with_work<T: FftFloat, R>(
     len: usize,
@@ -85,12 +87,17 @@ pub(crate) fn with_work<T: FftFloat, R>(
         let work = unsafe { core::slice::from_raw_parts_mut(buf.as_mut_ptr().cast(), len) };
         f(work)
     } else {
-        f(&mut vec![crate::math::complex::Complex::ZERO; len])
+        let words = work::words::<crate::math::complex::Complex<T>>(len);
+        work::with_kept(work::TRANSFORM, words, |w| {
+            // SAFETY: a `Complex` of `f32` or `f64`.
+            f(unsafe { work::carve(w, len) }.0)
+        })
     }
 }
 
-/// Calls `f` with a pointer to `len` values of uninitialised working memory (on the stack when
-/// there are few); `f` must write every value before reading it.
+/// Calls `f` with a pointer to `len` values of working memory (on the stack, not initialised,
+/// when there are few; else the thread's kept buffer); `f` must write every value before reading
+/// it.
 #[inline]
 pub(crate) fn with_raw<T: FftFloat, R>(
     len: usize,
@@ -101,8 +108,8 @@ pub(crate) fn with_raw<T: FftFloat, R>(
             STACK_WORK];
         f(buf.as_mut_ptr().cast())
     } else {
-        let mut v: Vec<crate::math::complex::Complex<T>> = Vec::with_capacity(len);
-        f(v.as_mut_ptr())
+        let words = work::words::<crate::math::complex::Complex<T>>(len);
+        work::with_kept(work::TRANSFORM, words, |w| f(w.as_mut_ptr().cast()))
     }
 }
 

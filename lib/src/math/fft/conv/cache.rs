@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub(super) const ENTRIES: usize = 16;
 
 /// The most bytes of plans kept, by the estimate [`bytes`].
-pub(super) const BYTES: usize = 16 << 20;
+pub(super) const BYTES: usize = 64 << 20;
 
 /// A kept plan: its type (which carries the float type and real or complex), its length, its
 /// estimated bytes and when it was last used.

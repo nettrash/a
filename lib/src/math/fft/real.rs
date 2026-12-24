@@ -406,37 +406,40 @@ impl<T: FftFloat> RealFft<T> {
             return;
         }
         if let Algo::Half { fft, .. } = &*self.algo {
-            // One sequence: its complex transform straight into the output, the working memory
-            // not initialised; several: theirs as batches, out of place, into a buffer the pass
-            // reads.
+            // Short sequences: their complex transforms as batches, out of place, into a buffer
+            // the pass reads.
             let m = n / 2;
-            if runs == 1 {
+            let g = (STAGE / m).clamp(1, runs);
+            if g == 1 {
+                // One sequence at a time (the only one, or long ones): its complex transform
+                // straight into the output, the working memory written before it is read.
+                let last = match &*self.algo {
+                    Algo::Half {
+                        last: Some(k), fwd, ..
+                    } => Some((*k, fwd.as_ptr().cast::<T>())),
+                    _ => None,
+                };
                 let (x, p) = (as_complex(input).as_ptr(), output.as_mut_ptr());
-                if let Algo::Half {
-                    last: Some(k), fwd, ..
-                } = &*self.algo
-                {
-                    let tw = fwd.as_ptr().cast::<T>();
-                    with_raw(fft.scratch_len(), |scr| {
-                        // SAFETY: `x` holds the `m` packed values, `output` room for `m + 1`,
-                        // apart; the working memory of the transform, a third buffer; `tw` the
-                        // pass's factors.
-                        unsafe { fft.run_half_last(x, p, scr, *k, tw) }
-                    });
-                    return;
-                }
                 with_raw(fft.scratch_len(), |scr| {
-                    // SAFETY: `x` holds the `m` packed values, `output` room for `m + 1`, apart;
-                    // the working memory of the transform, a third buffer; then the pass in
-                    // place on the `m + 1` values.
-                    unsafe {
-                        fft.run_to_raw(x, p, scr, false);
-                        self.separate(p, p);
+                    for r in 0..runs {
+                        // SAFETY: run `r` of the input holds `m` packed values, that of the
+                        // output room for `m + 1`, apart; the working memory of the transform, a
+                        // third buffer; `tw` the fused pass's factors, or the pass in place on
+                        // the `m + 1` values after the transform.
+                        unsafe {
+                            let (x, p) = (x.add(r * m), p.add(r * h));
+                            match last {
+                                Some((k, tw)) => fft.run_half_last(x, p, scr, k, tw),
+                                None => {
+                                    fft.run_to_raw(x, p, scr, false);
+                                    self.separate(p, p);
+                                }
+                            }
+                        }
                     }
                 });
                 return;
             }
-            let g = (STAGE / m).clamp(1, runs);
             let mut tmp = vec![Complex::ZERO; g * m];
             for (xs, ys) in input.chunks(g * n).zip(output.chunks_mut(g * h)) {
                 let tmp = &mut tmp[..xs.len() / 2];
