@@ -137,7 +137,7 @@ fn window(m: &[u64], bits: u64, dst: &mut [u64]) {
     if start >= 0 {
         let (k, b) = ((start / 64) as usize, (start % 64) as u32);
         if b == 0 {
-            dst.copy_from_slice(&m[k..k + n]);
+            limbs::copy(dst, &m[k..k + n]);
         } else {
             // Pairs of limbs, which vectorises; the top limb of `M` alone when it is the last.
             let pairs = n.min(m.len() - k - 1);
@@ -151,9 +151,9 @@ fn window(m: &[u64], bits: u64, dst: &mut [u64]) {
     } else {
         let s = (-start) as u64;
         let (k, b) = ((s / 64) as usize, (s % 64) as u32);
-        dst[..k].fill(0);
+        limbs::zero(&mut dst[..k]);
         if b == 0 {
-            dst[k..k + m.len()].copy_from_slice(m);
+            limbs::copy(&mut dst[k..k + m.len()], m);
         } else {
             let mut carry = 0u64;
             for (i, &x) in m.iter().enumerate() {

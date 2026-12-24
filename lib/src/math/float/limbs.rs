@@ -7,6 +7,34 @@ pub(crate) use crate::math::numbers::consts::limbs::{
 use crate::math::numbers::{ByteOrder, Magnitude, Number};
 use core::cmp::Ordering;
 
+/// Copies the limbs `src` into `dst`, of the same length: up to four limbs one by one, where a
+/// call of the library's copy costs more than the copy (a loop here would be compiled into that
+/// call).
+#[inline(always)]
+pub(crate) fn copy(dst: &mut [u64], src: &[u64]) {
+    match (dst, src) {
+        ([], []) => {}
+        ([d], [s]) => *d = *s,
+        ([d0, d1], [s0, s1]) => (*d0, *d1) = (*s0, *s1),
+        ([d0, d1, d2], [s0, s1, s2]) => (*d0, *d1, *d2) = (*s0, *s1, *s2),
+        ([d0, d1, d2, d3], [s0, s1, s2, s3]) => (*d0, *d1, *d2, *d3) = (*s0, *s1, *s2, *s3),
+        (d, s) => d.copy_from_slice(s),
+    }
+}
+
+/// Sets the limbs `v` to zero: up to four limbs one by one, as [`copy`] copies them.
+#[inline(always)]
+pub(crate) fn zero(v: &mut [u64]) {
+    match v {
+        [] => {}
+        [a] => *a = 0,
+        [a, b] => (*a, *b) = (0, 0),
+        [a, b, c] => (*a, *b, *c) = (0, 0, 0),
+        [a, b, c, d] => (*a, *b, *c, *d) = (0, 0, 0, 0),
+        v => v.fill(0),
+    }
+}
+
 /// Bit `i` of `m`.
 #[inline]
 pub(crate) fn bit(m: &[u64], i: u64) -> bool {

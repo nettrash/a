@@ -483,8 +483,8 @@ fn integer_fit(mant: &[u64], exp: i64, dir: Dir, out: &mut [u64]) -> (Option<i64
         // The unit's limb lies at or above the mantissa's lowest one there, `exp < 64·len`.
         let k = unit_limb(n, exp);
         debug_assert!(k + len >= n);
-        zero(&mut out[..k]);
-        out[k..].copy_from_slice(&mant[k + len - n..]);
+        limbs::zero(&mut out[..k]);
+        limbs::copy(&mut out[k..], &mant[k + len - n..]);
     }
     (integer_apply(out, exp, up), o)
 }
@@ -499,7 +499,7 @@ fn integer_copy(mant: &[u64], exp: i64, dir: Dir) -> (Option<i64>, Ordering, Man
     let mut v = Mant::from_slice(mant);
     if exp > 0 {
         let k = unit_limb(v.len(), exp);
-        zero(&mut v[..k]);
+        limbs::zero(&mut v[..k]);
     }
     (integer_apply(&mut v, exp, up), o, v)
 }
@@ -557,7 +557,7 @@ fn integer_apply(out: &mut [u64], exp: i64, up: bool) -> Option<i64> {
         if !up {
             return None;
         }
-        zero(&mut out[..n - 1]);
+        limbs::zero(&mut out[..n - 1]);
         out[n - 1] = 1 << 63;
         return Some(1);
     }
@@ -580,17 +580,4 @@ fn integer_apply(out: &mut [u64], exp: i64, up: bool) -> Option<i64> {
         }
     }
     Some(exp)
-}
-
-/// Sets the limbs `v` to zero: a loop for the few limbs of the short numbers, which a call of the
-/// library's would cost more than.
-#[inline]
-fn zero(v: &mut [u64]) {
-    if v.len() > 16 {
-        v.fill(0);
-    } else {
-        for x in v.iter_mut() {
-            *x = 0;
-        }
-    }
 }
