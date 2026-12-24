@@ -31,7 +31,7 @@
 //! The plans of the transforms are kept for the next calls by a bounded cache shared by the
 //! threads (`conv/cache.rs`): at most 16 plans and 16 MiB, the least recently used evicted.
 
-use super::{Fft, FftFloat, RealFft};
+use super::{Fft, FftFloat, RealFft, work};
 use crate::math::complex::{Complex, Float};
 use core::any::TypeId;
 use core::mem::MaybeUninit;
@@ -908,55 +908,67 @@ unsafe fn by_fft_into<S: Sample>(long: Op<'_, S>, short: Op<'_, S>, l: usize, ou
     let h = S::spectrum_len(l);
     let plan = S::plan(l);
     let scale = recip::<S::Real>(l);
-    // The transform of the shorter operand, once.
-    let mut x = vec![S::zero(); l];
-    short.fill(&mut x, 0);
-    let mut kernel = vec![Complex::ZERO; h];
-    S::forward(&plan, &x, &mut kernel);
     let blocks = nl.div_ceil(b);
-    if blocks == 1 {
-        let mut spec = vec![Complex::ZERO; h];
-        long.fill(&mut x, 0);
-        S::forward(&plan, &x, &mut spec);
-        cmul(&mut spec, &kernel, scale);
-        S::inverse(&plan, &spec, &mut x);
-        // SAFETY: the caller's contract: room for `len ≤ l` values.
-        unsafe { core::ptr::copy_nonoverlapping(x.as_ptr(), out, len) };
-        return;
-    }
-    let per = (BATCH / l).clamp(1, blocks);
-    // SAFETY: the caller's contract: room for the `len` values, zeroed before the slice.
-    let c = unsafe {
-        for k in 0..len {
-            out.add(k).write(S::zero());
-        }
-        core::slice::from_raw_parts_mut(out, len)
+    let per = if blocks == 1 {
+        1
+    } else {
+        (BATCH / l).clamp(1, blocks)
     };
-    x.resize(per * l, S::zero());
-    let mut spec = vec![Complex::ZERO; per * h];
-    let mut j = 0;
-    while j < blocks {
-        let k = per.min(blocks - j);
-        let (xs, ss) = (&mut x[..k * l], &mut spec[..k * h]);
-        for (q, run) in xs.chunks_exact_mut(l).enumerate() {
-            let (data, pad) = run.split_at_mut(b);
-            long.fill(data, ((j + q) * b) as isize);
-            pad.fill(S::zero());
+    // The values of the blocks, the transform of the shorter operand and the blocks' transforms,
+    // in the thread's kept buffer.
+    let need = work::words::<S>(per * l)
+        + work::words::<Complex<S::Real>>(h)
+        + work::words::<Complex<S::Real>>(per * h);
+    work::with_kept(work::CONVOLUTION, need, |w| {
+        // SAFETY: `S` and `Complex<S::Real>` are floats or complex numbers of floats.
+        let (x, w) = unsafe { work::carve::<S>(w, per * l) };
+        // SAFETY: as above.
+        let (kernel, w) = unsafe { work::carve::<Complex<S::Real>>(w, h) };
+        // SAFETY: as above.
+        let (spec, _) = unsafe { work::carve::<Complex<S::Real>>(w, per * h) };
+        // The transform of the shorter operand, once.
+        short.fill(&mut x[..l], 0);
+        S::forward(&plan, &x[..l], kernel);
+        if blocks == 1 {
+            long.fill(x, 0);
+            S::forward(&plan, x, spec);
+            cmul(spec, kernel, scale);
+            S::inverse(&plan, spec, x);
+            // SAFETY: the caller's contract: room for `len ≤ l` values.
+            unsafe { core::ptr::copy_nonoverlapping(x.as_ptr(), out, len) };
+            return;
         }
-        S::forward(&plan, xs, ss);
-        for run in ss.chunks_exact_mut(h) {
-            cmul(run, &kernel, scale);
-        }
-        S::inverse(&plan, ss, xs);
-        for (q, run) in xs.chunks_exact(l).enumerate() {
-            let at = (j + q) * b;
-            let n = l.min(len - at);
-            for (c, &y) in c[at..at + n].iter_mut().zip(&run[..n]) {
-                *c = *c + y;
+        // SAFETY: the caller's contract: room for the `len` values, zeroed before the slice.
+        let c = unsafe {
+            for k in 0..len {
+                out.add(k).write(S::zero());
             }
+            core::slice::from_raw_parts_mut(out, len)
+        };
+        let mut j = 0;
+        while j < blocks {
+            let k = per.min(blocks - j);
+            let (xs, ss) = (&mut x[..k * l], &mut spec[..k * h]);
+            for (q, run) in xs.chunks_exact_mut(l).enumerate() {
+                let (data, pad) = run.split_at_mut(b);
+                long.fill(data, ((j + q) * b) as isize);
+                pad.fill(S::zero());
+            }
+            S::forward(&plan, xs, ss);
+            for run in ss.chunks_exact_mut(h) {
+                cmul(run, kernel, scale);
+            }
+            S::inverse(&plan, ss, xs);
+            for (q, run) in xs.chunks_exact(l).enumerate() {
+                let at = (j + q) * b;
+                let n = l.min(len - at);
+                for (c, &y) in c[at..at + n].iter_mut().zip(&run[..n]) {
+                    *c = *c + y;
+                }
+            }
+            j += k;
         }
-        j += k;
-    }
+    });
 }
 
 /// The linear convolution of `a` and `b`: the `len(a) + len(b) − 1` values
@@ -1138,14 +1150,21 @@ fn circular<S: Sample>(a: &[S], b: &[S], flip: bool) -> Vec<S> {
         Circular::Fft => {
             let plan = S::plan(n);
             let h = S::spectrum_len(n);
-            let (mut fa, mut fb) = (vec![Complex::ZERO; h], vec![Complex::ZERO; h]);
             let mut x = vec![S::zero(); n];
-            S::forward(&plan, a, &mut fa);
-            write(&mut x, false);
-            S::forward(&plan, &x, &mut fb);
-            let scale = recip::<S::Real>(n);
-            cmul(&mut fa, &fb, scale);
-            S::inverse(&plan, &fa, &mut x);
+            // The two transforms in the thread's kept buffer.
+            let need = 2 * work::words::<Complex<S::Real>>(h);
+            work::with_kept(work::CONVOLUTION, need, |w| {
+                // SAFETY: complex numbers of floats.
+                let (fa, w) = unsafe { work::carve::<Complex<S::Real>>(w, h) };
+                // SAFETY: as above.
+                let (fb, _) = unsafe { work::carve::<Complex<S::Real>>(w, h) };
+                S::forward(&plan, a, fa);
+                write(&mut x, false);
+                S::forward(&plan, &x, fb);
+                let scale = recip::<S::Real>(n);
+                cmul(fa, fb, scale);
+                S::inverse(&plan, fa, &mut x);
+            });
             x
         }
         Circular::Linear => {

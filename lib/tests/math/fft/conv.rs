@@ -549,10 +549,13 @@ fn plan_cache_skips_plans_past_its_bytes() {
         rng.reals::<f64>(CACHE_LENGTHS[3]),
     );
     let small = bits(&circular_convolve(&x, &y));
+    // The thread's working memory grows to the large length here, not in a counted call.
+    let large = bits(&circular_convolve(&a, &b));
     let mut kept = false;
     for _ in 0..5 {
         let (_, small_hit) = count(|| circular_convolve(&x, &y));
         let (first, c1) = count(|| circular_convolve(&a, &b));
+        assert_eq!(bits(&first), large);
         let (second, c2) = count(|| circular_convolve(&a, &b));
         assert_eq!(bits(&first), bits(&second));
         assert_eq!(c1, c2, "both plan: the plan is not kept");
